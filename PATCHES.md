@@ -1,5 +1,10 @@
 # 原生薄补丁记录
 
+## 统一数据架构 v2.1 P0 严格标签读取（2026-11-28）
+
+- `internal/handler/knowledge.go` 的 `GetKnowledgeTagIDs` 保留现有 Viewer、知识库访问和 API Key 作用域校验，调用既有 `GetKnowledgeTags` Repository 透传入口。查询失败返回通用内部错误码 1007，标签行越出正式作用域时同样拒绝。成功响应包含 `tags_verified: true`，确认无标签时返回 `[]`。
+- `internal/handler/knowledge_tag_ids_test.go` 以真实 SQLite 模拟标签表不可查，覆盖 HTTP 500、合法空数组、有标签、缺失文档和跨租户拒绝。保留原生详情、标签写接口和搜索逻辑，C-10 扩展改动与验收见 [P0 标签证据](docs/evidence/tag-projection-consumer-inventory.md)。
+
 ## DOC-STUDIO 阅读入口（2026-11-24）
 
 - `frontend/src/router/index.ts` 和 `frontend/src/stores/menu.ts` 注册 `/platform/reader`，复用平台的登录及初始化守卫。六语 `reader` 命名空间按同一键集维护。

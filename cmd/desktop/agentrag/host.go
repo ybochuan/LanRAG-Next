@@ -16,12 +16,13 @@ import (
 type Host struct {
 	dir, binary string
 	current     state
+	dbMode      string
 	cancel      context.CancelFunc
 	done        chan struct{}
 }
 
 // New prepares persistent credentials before the native router starts.
-func New(dir, binary string) (*Host, error) {
+func New(dir, binary string, sharedDB bool) (*Host, error) {
 	s, err := loadState(dir)
 	if err != nil {
 		return nil, err
@@ -44,7 +45,11 @@ func New(dir, binary string) (*Host, error) {
 			return nil, err
 		}
 	}
-	return &Host{dir: dir, binary: binary, current: s}, nil
+	mode := "separate"
+	if sharedDB {
+		mode = "shared"
+	}
+	return &Host{dir: dir, binary: binary, current: s, dbMode: mode}, nil
 }
 
 // Start waits for the signed-in local desktop account to have a knowledge base.
@@ -130,8 +135,12 @@ func (h *Host) child(ctx context.Context, url, tenant, kbs string, ids []string,
 	cmd := exec.Command(h.binary, "-parent-stdin")
 	cmd.Dir = h.dir
 	cmd.Stdout, cmd.Stderr = log, log
+	extPath := ""
+	if h.dbMode != "shared" {
+		extPath = filepath.Join(h.dir, "agentrag_ext.db")
+	}
 	cmd.Env = append(os.Environ(),
-		"AGENTRAG_MODE=worker", "AGENTRAG_EXT_DB="+filepath.Join(h.dir, "agentrag_ext.db"),
+		"AGENTRAG_MODE=worker", "AGENTRAG_DB_MODE="+h.dbMode, "AGENTRAG_EXT_DB="+extPath,
 		"AGENTRAG_WEKNORA_URL="+url, "AGENTRAG_WEKNORA_API_KEY="+h.current.APIKey,
 		"AGENTRAG_TENANT_ID="+tenant, "AGENTRAG_KB_IDS="+kbs,
 		"AGENTRAG_CORRECTION_DIR="+filepath.Join(h.dir, "corrections"))

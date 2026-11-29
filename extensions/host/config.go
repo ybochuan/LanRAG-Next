@@ -26,6 +26,7 @@ type Config struct {
 	Parser               *parser.NativeConfig          `json:"-"` // Optional authenticated native PDF route.
 	FamilyEmbedder       *business.LocalFamilyEmbedder `json:"-"`
 	Mode                 string
+	SharedDB             bool
 	DBPath               string
 	CorrectionDir        string   // Managed correction Markdown directory, defaults beside DBPath.
 	CorrectionKBIDs      []string // Nil enables evidence in all configured KBs.
@@ -92,7 +93,7 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		}
 		c.Parser = p
 	}
-	workerKeys := []string{"AGENTRAG_EXT_DB", "AGENTRAG_CORRECTION_DIR", "AGENTRAG_CORRECTION_KB_IDS", "AGENTRAG_WEKNORA_URL", "AGENTRAG_WEKNORA_API_KEY", "AGENTRAG_TENANT_ID", "AGENTRAG_KB_IDS", "AGENTRAG_RECONCILE_INTERVAL", "AGENTRAG_OUTBOX_POLL_INTERVAL", "AGENTRAG_OUTBOX_LEASE", "AGENTRAG_OUTBOX_RETRY_DELAY", "AGENTRAG_OUTBOX_MAX_ATTEMPTS"}
+	workerKeys := []string{"AGENTRAG_DB_MODE", "AGENTRAG_EXT_DB", "AGENTRAG_CORRECTION_DIR", "AGENTRAG_CORRECTION_KB_IDS", "AGENTRAG_WEKNORA_URL", "AGENTRAG_WEKNORA_API_KEY", "AGENTRAG_TENANT_ID", "AGENTRAG_KB_IDS", "AGENTRAG_RECONCILE_INTERVAL", "AGENTRAG_OUTBOX_POLL_INTERVAL", "AGENTRAG_OUTBOX_LEASE", "AGENTRAG_OUTBOX_RETRY_DELAY", "AGENTRAG_OUTBOX_MAX_ATTEMPTS"}
 	if c.Mode == "probe" {
 		for _, key := range workerKeys {
 			if getenv(key) != "" {
@@ -103,8 +104,20 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 	c.CorrectionDir = strings.TrimSpace(getenv("AGENTRAG_CORRECTION_DIR"))
 	c.DBPath, c.UpstreamURL, c.APIKey = getenv("AGENTRAG_EXT_DB"), getenv("AGENTRAG_WEKNORA_URL"), getenv("AGENTRAG_WEKNORA_API_KEY")
 	if c.Mode == "worker" {
-		if driver := strings.TrimSpace(getenv("DB_DRIVER")); driver == "" || driver == "sqlite" {
+		driver := strings.TrimSpace(getenv("DB_DRIVER"))
+		if driver == "" || driver == "sqlite" {
 			c.NativeDBPath = strings.TrimSpace(getenv("DB_PATH"))
+		}
+		switch strings.TrimSpace(getenv("AGENTRAG_DB_MODE")) {
+		case "", "separate":
+		case "shared":
+			if driver != "sqlite" || !filepath.IsAbs(c.NativeDBPath) || strings.TrimSpace(c.DBPath) != "" {
+				return c, errors.New("shared mode requires DB_DRIVER=sqlite, an absolute DB_PATH and no AGENTRAG_EXT_DB")
+			}
+			c.SharedDB, c.DBPath = true, filepath.Clean(c.NativeDBPath)
+			c.NativeDBPath = c.DBPath
+		default:
+			return c, errors.New("AGENTRAG_DB_MODE must be separate or shared")
 		}
 		if strings.TrimSpace(c.DBPath) == "" {
 			c.DBPath = defaultDBPath()
@@ -233,13 +246,16 @@ func (c Config) Validate() error {
 		return errors.New("outbox attempts must be 1..100")
 	}
 	if c.Mode == "probe" {
-		if c.DBPath != "" || c.CorrectionDir != "" || c.CorrectionKBIDs != nil || c.UpstreamURL != "" || c.APIKey != "" || c.TenantID != 0 || len(c.KnowledgeBaseIDs) != 0 || c.FamilyEmbedder != nil {
+		if c.SharedDB || c.DBPath != "" || c.CorrectionDir != "" || c.CorrectionKBIDs != nil || c.UpstreamURL != "" || c.APIKey != "" || c.TenantID != 0 || len(c.KnowledgeBaseIDs) != 0 || c.FamilyEmbedder != nil {
 			return errors.New("probe configuration contains worker options")
 		}
 		return nil
 	}
 	if strings.TrimSpace(c.DBPath) == "" || c.DBPath == ":memory:" || strings.HasPrefix(c.DBPath, "file:") {
-		return errors.New("independent extension database filesystem path required")
+		return errors.New("extension database filesystem path required")
+	}
+	if c.SharedDB && (!filepath.IsAbs(c.DBPath) || filepath.Clean(c.DBPath) != filepath.Clean(c.NativeDBPath)) {
+		return errors.New("shared database and native path must be the same absolute path")
 	}
 	if _, err := weknora.NewClient(c.UpstreamURL, c.APIKey, c.TenantID); err != nil {
 		return errors.New("invalid worker API origin, key or tenant")

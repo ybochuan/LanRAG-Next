@@ -8,32 +8,74 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/ybochuan/LanRAG-Next/extensions/lifecycle"
 	"github.com/ybochuan/LanRAG-Next/extensions/store"
 )
 
 type document struct {
-	DocumentID         string                `json:"document_id"`
-	ParentDocumentID   string                `json:"parent_document_id,omitempty"`
-	ParentTitle        string                `json:"parent_title,omitempty"`
-	AttachmentSequence int                   `json:"attachment_sequence,omitempty"`
-	Title              string                `json:"title,omitempty"`
-	NativeTitle        string                `json:"native_title,omitempty"`
-	DisplayName        string                `json:"display_name,omitempty"`
-	MappingStatus      string                `json:"mapping_status,omitempty"`
-	AnnexOriginal      string                `json:"annex_original,omitempty"`
-	State              string                `json:"state"`
-	LastEventID        string                `json:"last_event_id"`
-	Annotations        lifecycle.Annotations `json:"annotations"`
-	BusinessFamily     *documentFamily       `json:"business_family,omitempty"`
-	Degraded           bool                  `json:"degraded,omitempty"`
-	DegradedReason     string                `json:"degraded_reason,omitempty"`
+	DocumentID         string                  `json:"document_id"`
+	ParentDocumentID   string                  `json:"parent_document_id,omitempty"`
+	ParentTitle        string                  `json:"parent_title,omitempty"`
+	AttachmentSequence int                     `json:"attachment_sequence,omitempty"`
+	Title              string                  `json:"title,omitempty"`
+	NativeTitle        string                  `json:"native_title,omitempty"`
+	DisplayName        string                  `json:"display_name,omitempty"`
+	MappingStatus      string                  `json:"mapping_status,omitempty"`
+	AnnexOriginal      string                  `json:"annex_original,omitempty"`
+	State              string                  `json:"state"`
+	LastEventID        string                  `json:"last_event_id"`
+	Annotations        lifecycle.Annotations   `json:"annotations"`
+	BusinessFamily     *documentFamily         `json:"business_family,omitempty"`
+	Degraded           bool                    `json:"degraded,omitempty"`
+	DegradedReason     string                  `json:"degraded_reason,omitempty"`
+	Governance         *documentGovernanceView `json:"governance,omitempty"`
+	lifecycleVerified  bool
 }
 
 type documentFamily struct {
 	ID    string `json:"id"`
 	Label string `json:"label"`
+}
+
+// documentGovernanceView is a scoped read model for display. Retrieval and
+// original-file access still evaluate their own live authorization.
+type documentGovernanceView struct {
+	TenantID        uint64          `json:"tenant_id"`
+	KnowledgeBaseID string          `json:"knowledge_base_id"`
+	DocumentID      string          `json:"document_id"`
+	State           string          `json:"state"`
+	LastEventID     string          `json:"last_event_id,omitempty"`
+	EffectiveFrom   *time.Time      `json:"effective_from,omitempty"`
+	EffectiveUntil  *time.Time      `json:"effective_until,omitempty"`
+	ReviewDue       *time.Time      `json:"review_due,omitempty"`
+	BusinessFamily  *documentFamily `json:"business_family,omitempty"`
+	Verified        bool            `json:"verified"`
+	MissingFacts    []string        `json:"missing_facts,omitempty"`
+	DegradedReason  string          `json:"degraded_reason,omitempty"`
+}
+
+func (d document) governanceView(r Request, nativeDegraded bool) *documentGovernanceView {
+	view := &documentGovernanceView{
+		TenantID: r.TenantID, KnowledgeBaseID: r.KnowledgeBaseID, DocumentID: d.DocumentID,
+		State: d.State, EffectiveFrom: d.Annotations.EffectiveFrom, EffectiveUntil: d.Annotations.EffectiveUntil,
+		ReviewDue: d.Annotations.ReviewDue, BusinessFamily: d.BusinessFamily,
+		DegradedReason: d.DegradedReason,
+	}
+	if d.lifecycleVerified {
+		view.LastEventID = d.LastEventID
+	} else {
+		view.MissingFacts = []string{"lifecycle_current"}
+		if d.LastEventID != "" && view.DegradedReason == "" {
+			view.DegradedReason = "lifecycle_inconsistent"
+		}
+	}
+	if nativeDegraded && view.DegradedReason == "" {
+		view.DegradedReason = "native_database_unavailable"
+	}
+	view.Verified = d.lifecycleVerified && view.DegradedReason == ""
+	return view
 }
 
 // enrichDocumentFamilies uses confirmed membership, independently of legacy projections.
@@ -229,6 +271,9 @@ func (s *Server) overview(ctx context.Context, r Request) (any, error) {
 	// recognised semantic name for display only; native title and permissions
 	// stay untouched.
 	s.enrichAttachmentTitles(ctx, r, ids)
+	for i := range ids {
+		ids[i].Governance = ids[i].governanceView(r, nativeDegraded)
+	}
 	rules, err := s.rules(ctx, r)
 	if err != nil {
 		return nil, err

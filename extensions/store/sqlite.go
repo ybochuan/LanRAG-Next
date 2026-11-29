@@ -1,4 +1,4 @@
-// Package store owns the independent extension SQLite database and its connections.
+// Package store owns the extension SQLite schema and its connections.
 package store
 
 import (
@@ -30,22 +30,23 @@ type DB struct {
 	closeOnce sync.Once
 	closeErr  error
 	fullSync  bool
+	shared    bool
 }
 
 // Open creates or opens an ext-only file. It refuses foreign user tables before
 // enabling WAL or running migrations, so an upstream database cannot be adopted.
 func Open(ctx context.Context, path string) (*DB, error) {
-	return open(ctx, path, false)
+	return open(ctx, path, false, false)
 }
 
 // OpenDurable uses WAL synchronous=FULL for parser intents preceding remote
 // side effects. Re-reserved writer connections keep this setting in their DSN.
-func OpenDurable(ctx context.Context, path string) (*DB, error) { return open(ctx, path, true) }
+func OpenDurable(ctx context.Context, path string) (*DB, error) { return open(ctx, path, true, false) }
 
 // FullSync reports the immutable writer durability chosen when opening the DB.
 func (db *DB) FullSync() bool { return db != nil && db.fullSync }
 
-func open(ctx context.Context, path string, fullSync bool) (*DB, error) {
+func open(ctx context.Context, path string, fullSync, shared bool) (*DB, error) {
 	if path == "" || path == ":memory:" || strings.HasPrefix(path, "file:") {
 		return nil, errors.New("a filesystem path for the independent database is required")
 	}
@@ -57,7 +58,14 @@ func open(ctx context.Context, path string, fullSync bool) (*DB, error) {
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
-	if err == nil {
+	if shared {
+		if err != nil {
+			return nil, err
+		}
+		if !info.Mode().IsRegular() || info.Size() == 0 {
+			return nil, errors.New("shared SQLite requires an existing Core database")
+		}
+	} else if err == nil {
 		if !info.Mode().IsRegular() {
 			return nil, errors.New("database path is not a regular file")
 		}
@@ -67,25 +75,39 @@ func open(ctx context.Context, path string, fullSync bool) (*DB, error) {
 			}
 		}
 	}
-	if err := os.MkdirAll(filepath.Dir(abs), 0700); err != nil {
-		return nil, err
+	if !shared {
+		if err := os.MkdirAll(filepath.Dir(abs), 0700); err != nil {
+			return nil, err
+		}
 	}
 	dsn := dataSource(abs, false, fullSync)
-	writers, err := sql.Open("sqlite", dsn)
+	if shared {
+		dsn = existingWriterSource(abs, false)
+	}
+	writers, conn, err := reserveWriter(ctx, "sqlite", dsn)
 	if err != nil {
 		return nil, err
 	}
-	writers.SetMaxOpenConns(1)
-	writers.SetMaxIdleConns(1)
-	conn, err := writers.Conn(ctx)
-	if err != nil {
-		writers.Close()
-		return nil, err
+	db := &DB{path: abs, writerDB: writers, writer: conn, gate: make(chan struct{}, 1), closed: make(chan struct{}), fullSync: fullSync, shared: shared}
+	if shared {
+		if err := verifySharedWriter(ctx, conn); err != nil {
+			db.Close()
+			return nil, err
+		}
 	}
-	db := &DB{path: abs, writerDB: writers, writer: conn, gate: make(chan struct{}, 1), closed: make(chan struct{}), fullSync: fullSync}
 	if err := db.migrate(ctx); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("migrate extension database: %w", err)
+	}
+	if shared {
+		writers, conn, err := reserveWriter(ctx, sharedWriterDriver, dsn)
+		if err != nil {
+			db.Close()
+			return nil, err
+		}
+		_ = db.writer.Close()
+		_ = db.writerDB.Close()
+		db.writerDB, db.writer = writers, conn
 	}
 	db.readers, err = sql.Open("sqlite", dataSource(abs, true))
 	if err != nil {
@@ -99,6 +121,21 @@ func open(ctx context.Context, path string, fullSync bool) (*DB, error) {
 		return nil, err
 	}
 	return db, nil
+}
+
+func reserveWriter(ctx context.Context, driver, dsn string) (*sql.DB, *sql.Conn, error) {
+	writers, err := sql.Open(driver, dsn)
+	if err != nil {
+		return nil, nil, err
+	}
+	writers.SetMaxOpenConns(1)
+	writers.SetMaxIdleConns(1)
+	conn, err := writers.Conn(ctx)
+	if err != nil {
+		writers.Close()
+		return nil, nil, err
+	}
+	return writers, conn, nil
 }
 
 func dataSource(path string, reader bool, fullSync ...bool) string {

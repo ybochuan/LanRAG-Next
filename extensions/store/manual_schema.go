@@ -17,7 +17,11 @@ type schemaReader interface {
 }
 
 func schemaSnapshot(ctx context.Context, q schemaReader) (map[string]string, error) {
-	rows, err := q.QueryContext(ctx, "SELECT type,name,tbl_name,COALESCE(sql,'') FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*' AND tbl_name <> 'ext_schema_migrations' ORDER BY type,name")
+	return schemaObjects(ctx, q, "AND tbl_name <> 'ext_schema_migrations'")
+}
+
+func schemaObjects(ctx context.Context, q schemaReader, predicate string) (map[string]string, error) {
+	rows, err := q.QueryContext(ctx, "SELECT type,name,tbl_name,COALESCE(sql,'') FROM main.sqlite_schema WHERE name NOT GLOB 'sqlite_*' "+predicate+" ORDER BY type,name")
 	if err != nil {
 		return nil, err
 	}
@@ -30,14 +34,18 @@ func schemaSnapshot(ctx context.Context, q schemaReader) (map[string]string, err
 		}
 		// Preserve quoted whitespace and comment boundaries; only line-ending
 		// differences and outer whitespace are irrelevant to an exact snapshot.
-		result[kind+":"+name] = table + ":" + strings.TrimSpace(strings.ReplaceAll(ddl, "\r\n", "\n"))
+		result[kind+":"+name] = schemaObjectValue(table, ddl)
 	}
 	return result, rows.Err()
 }
 
+func schemaObjectValue(table, ddl string) string {
+	return table + ":" + strings.TrimSpace(strings.ReplaceAll(ddl, "\r\n", "\n"))
+}
+
 // adoptManualSchema runs inside the same write transaction as normal migration.
 // Only an exact known DDL prefix with valid foreign keys may gain history rows.
-func adoptManualSchema(ctx context.Context, tx *sql.Tx) error {
+func adoptManualSchema(ctx context.Context, tx *sql.Tx, shared bool) error {
 	var history int
 	if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM sqlite_schema WHERE name='ext_schema_migrations'").Scan(&history); err != nil {
 		return err
@@ -45,9 +53,17 @@ func adoptManualSchema(ctx context.Context, tx *sql.Tx) error {
 	if history != 0 {
 		return nil
 	}
-	actual, err := schemaSnapshot(ctx, tx)
+	const withoutHistory = "AND tbl_name <> 'ext_schema_migrations'"
+	predicate := withoutHistory
+	if shared {
+		predicate += " AND tbl_name GLOB 'ext_*'"
+	}
+	actual, err := schemaObjects(ctx, tx, predicate)
 	if err != nil || len(actual) == 0 {
 		return err
+	}
+	if shared {
+		return ErrManualSchema
 	}
 	reference, err := sql.Open("sqlite", ":memory:")
 	if err != nil {
@@ -70,18 +86,8 @@ func adoptManualSchema(ctx context.Context, tx *sql.Tx) error {
 		if !reflect.DeepEqual(actual, expected) {
 			continue
 		}
-		rows, err := tx.QueryContext(ctx, "PRAGMA foreign_key_check")
-		if err != nil {
+		if err := checkExtensionForeignKeys(ctx, tx); err != nil {
 			return err
-		}
-		invalid := rows.Next()
-		rowErr := rows.Err()
-		rows.Close()
-		if invalid {
-			return ErrManualSchema
-		}
-		if rowErr != nil {
-			return rowErr
 		}
 		if _, err := tx.ExecContext(ctx, "CREATE TABLE ext_schema_migrations(version INTEGER PRIMARY KEY)"); err != nil {
 			return err

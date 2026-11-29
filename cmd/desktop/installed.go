@@ -1,11 +1,16 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 
 	"github.com/Tencent/WeKnora/cmd/desktop/agentrag"
 )
+
+const unifyDatabaseFlag = "--unify-database"
+
+var errDesktopStoragePrepared = errors.New("desktop database migration completed")
 
 type installedDesktop struct {
 	profile    string

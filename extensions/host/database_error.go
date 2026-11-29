@@ -13,6 +13,8 @@ import (
 func databaseInitializationError(err error) error {
 	hint := "check directory permissions, SQLite file integrity and filesystem locking"
 	switch {
+	case errors.Is(err, store.ErrSharedDatabase):
+		hint = "shared mode requires the migrated Core database, WAL and the supported SQLite settings"
 	case errors.Is(err, store.ErrManualSchema):
 		hint = "untracked schema does not exactly match migrations; original database preserved"
 	case strings.Contains(err.Error(), "foreign table"):

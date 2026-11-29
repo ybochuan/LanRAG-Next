@@ -31,6 +31,9 @@ type UpstreamError struct {
 	cause  error
 	// Status is the upstream HTTP status when a non-success response was received.
 	Status int
+	// RouteNotFound identifies WeKnora's plain-text router 404, distinct from
+	// the structured errors returned by registered routes.
+	RouteNotFound bool
 }
 
 func (e *UpstreamError) Error() string {
@@ -156,7 +159,13 @@ func (c *Client) JSON(ctx context.Context, method, path string, query url.Values
 	}
 	defer response.Body.Close()
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return &UpstreamError{Code: UpstreamHTTPError, detail: fmt.Sprintf("upstream HTTP status %d", response.StatusCode), Status: response.StatusCode}
+		failure := &UpstreamError{Code: UpstreamHTTPError, detail: fmt.Sprintf("upstream HTTP status %d", response.StatusCode), Status: response.StatusCode}
+		if response.StatusCode == http.StatusNotFound && response.Header.Get("Content-Type") == "text/plain" {
+			const missingRoute = "404 page not found"
+			body, err := io.ReadAll(io.LimitReader(response.Body, int64(len(missingRoute)+1)))
+			failure.RouteNotFound = err == nil && string(body) == missingRoute
+		}
+		return failure
 	}
 	const limit = 4 * 1024 * 1024
 	data, err = io.ReadAll(io.LimitReader(response.Body, limit+1))

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
@@ -56,17 +57,26 @@ func TestOverviewAttachmentStateFollowsParent(t *testing.T) {
 	if out.Data.Counts["superseded"] != 2 || out.Data.Counts["active"] != 0 {
 		t.Fatalf("counts=%+v", out.Data.Counts)
 	}
-	found := false
+	var childView *documentGovernanceView
 	for _, doc := range out.Data.Documents {
 		if doc.DocumentID == "child" {
-			found = true
 			if doc.State != "superseded" {
 				t.Fatalf("child state=%q, want superseded", doc.State)
 			}
+			childView = doc.Governance
 		}
 	}
-	if !found {
-		t.Fatalf("child missing from page: %+v", out.Data.Documents)
+	if childView == nil || !childView.Verified || childView.DocumentID != "child" || childView.KnowledgeBaseID != "kb" || childView.TenantID != 7 || childView.LastEventID != "child-stale" {
+		t.Fatalf("unexpected child governance: %+v", childView)
+	}
+	detail := call(s, `{"action":"document","tenant_id":7,"knowledge_base_id":"kb","document_id":"child"}`, s.key)
+	var detailOut struct {
+		Data struct {
+			Governance *documentGovernanceView `json:"governance"`
+		}
+	}
+	if err := json.Unmarshal(detail.Body.Bytes(), &detailOut); err != nil || detail.Code != 200 || !reflect.DeepEqual(childView, detailOut.Data.Governance) {
+		t.Fatalf("detail governance differs from page: %d %s", detail.Code, detail.Body.String())
 	}
 	w = call(s, `{"action":"overview","tenant_id":7,"knowledge_base_id":"kb","state":"superseded","page_size":20}`, s.key)
 	var filtered struct {
@@ -76,6 +86,33 @@ func TestOverviewAttachmentStateFollowsParent(t *testing.T) {
 	}
 	if err := json.Unmarshal(w.Body.Bytes(), &filtered); err != nil || w.Code != 200 || filtered.Data.Total != 2 {
 		t.Fatalf("filtered overview=%d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestOverviewGovernanceReportsUnobservedDocument(t *testing.T) {
+	s := fixture(t)
+	path := filepath.Join(t.TempDir(), "native.db")
+	native, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer native.Close()
+	if _, err = native.Exec("CREATE TABLE knowledges (id TEXT, tenant_id INTEGER, knowledge_base_id TEXT, title TEXT, deleted_at DATETIME); INSERT INTO knowledges VALUES ('unobserved',7,'kb','New document',NULL),('other',8,'kb','Private document',NULL)"); err != nil {
+		t.Fatal(err)
+	}
+	s.WithNativeSQLite(path, nil)
+	w := call(s, `{"action":"overview","tenant_id":7,"knowledge_base_id":"kb"}`, s.key)
+	var out struct {
+		Data struct {
+			Documents []document `json:"documents"`
+		}
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil || w.Code != 200 || len(out.Data.Documents) != 1 || out.Data.Documents[0].DocumentID != "unobserved" {
+		t.Fatalf("unexpected overview: %d %s", w.Code, w.Body.String())
+	}
+	view := out.Data.Documents[0].Governance
+	if view == nil || view.Verified || view.State != "pending" || view.LastEventID != "" || !reflect.DeepEqual(view.MissingFacts, []string{"lifecycle_current"}) {
+		t.Fatalf("unobserved document unexpectedly verified: %+v", view)
 	}
 }
 

@@ -696,17 +696,24 @@ func (h *KnowledgeHandler) GetKnowledgeTagIDs(c *gin.Context) {
 		c.Error(err)
 		return
 	}
-	if knowledge, err = h.kgService.GetKnowledgeByID(effCtx, id); err != nil {
-		c.Error(errors.NewNotFoundError("Knowledge not found"))
+	tagMap, err := h.kgService.GetKnowledgeTags(effCtx, []string{knowledge.ID})
+	if err != nil {
+		c.Error(errors.NewInternalServerError("Failed to read knowledge tags"))
 		return
 	}
-	tags := make([]gin.H, 0, len(knowledge.Tags))
-	for _, tag := range knowledge.Tags {
-		if tag != nil && tag.ID != "" {
-			tags = append(tags, gin.H{"id": tag.ID, "name": tag.Name, "tenant_id": tag.TenantID, "knowledge_base_id": tag.KnowledgeBaseID})
+	nativeTags := tagMap[knowledge.ID]
+	tags := make([]gin.H, 0, len(nativeTags))
+	for _, tag := range nativeTags {
+		if tag == nil || tag.ID == "" || tag.TenantID != knowledge.TenantID || tag.KnowledgeBaseID != knowledge.KnowledgeBaseID {
+			c.Error(errors.NewInternalServerError("Invalid knowledge tag scope"))
+			return
 		}
+		tags = append(tags, gin.H{"id": tag.ID, "name": tag.Name, "tenant_id": tag.TenantID, "knowledge_base_id": tag.KnowledgeBaseID})
 	}
-	c.JSON(http.StatusOK, gin.H{"success": true, "data": gin.H{"knowledge_id": knowledge.ID, "tenant_id": knowledge.TenantID, "knowledge_base_id": knowledge.KnowledgeBaseID, "tags": tags}})
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": gin.H{
+		"knowledge_id": knowledge.ID, "tenant_id": knowledge.TenantID, "knowledge_base_id": knowledge.KnowledgeBaseID,
+		"tags": tags, "tags_verified": true,
+	}})
 }
 
 // GetKnowledgeSpans godoc

@@ -127,7 +127,11 @@ func Serve(ctx context.Context, cfg Config, l net.Listener, report func(string))
 			return errors.New("worker client initialization failed")
 		}
 		upstream = client
-		db, err = store.OpenDurable(runCtx, cfg.DBPath)
+		openStore := store.OpenDurable
+		if cfg.SharedDB {
+			openStore = store.OpenSharedDurable
+		}
+		db, err = openStore(runCtx, cfg.DBPath)
 		if err != nil {
 			if ctx.Err() != nil {
 				return ctx.Err()

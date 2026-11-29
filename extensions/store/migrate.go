@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path"
+	"reflect"
 	"sort"
 	"strconv"
 	"strings"
@@ -18,6 +19,8 @@ var migrationFiles embed.FS
 
 // LatestSchemaVersion is the last published migration supported by this Host.
 const LatestSchemaVersion = 41
+
+const createMigrationHistory = "CREATE TABLE IF NOT EXISTS ext_schema_migrations(version INTEGER PRIMARY KEY, checksum TEXT NOT NULL DEFAULT '')"
 
 type schemaMigration struct {
 	Version  int
@@ -83,61 +86,83 @@ func migrationChecksum(version int) string {
 
 func (db *DB) migrate(ctx context.Context) error {
 	return db.Write(ctx, func(tx *sql.Tx) error {
-		if err := adoptManualSchema(ctx, tx); err != nil {
-			return err
+		if !db.shared {
+			return migrateSchema(ctx, tx, false)
 		}
-		if _, err := tx.ExecContext(ctx, "CREATE TABLE IF NOT EXISTS ext_schema_migrations(version INTEGER PRIMARY KEY, checksum TEXT NOT NULL DEFAULT '')"); err != nil {
-			return err
-		}
-		if err := ensureMigrationChecksumColumn(ctx, tx); err != nil {
-			return err
-		}
-		applied, err := appliedMigrationChecksums(ctx, tx)
+		const nativeObjects = "AND tbl_name NOT GLOB 'ext_*'"
+		before, err := schemaObjects(ctx, tx, nativeObjects)
 		if err != nil {
 			return err
 		}
-		version := 0
-		for v := 1; v <= len(applied); v++ {
-			checksum, ok := applied[v]
-			if !ok {
-				return fmt.Errorf("extension schema migration history has a gap at version %d", v)
-			}
-			if v > LatestSchemaVersion {
-				return fmt.Errorf("unsupported extension schema version %d", v)
-			}
-			expected := migrationChecksum(v)
-			switch checksum {
-			case "":
-				// Databases created before checksums existed are backfilled once
-				// from the exact published SQL rather than rejected.
-				if _, err := tx.ExecContext(ctx, "UPDATE ext_schema_migrations SET checksum=? WHERE version=?", expected, v); err != nil {
-					return err
-				}
-			case expected:
-			default:
-				return fmt.Errorf("extension schema migration %d checksum mismatch", v)
-			}
-			version = v
-		}
-		for v := version + 1; v <= len(schemaMigrations); v++ {
-			migration := schemaMigrations[v-1]
-			if _, err := tx.ExecContext(ctx, migration.SQL); err != nil {
-				return fmt.Errorf("apply extension schema migration %d (%s): %w", v, migration.File, err)
-			}
-			if _, err := tx.ExecContext(ctx, "INSERT INTO ext_schema_migrations(version,checksum) VALUES(?,?)", v, migration.Checksum); err != nil {
-				return err
-			}
-		}
-		// The consistency guard is code, not data. Replaying it on every writable
-		// open lets a database already stamped schema 7 pick up a revised trigger
-		// body instead of silently keeping the older one. The statements are
-		// idempotent because every CREATE is preceded by DROP IF EXISTS, which is
-		// also why this revision did not take a new version number.
-		if _, err := tx.ExecContext(ctx, schemaMigrations[6].SQL); err != nil {
+		if err := migrateSchema(ctx, tx, true); err != nil {
 			return err
+		}
+		after, err := schemaObjects(ctx, tx, nativeObjects)
+		if err != nil {
+			return err
+		}
+		if !reflect.DeepEqual(before, after) {
+			return fmt.Errorf("extension migrations changed native SQLite schema")
 		}
 		return nil
 	})
+}
+
+func migrateSchema(ctx context.Context, tx *sql.Tx, shared bool) error {
+	if err := adoptManualSchema(ctx, tx, shared); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, createMigrationHistory); err != nil {
+		return err
+	}
+	if err := ensureMigrationChecksumColumn(ctx, tx); err != nil {
+		return err
+	}
+	applied, err := appliedMigrationChecksums(ctx, tx)
+	if err != nil {
+		return err
+	}
+	version := 0
+	for v := 1; v <= len(applied); v++ {
+		checksum, ok := applied[v]
+		if !ok {
+			return fmt.Errorf("extension schema migration history has a gap at version %d", v)
+		}
+		if v > LatestSchemaVersion {
+			return fmt.Errorf("unsupported extension schema version %d", v)
+		}
+		expected := migrationChecksum(v)
+		switch checksum {
+		case "":
+			// Databases created before checksums existed are backfilled once
+			// from the exact published SQL rather than rejected.
+			if _, err := tx.ExecContext(ctx, "UPDATE ext_schema_migrations SET checksum=? WHERE version=?", expected, v); err != nil {
+				return err
+			}
+		case expected:
+		default:
+			return fmt.Errorf("extension schema migration %d checksum mismatch", v)
+		}
+		version = v
+	}
+	for v := version + 1; v <= len(schemaMigrations); v++ {
+		migration := schemaMigrations[v-1]
+		if _, err := tx.ExecContext(ctx, migration.SQL); err != nil {
+			return fmt.Errorf("apply extension schema migration %d (%s): %w", v, migration.File, err)
+		}
+		if _, err := tx.ExecContext(ctx, "INSERT INTO ext_schema_migrations(version,checksum) VALUES(?,?)", v, migration.Checksum); err != nil {
+			return err
+		}
+	}
+	// The consistency guard is code, not data. Replaying it on every writable
+	// open lets a database already stamped schema 7 pick up a revised trigger
+	// body instead of silently keeping the older one. The statements are
+	// idempotent because every CREATE is preceded by DROP IF EXISTS, which is
+	// also why this revision did not take a new version number.
+	if _, err := tx.ExecContext(ctx, schemaMigrations[6].SQL); err != nil {
+		return err
+	}
+	return nil
 }
 
 func ensureMigrationChecksumColumn(ctx context.Context, tx *sql.Tx) error {

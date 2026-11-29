@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -196,6 +197,17 @@ func main() {
 	// We need to change the working directory to the Resources folder where our configs are.
 	execPath, errPath := os.Executable()
 	installed, err := prepareInstalledDesktop(execPath)
+	if len(os.Args) == 2 && os.Args[1] == unifyDatabaseFlag {
+		if errors.Is(err, errDesktopStoragePrepared) {
+			fmt.Fprintln(os.Stderr, err)
+			return
+		}
+		if err == nil {
+			err = errors.New("database migration requires the installed Windows desktop")
+		}
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return

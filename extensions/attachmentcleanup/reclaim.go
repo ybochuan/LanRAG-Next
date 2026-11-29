@@ -87,7 +87,7 @@ func (s *Service) sweepReclaims(ctx context.Context) error {
 		var file nativeFile
 		err := s.db.ViewNative(ctx, s.nativePath, func(tx *sql.Tx) error {
 			var err error
-			file, err = readNativeFile(ctx, tx, job.id)
+			file, err = s.readNativeFile(ctx, tx, job.id)
 			return err
 		})
 		if err == nil && file.tenant == s.tenant && file.kb == job.kb && file.hash == job.hash && file.deleted {

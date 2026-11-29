@@ -6,7 +6,21 @@ export interface Annotations { revision:number; effective_from?:string|null; eff
 export interface Rules {effective_delay_days:number;valid_days:number;review_days:number}
 export interface ResolvedRules {rules:Rules;source:{tenant_id:number;knowledge_base_id:string};revision:number;token:string}
 export interface DocumentFamily {id:string;label:string}
-export interface DocumentRow {document_id:string;parent_document_id?:string;parent_title?:string;attachment_sequence?:number;title?:string;native_title?:string;display_name?:string;mapping_status?:string;annex_original?:string;state:LifecycleState;last_event_id:string;annotations:Annotations;business_family?:DocumentFamily;degraded?:boolean;degraded_reason?:string}
+export interface DocumentGovernanceView {
+  tenant_id: number
+  knowledge_base_id: string
+  document_id: string
+  state: LifecycleState
+  last_event_id?: string
+  effective_from?: string
+  effective_until?: string
+  review_due?: string
+  business_family?: DocumentFamily
+  verified: boolean
+  missing_facts?: string[]
+  degraded_reason?: string
+}
+export interface DocumentRow {document_id:string;parent_document_id?:string;parent_title?:string;attachment_sequence?:number;title?:string;native_title?:string;display_name?:string;mapping_status?:string;annex_original?:string;state:LifecycleState;last_event_id:string;annotations:Annotations;business_family?:DocumentFamily;degraded?:boolean;degraded_reason?:string;governance?:DocumentGovernanceView}
 export type CleanupStatus='pending_cleanup'|'awaiting_confirmation'|'held'|'cleaned'|'failed'|'cancelled'
 export interface CleanupTask {tenant_id:number;knowledge_base_id:string;document_id:string;title?:string;native_deleted_at?:string;first_observed_at:string;cleanup_due_at:string;status:CleanupStatus;effective_status:CleanupStatus;hold_until?:string;hold_reason?:string;retained_until?:string;can_confirm:boolean;can_cleanup_now:boolean;last_error?:string;revision:number;cleaned_at?:string}
 export interface CleanupSummary {total:number;pending:number;awaiting:number;held:number;failed:number;due_soon:number;actionable:number}
@@ -17,7 +31,7 @@ export interface GovernanceOutboxHealth {pending:number;processing:number;dead:n
 export interface GovernanceTagFailures {total:number;last_reason?:string;last_occurred_at?:string}
 export interface GovernanceHealth {knowledge_base_id:string;tags:GovernanceTagHealth;outbox:GovernanceOutboxHealth;tag_failures:GovernanceTagFailures}
 export interface LifecycleEvent {event_id:string;from_state:string;to_state:string;reason:string;occurred_at:string;source_event_id?:string}
-export interface Detail {snapshot:{current:{state:LifecycleState;last_event_id:string};effective_state?:LifecycleState;annotations:Annotations;review_overdue:boolean;attachment_parent_document_id?:string};events:LifecycleEvent[];events_truncated:boolean;evaluation_status?:string;business_family?:DocumentFamily|null;can_write?:boolean}
+export interface Detail {snapshot:{current:{state:LifecycleState;last_event_id:string};effective_state?:LifecycleState;annotations:Annotations;review_overdue:boolean;attachment_parent_document_id?:string};events:LifecycleEvent[];events_truncated:boolean;evaluation_status?:string;business_family?:DocumentFamily|null;can_write?:boolean;governance?:DocumentGovernanceView}
 export interface ReviewAlert {alert_id:string;document_id:string;review_due:string;delivery_state:string;delivered_at?:string;acknowledged_at?:string;unread?:boolean;title?:string;knowledge_base_id?:string}
 export interface DependencyParent {knowledge_base_id:string;document_id:string;version_id:string;state:LifecycleState;effective_until?:string;review_due?:string}
 export interface SupplementView {revision:number;declaration_id:string;status:string;parents:string[];parent_knowledge_base_ids:string[];assessment:{configured:boolean;reason?:string;parents:DependencyParent[];review_due?:string}}
@@ -29,12 +43,45 @@ async function unwrap<T>(request:Promise<unknown>):Promise<T>{
  if(!response.success||!response.data)throw new Error(response.error?.code||'lifecycle_unavailable')
  return response.data
 }
-export const overview=(kb:string,page:number,state:string,title='',pageSize=20)=>unwrap<Overview>(get(`${base(kb)}?${new URLSearchParams({page:String(page),page_size:String(pageSize),state,title})}`))
+function governanceAnnotations(view: DocumentGovernanceView, kb: string, id: string, annotations: Annotations): Annotations {
+  if (view.knowledge_base_id !== kb || view.document_id !== id) throw new Error('lifecycle_unavailable')
+  return {
+    ...annotations,
+    effective_from: view.effective_from,
+    effective_until: view.effective_until,
+    review_due: view.review_due,
+  }
+}
+
+export async function overview(kb: string, page: number, state: string, title = '', pageSize = 20) {
+  const data = await unwrap<Overview>(get(`${base(kb)}?${new URLSearchParams({page:String(page),page_size:String(pageSize),state,title})}`))
+  return {
+    ...data,
+    documents: data.documents.map(row => {
+      const view = row.governance
+      if (!view) return row
+      const annotations = governanceAnnotations(view, kb, row.document_id, row.annotations)
+      return { ...row, state: view.state, annotations, business_family: view.business_family }
+    }),
+  }
+}
+
+async function readDetail(request: Promise<unknown>, kb: string, id: string): Promise<Detail> {
+  const detail = await unwrap<Detail>(request)
+  const view = detail.governance
+  if (!view) return detail
+  const annotations = governanceAnnotations(view, kb, id, detail.snapshot.annotations)
+  return {
+    ...detail,
+    business_family: view.business_family ?? null,
+    snapshot: { ...detail.snapshot, effective_state: view.state, annotations },
+  }
+}
 // authority reads only the caller's write permission; views that need just
 // can_write avoid the counts, document page and annotations of overview.
 export const authority=(kb:string)=>unwrap<{can_write:boolean;tenant_id:number;knowledge_base_id:string}>(get(`${base(kb)}/authority`))
-export const documentDetail=(kb:string,id:string,fresh=false)=>unwrap<Detail>(get(`${base(kb)}/documents/${encodeURIComponent(id)}`,fresh?{headers:{'Cache-Control':'no-cache'}}:undefined))
-export const saveAnnotations=(kb:string,id:string,expected_revision:number,annotations:Annotations)=>unwrap<Detail>(put(`${base(kb)}/documents/${encodeURIComponent(id)}`,{expected_revision,annotations})).then(value=>{invalidateCache('document-picker-active');return value})
+export const documentDetail=(kb:string,id:string,fresh=false)=>readDetail(get(`${base(kb)}/documents/${encodeURIComponent(id)}`,fresh?{headers:{'Cache-Control':'no-cache'}}:undefined),kb,id)
+export const saveAnnotations=(kb:string,id:string,expected_revision:number,annotations:Annotations)=>readDetail(put(`${base(kb)}/documents/${encodeURIComponent(id)}`,{expected_revision,annotations}),kb,id).then(value=>{invalidateCache('document-picker-active');return value})
 export const saveRules=(kb:string,expected_revision:number,rules:Rules)=>unwrap<{rules:ResolvedRules;rule_revision:number}>(put(`${base(kb)}/rules`,{expected_revision,rules})).then(value=>{invalidateCache('document-picker-active');return value})
 export const reviews=(kb:string)=>unwrap<{alerts:ReviewAlert[];truncated:boolean}>(get(`${base(kb)}/reviews`))
 export const cleanupList=(kb:string,page=1,pageSize=20,state='')=>unwrap<CleanupList>(get(`${base(kb)}/business/cleanup_list?${new URLSearchParams({page:String(page),page_size:String(pageSize),state})}`))

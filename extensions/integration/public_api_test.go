@@ -43,24 +43,20 @@ func TestPublicAPIReconcileRestartAndProjectionRetry(t *testing.T) {
 		case "GET /api/v1/knowledge-bases/kb-a/tags":
 			response = map[string]any{"success": true, "data": map[string]any{"total": 3, "page": 1, "page_size": 50, "data": catalog}}
 		case "GET /api/v1/knowledge/doc-a/tags/ids":
-			// POST-M0-TAGS explicit read: untagged document returns a real [].
-			fmt.Fprint(w, `{"success":true,"data":{"knowledge_id":"doc-a","tenant_id":7,"knowledge_base_id":"kb-a","tags":[]}}`)
-		case "GET /api/v1/knowledge/doc-a":
-			var tags any = []any{}
-			if mode == "null" {
-				tags = nil
-			} else {
-				list := make([]any, 0, len(ids))
-				for _, id := range ids {
-					for _, tag := range catalog {
-						if tag["id"] == id {
-							list = append(list, tag)
-						}
+			if mode == "read_failure" {
+				w.WriteHeader(http.StatusInternalServerError)
+				fmt.Fprint(w, `{"success":false,"error":{"code":1007}}`)
+				return
+			}
+			tags := make([]any, 0, len(ids))
+			for _, id := range ids {
+				for _, tag := range catalog {
+					if tag["id"] == id {
+						tags = append(tags, tag)
 					}
 				}
-				tags = list
 			}
-			response = map[string]any{"success": true, "data": map[string]any{"id": "doc-a", "tenant_id": 7, "knowledge_base_id": "kb-a", "tags": tags}}
+			response = map[string]any{"success": true, "data": map[string]any{"knowledge_id": "doc-a", "tenant_id": 7, "knowledge_base_id": "kb-a", "tags": tags, "tags_verified": true}}
 		case "PUT /api/v1/knowledge/tags":
 			writes++
 			if mode == "http_failure" {
@@ -137,7 +133,7 @@ func TestPublicAPIReconcileRestartAndProjectionRetry(t *testing.T) {
 	now := time.Now().UTC().Add(time.Second)
 	reports := 0
 	worker := outbox.Worker{Store: outbox.NewStore(db), Handler: p.Handle, Lease: time.Minute, RetryDelay: time.Millisecond, MaxAttempts: 5, PollInterval: time.Millisecond, Now: func() time.Time { return now }, Report: func(error) { reports++ }}
-	for _, nextMode := range []string{"http_failure", "mismatch", "null", "ok"} {
+	for _, nextMode := range []string{"http_failure", "mismatch", "read_failure", "ok"} {
 		mu.Lock()
 		mode = nextMode
 		before := writes
@@ -147,8 +143,8 @@ func TestPublicAPIReconcileRestartAndProjectionRetry(t *testing.T) {
 			t.Fatalf("mode=%s worked=%v err=%v", nextMode, worked, err)
 		}
 		mu.Lock()
-		if nextMode == "null" && writes != before {
-			t.Error("C-10 null caused a destructive replace")
+		if nextMode == "read_failure" && writes != before {
+			t.Error("C-10 repository failure caused a destructive replace")
 		}
 		mu.Unlock()
 		now = now.Add(2 * time.Millisecond)

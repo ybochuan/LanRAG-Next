@@ -17,8 +17,20 @@ $state = Get-Content -Raw -LiteralPath (Join-Path $ProfileDirectory 'agentrag-de
 if (!$state.api_key_id -or !$state.knowledge_base_ids) {
     throw 'Create an empty local knowledge base before running the governance probe.'
 }
-foreach ($name in @('weknora.db', 'agentrag_ext.db')) {
-    Get-Item -LiteralPath (Join-Path $ProfileDirectory $name) | Out-Null
+$sharedDirectory = Join-Path $ProfileDirectory 'shared-storage'
+$legacyDatabase = Join-Path $ProfileDirectory 'agentrag_ext.db'
+$coreDatabase = Join-Path $ProfileDirectory 'weknora.db'
+$storageMode = 'shared'
+if (Test-Path -LiteralPath $sharedDirectory) {
+    $coreDatabase = Join-Path $sharedDirectory 'weknora.db'
+} elseif (Test-Path -LiteralPath $legacyDatabase) {
+    $storageMode = 'separate'
+    if (!(Test-Path -LiteralPath $legacyDatabase -PathType Leaf)) {
+        throw 'The separate extension database is not a file.'
+    }
+}
+if (!(Test-Path -LiteralPath $coreDatabase -PathType Leaf)) {
+    throw 'The selected Core database is missing.'
 }
 $headers = @{ 'X-API-Key' = $state.api_key; 'X-Tenant-ID' = [string]$state.tenant_id }
 $list = Invoke-RestMethod -Uri "$address/api/v1/knowledge-bases" -Headers $headers -TimeoutSec 5
@@ -55,6 +67,7 @@ if ($toolNames -notcontains 'query_related_docs' -or $toolNames -notcontains 'se
 [pscustomobject]@{
     Core = $core.status
     Host = $ready.status
+    StorageMode = $storageMode
     KnowledgeBases = @($list.data).Count
     ScopedMachineKeyID = $state.api_key_id
     UnknownDocumentDenied = $decision.deny_all

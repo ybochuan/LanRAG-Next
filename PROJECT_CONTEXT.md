@@ -2,6 +2,12 @@
 
 > 本文件只记录稳定架构与实现事实。当前里程碑、部署版本、扩展库 schema 等动态状态统一由 [STATUS.md](STATUS.md) 汇总；任务与验收事实见 [TASK_BACKLOG.md](TASK_BACKLOG.md)。
 
+## 统一数据架构与信息治理专项
+
+- v2.1 冻结长期目标为单物理 `weknora.db`、Native/Governance 双逻辑域、Core/Host 双进程。Core 写原生表，Host 写 `ext_` 表。两套迁移分别记账，Bridge v1、Outbox、Saga 和对账继续保留。Separate 用于现有运行及迁移回滚，Shared 写入需要双驱动、迁移和增量拆回验收。
+- 原生严格标签读取在原有 Viewer/KB 授权后直接调用可传播错误的标签查询。Host 对同名接口的成功响应校验 `tags_verified`，仅识别原生路由器的缺路由响应作为旧详情回退信号。标签投影仍不具备约束原生 UI 并发标签写入的能力。
+- Windows 安装版新配置让 Core/Host 共用本地 `weknora.db`。Host 保留扩展迁移账本、串行事务及 `synchronous=FULL`，运行时写连接只允许扩展表写入。Shared 的 `ViewNative` 在一份 `mode=ro` 数据库上读取两个逻辑域；Separate 按请求只读附接原生库。Core 保留 FTS5/vec0 索引管理。已有双库通过显式离线命令构建、校验和发布候选库，切换后旧库保留在原路径。见 [SQLite 验收](docs/evidence/sqlite-driver-compatibility.md) 和 [Windows 运维](docs/operations/Windows-Lite-Desktop.md)。
+
 ## 文档工作台
 
 - `/platform/documents` 是治理入口。台账、待复核、库级规则和反馈审核共用知识库选择。单文档详情聚合有效期、业务版本族、关系、图、审计、建议与修订发布；旧治理地址跳转到工作台中的对应视图。
@@ -335,7 +341,7 @@ Host对版本合法的检索前请求仅记录固定`bridge_before_retrieve_rece
 
 原生知识列表的分页位于顶层；标签列表的分页和数组位于`data`内。API key通过`X-API-Key`，执行租户通过`X-Tenant-ID`；公共API仍执行原生权限。规范gov标签需要预先在各KB通过原生UI/API创建，扩展不自动创建。跨页数据不是原子快照；回读校验不能替代跨系统CAS。
 
-**C-10（Baseline Limitation，用户已接受）：** `internal/application/service/knowledge.go:604–613`加载标签失败仅记录日志；真正无标签也可能返回`tags:null`，公共响应不能区分两者。扩展对null/缺失数组安全拒绝并记录重试，显式数组才允许merge。无标签首写仍受限；后续通过独立标签只读API解决，本批没有修改原生API。安全拒绝不是同步成功。
+**C-10 历史基线限制：** M0 的原生详情对标签查询使用尽力填充，`tags:null` 或缺失表示未知。Host 继续拒绝以未知标签集合执行全量替换。v2.1 P0 已对独立标签 ID 路由验证严格错误传播，详见[标签投影盘点与 C-10 证据](docs/evidence/tag-projection-consumer-inventory.md)。
 
 ## 已确认的 M0 实施取舍
 

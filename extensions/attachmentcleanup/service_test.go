@@ -16,23 +16,38 @@ import (
 )
 
 func TestOriginalReclaimWaitsForTombstoneAndRetriesAcrossRestart(t *testing.T) {
+	t.Run("separate", func(t *testing.T) { testOriginalReclaimAcrossRestart(t, false) })
+	t.Run("shared", func(t *testing.T) { testOriginalReclaimAcrossRestart(t, true) })
+}
+
+func testOriginalReclaimAcrossRestart(t *testing.T, shared bool) {
 	ctx := t.Context()
 	dir := t.TempDir()
 	extPath, nativePath := filepath.Join(dir, "ext.db"), filepath.Join(dir, "native.db")
+	openStore := store.OpenDurable
+	if shared {
+		extPath = nativePath
+		openStore = store.OpenSharedDurable
+	}
 	original := filepath.Join(dir, "annex.docx")
 	if err := os.WriteFile(original, []byte("test attachment"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	db, err := store.OpenDurable(ctx, extPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { db.Close() }()
 	native, err := sql.Open("sqlite", nativePath)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer native.Close()
+	if shared {
+		if _, err := native.Exec(`
+			PRAGMA journal_mode=WAL;
+			CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY);
+			CREATE TABLE knowledge_bases (id TEXT PRIMARY KEY);
+			CREATE TABLE chunks (id TEXT PRIMARY KEY);
+		`); err != nil {
+			t.Fatal(err)
+		}
+	}
 	statements := []string{
 		"CREATE TABLE knowledges(id TEXT PRIMARY KEY, tenant_id INTEGER, knowledge_base_id TEXT, file_hash TEXT, metadata TEXT, parse_status TEXT, deleted_at TEXT)",
 		"INSERT INTO knowledges VALUES('annex',7,'kb','file-revision','{}','completed',NULL)",
@@ -42,6 +57,11 @@ func TestOriginalReclaimWaitsForTombstoneAndRetriesAcrossRestart(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	db, err := openStore(ctx, extPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { db.Close() }()
 	now, attempts := time.Now().UTC(), 0
 	reclaimer := func(_ context.Context, kb, id, hash, resources string) (string, error) {
 		if kb != "kb" || id != "annex" || hash != "file-revision" {
@@ -96,7 +116,7 @@ func TestOriginalReclaimWaitsForTombstoneAndRetriesAcrossRestart(t *testing.T) {
 	if err := db.Close(); err != nil {
 		t.Fatal(err)
 	}
-	db, err = store.OpenDurable(ctx, extPath)
+	db, err = openStore(ctx, extPath)
 	if err != nil {
 		t.Fatal(err)
 	}

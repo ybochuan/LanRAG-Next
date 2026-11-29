@@ -4,3 +4,7 @@ upstream_commit = f17ee8a
 fork_repo = https://github.com/ybochuan/LanRAG-Next
 fork_branch = baseline/v0.9.0
 frozen_at = 2026-10-29
+unified_data_p0_source_branch = sync/v0.9.1
+unified_data_p0_source_commit = c05942701540a780331205cbdbb812363a5398e1
+unified_data_p0_source_describe = batch6-127-gc05942701
+unified_data_p0_audited_at = 2026-11-28

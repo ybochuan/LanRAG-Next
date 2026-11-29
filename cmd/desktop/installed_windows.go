@@ -51,11 +51,24 @@ func prepareInstalledDesktop(executable string) (*installedDesktop, error) {
 		return nil, errors.New("LanRAG Lite profile is already open or cannot be locked")
 	}
 	configFile := filepath.Join(profile, ".env.lite")
-	if err := configureInstalledDesktop(profile, resources, configFile); err != nil {
+	hostBinary := filepath.Join(appDir, "extension-host.exe")
+	if len(os.Args) == 2 && os.Args[1] == unifyDatabaseFlag {
+		defer windows.CloseHandle(lock)
+		if err := mergeInstalledDatabase(profile, hostBinary); err != nil {
+			return nil, err
+		}
+		return nil, errDesktopStoragePrepared
+	}
+	dbPath, shared, err := installedDatabase(profile)
+	if err != nil {
 		windows.CloseHandle(lock)
 		return nil, err
 	}
-	host, err := agentrag.New(profile, filepath.Join(appDir, "extension-host.exe"))
+	if err := configureInstalledDesktop(profile, resources, configFile, dbPath); err != nil {
+		windows.CloseHandle(lock)
+		return nil, err
+	}
+	host, err := agentrag.New(profile, hostBinary, shared)
 	if err != nil {
 		windows.CloseHandle(lock)
 		return nil, err
@@ -67,7 +80,7 @@ func prepareInstalledDesktop(executable string) (*installedDesktop, error) {
 	}}, nil
 }
 
-func configureInstalledDesktop(profile, resources, configFile string) error {
+func configureInstalledDesktop(profile, resources, configFile, dbPath string) error {
 	if err := godotenv.Load(configFile); err != nil && !os.IsNotExist(err) {
 		return errors.New("cannot read the LanRAG Lite profile .env.lite")
 	}
@@ -77,7 +90,7 @@ func configureInstalledDesktop(profile, resources, configFile string) error {
 	settings := map[string]string{
 		"AGENTRAG_BUILTIN_MCP":   "1",
 		"DB_DRIVER":              "sqlite",
-		"DB_PATH":                filepath.ToSlash(filepath.Join(profile, "weknora.db")),
+		"DB_PATH":                filepath.ToSlash(dbPath),
 		"RETRIEVE_DRIVER":        "sqlite",
 		"STREAM_MANAGER_TYPE":    "memory",
 		"STORAGE_TYPE":           "local",

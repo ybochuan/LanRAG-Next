@@ -42,8 +42,8 @@ func (s *Server) searchArchive(ctx context.Context, query string, scope nativeSc
 SELECT c.document_id, ch.id, coalesce(k.title,'') AS title, c.state, ch.content, ch.chunk_index,
        instr(lower(ch.content),lower(?1)) AS hit, instr(lower(k.title),lower(?1)) AS title_hit
 FROM ext_lifecycle_current c `+store.LifecycleEventJoinSQL+`
-JOIN weknora.knowledges k ON k.id=c.document_id AND k.tenant_id=c.tenant_id AND k.knowledge_base_id=c.knowledge_base_id
-JOIN weknora.chunks ch ON ch.knowledge_id=k.id AND ch.tenant_id=k.tenant_id AND ch.knowledge_base_id=k.knowledge_base_id
+JOIN `+s.DB.NativeSchema()+`.knowledges k ON k.id=c.document_id AND k.tenant_id=c.tenant_id AND k.knowledge_base_id=c.knowledge_base_id
+JOIN `+s.DB.NativeSchema()+`.chunks ch ON ch.knowledge_id=k.id AND ch.tenant_id=k.tenant_id AND ch.knowledge_base_id=k.knowledge_base_id
 WHERE c.tenant_id=?2 AND c.state IN ('stale','archived','superseded') AND (`+store.LifecycleCurrentVerifiedSQL+`)
   AND c.knowledge_base_id IN (SELECT value FROM json_each(?3))
   AND (c.knowledge_base_id IN (SELECT value FROM json_each(?4)) OR c.document_id IN (SELECT value FROM json_each(?5)))

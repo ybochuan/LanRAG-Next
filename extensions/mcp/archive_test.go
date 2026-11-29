@@ -16,23 +16,42 @@ import (
 )
 
 func TestArchiveDiscoveryWarningAndAuthorizedHistoryOnly(t *testing.T) {
+	t.Run("separate", func(t *testing.T) { testArchiveScope(t, false) })
+	t.Run("shared", func(t *testing.T) { testArchiveScope(t, true) })
+}
+
+func testArchiveScope(t *testing.T, shared bool) {
 	ctx := context.Background()
 	dir := t.TempDir()
-	db, err := store.Open(ctx, filepath.Join(dir, "ext.db"))
-	if err != nil {
-		t.Fatal(err)
+	extPath, path := filepath.Join(dir, "ext.db"), filepath.Join(dir, "native.db")
+	openStore := store.Open
+	if shared {
+		extPath = path
+		openStore = store.OpenSharedDurable
 	}
-	defer db.Close()
-	path := filepath.Join(dir, "native.db")
 	native, err := sql.Open("sqlite", path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer native.Close()
+	if shared {
+		if _, err := native.Exec(`
+			PRAGMA journal_mode=WAL;
+			CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY);
+			CREATE TABLE knowledge_bases (id TEXT PRIMARY KEY);
+		`); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if _, err = native.Exec(`CREATE TABLE knowledges (id TEXT, tenant_id INTEGER, knowledge_base_id TEXT, title TEXT, parse_status TEXT, deleted_at DATETIME, channel TEXT DEFAULT 'web');
 CREATE TABLE chunks (id TEXT, tenant_id INTEGER, knowledge_base_id TEXT, knowledge_id TEXT, content TEXT, chunk_index INTEGER, chunk_type TEXT, is_enabled INTEGER, deleted_at DATETIME);`); err != nil {
 		t.Fatal(err)
 	}
+	db, err := openStore(ctx, extPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
 	for _, v := range []struct {
 		id, kb  string
 		tenant  uint64

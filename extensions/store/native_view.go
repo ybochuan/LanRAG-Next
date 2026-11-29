@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"net/url"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -33,8 +34,16 @@ func SQLiteUnavailable(err error) bool {
 	}
 }
 
-// ViewNative opens a separate read transaction with both files physically read-only.
-// The ATTACH belongs to this request and never enters the shared connection pool.
+// NativeSchema is the fixed schema alias for ordinary Core tables in ViewNative.
+func (db *DB) NativeSchema() string {
+	if db.shared {
+		return "main"
+	}
+	return "weknora"
+}
+
+// ViewNative reads both domains through one read-only transaction. Separate
+// deployment files use a request-scoped read-only attachment.
 func (db *DB) ViewNative(ctx context.Context, nativePath string, read func(*sql.Tx) error) error {
 	if nativePath == "" || nativePath == ":memory:" || strings.HasPrefix(nativePath, "file:") {
 		return errors.New("native SQLite filesystem path required")
@@ -48,15 +57,21 @@ func (db *DB) ViewNative(ctx context.Context, nativePath string, read func(*sql.
 	if err != nil {
 		return err
 	}
-	readOnlyURI := func(path string) string {
-		path = filepath.ToSlash(path)
-		if !strings.HasPrefix(path, "/") {
-			path = "/" + path
+	if db.shared {
+		core, err := os.Stat(db.path)
+		if err != nil {
+			return err
 		}
-		u := url.URL{Scheme: "file", Path: path, RawQuery: "mode=ro"}
-		return u.String()
+		file, err := os.Stat(native)
+		if err != nil {
+			return err
+		}
+		if !os.SameFile(core, file) {
+			return errors.New("shared SQLite native path does not identify the open database")
+		}
+		return db.View(ctx, read)
 	}
-	reader, err := sql.Open("sqlite", readOnlyURI(db.path))
+	reader, err := sql.Open("sqlite", readOnlyFileURI(db.path))
 	if err != nil {
 		return err
 	}
@@ -66,7 +81,7 @@ func (db *DB) ViewNative(ctx context.Context, nativePath string, read func(*sql.
 		return err
 	}
 	defer conn.Close()
-	if _, err = conn.ExecContext(ctx, `ATTACH DATABASE ? AS weknora`, readOnlyURI(native)); err != nil {
+	if _, err = conn.ExecContext(ctx, `ATTACH DATABASE ? AS weknora`, readOnlyFileURI(native)); err != nil {
 		return err
 	}
 	if _, err = conn.ExecContext(ctx, `PRAGMA query_only=ON`); err != nil {
@@ -81,4 +96,13 @@ func (db *DB) ViewNative(ctx context.Context, nativePath string, read func(*sql.
 		return err
 	}
 	return tx.Commit()
+}
+
+func readOnlyFileURI(path string) string {
+	path = filepath.ToSlash(path)
+	if !strings.HasPrefix(path, "/") {
+		path = "/" + path
+	}
+	u := url.URL{Scheme: "file", Path: path, RawQuery: "mode=ro"}
+	return u.String()
 }

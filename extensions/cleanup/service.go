@@ -213,7 +213,7 @@ type nativeRow struct {
 func (s *Service) nativeRows(ctx context.Context) (map[string]nativeRow, error) {
 	out := map[string]nativeRow{}
 	err := s.db.ViewNative(ctx, s.nativePath, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT id,knowledge_base_id,COALESCE(title,''),COALESCE(deleted_at,'') FROM weknora.knowledges WHERE tenant_id=? AND knowledge_base_id IN (SELECT value FROM json_each(?))`, strconv.FormatUint(s.tenant, 10), s.scopeJSON)
+		rows, err := tx.QueryContext(ctx, `SELECT id,knowledge_base_id,COALESCE(title,''),COALESCE(deleted_at,'') FROM `+s.db.NativeSchema()+`.knowledges WHERE tenant_id=? AND knowledge_base_id IN (SELECT value FROM json_each(?))`, strconv.FormatUint(s.tenant, 10), s.scopeJSON)
 		if err != nil {
 			return err
 		}
@@ -668,7 +668,7 @@ func (s *Service) cleanTask(ctx context.Context, scope Scope, task Task, actor, 
 	id := task.DocumentID
 	var deletedAt string
 	err := s.db.ViewNative(ctx, s.nativePath, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, `SELECT COALESCE(deleted_at,'') FROM weknora.knowledges WHERE tenant_id=? AND knowledge_base_id=? AND id=?`, strconv.FormatUint(scope.TenantID, 10), scope.KnowledgeBaseID, id).Scan(&deletedAt)
+		return tx.QueryRowContext(ctx, `SELECT COALESCE(deleted_at,'') FROM `+s.db.NativeSchema()+`.knowledges WHERE tenant_id=? AND knowledge_base_id=? AND id=?`, strconv.FormatUint(scope.TenantID, 10), scope.KnowledgeBaseID, id).Scan(&deletedAt)
 	})
 	if err != nil {
 		return err

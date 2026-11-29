@@ -140,7 +140,7 @@ func (s *Service) CancelReservation(ctx context.Context, tenant uint64, targets 
 			return ErrScope
 		}
 		err := s.db.ViewNative(ctx, s.nativePath, func(tx *sql.Tx) error {
-			native, err := readNativeFile(ctx, tx, target.DocumentID)
+			native, err := s.readNativeFile(ctx, tx, target.DocumentID)
 			if err != nil {
 				return err
 			}
@@ -293,10 +293,10 @@ type nativeFile struct {
 	metadata         []byte
 }
 
-func readNativeFile(ctx context.Context, tx *sql.Tx, id string) (nativeFile, error) {
+func (s *Service) readNativeFile(ctx context.Context, tx *sql.Tx, id string) (nativeFile, error) {
 	var f nativeFile
 	err := tx.QueryRowContext(ctx, `SELECT tenant_id,knowledge_base_id,COALESCE(file_hash,''),COALESCE(parse_status,''),
-		deleted_at IS NOT NULL AND deleted_at<>'',metadata FROM weknora.knowledges WHERE id=?`, id).
+		deleted_at IS NOT NULL AND deleted_at<>'',metadata FROM `+s.db.NativeSchema()+`.knowledges WHERE id=?`, id).
 		Scan(&f.tenant, &f.kb, &f.hash, &f.status, &f.deleted, &f.metadata)
 	return f, err
 }
@@ -321,7 +321,7 @@ func (s *Service) process(ctx context.Context, j job) error {
 	var parent, child nativeFile
 	err := s.db.ViewNative(ctx, s.nativePath, func(tx *sql.Tx) error {
 		var err error
-		parent, err = readNativeFile(ctx, tx, j.parent)
+		parent, err = s.readNativeFile(ctx, tx, j.parent)
 		if err != nil {
 			return err
 		}
@@ -331,7 +331,7 @@ func (s *Service) process(ctx context.Context, j job) error {
 		if !parent.deleted {
 			return nil
 		}
-		child, err = readNativeFile(ctx, tx, j.child)
+		child, err = s.readNativeFile(ctx, tx, j.child)
 		if err == nil && (child.tenant != s.tenant || child.kb != j.kb) {
 			return ErrConflict
 		}

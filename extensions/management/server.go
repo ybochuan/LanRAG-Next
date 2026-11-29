@@ -299,11 +299,14 @@ func (s *Server) execute(ctx context.Context, r Request) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		docs := []document{{DocumentID: scope.DocumentID}}
+		docs := []document{{
+			DocumentID: scope.DocumentID, State: string(snap.EffectiveState), LastEventID: snap.Current.LastEventID,
+			Annotations: snap.Annotations, lifecycleVerified: true,
+		}}
 		if err := s.enrichDocumentFamilies(ctx, r, docs); err != nil {
 			return nil, errDatabase
 		}
-		return map[string]any{"snapshot": snap, "events": events, "events_truncated": truncated, "evaluation_status": evaluation, "business_family": docs[0].BusinessFamily, "can_write": r.CanWrite}, nil
+		return map[string]any{"snapshot": snap, "events": events, "events_truncated": truncated, "evaluation_status": evaluation, "business_family": docs[0].BusinessFamily, "governance": docs[0].governanceView(r, false), "can_write": r.CanWrite}, nil
 	case "rules", "put_rules":
 		if r.Action == "put_rules" {
 			if err := c.PutRules(ctx, lifecycle.PolicyScope{TenantID: r.TenantID, KnowledgeBaseID: r.KnowledgeBaseID}, r.Rules, r.ExpectedRevision); err != nil {

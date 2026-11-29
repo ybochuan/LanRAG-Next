@@ -191,7 +191,7 @@ func TestRuntimeStartsScopedWorkersRetriesAndClosesDatabase(t *testing.T) {
 			if r.URL.Path == "/api/v1/knowledge/doc-b/tags/ids" {
 				kb, doc = "kb-b", "doc-b"
 			}
-			var values []any
+			values := make([]any, 0, len(tags[doc]))
 			for _, id := range tags[doc] {
 				name := "business:A"
 				if strings.HasSuffix(id, "active") {
@@ -199,7 +199,7 @@ func TestRuntimeStartsScopedWorkersRetriesAndClosesDatabase(t *testing.T) {
 				}
 				values = append(values, tag(id, name))
 			}
-			result = map[string]any{"success": true, "data": map[string]any{"knowledge_id": doc, "tenant_id": 7, "knowledge_base_id": kb, "tags": values}}
+			result = map[string]any{"success": true, "data": map[string]any{"knowledge_id": doc, "tenant_id": 7, "knowledge_base_id": kb, "tags": values, "tags_verified": true}}
 		case r.Method == "PUT" && r.URL.Path == "/api/v1/knowledge/tags":
 			var body struct {
 				KB   string   `json:"kb_id"`

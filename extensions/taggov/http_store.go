@@ -12,7 +12,7 @@ import (
 )
 
 // ErrAmbiguousTags protects business tags when native tag loading was inconclusive.
-var ErrAmbiguousTags = errors.New("native tags missing or null; full replacement refused")
+var ErrAmbiguousTags = errors.New("native tag set is unverified; full replacement refused")
 
 // HTTPStore reads/replaces tags through the authenticated native public API.
 type HTTPStore struct{ client *weknora.Client }
@@ -57,10 +57,9 @@ func decodeTags(tags []nativeTag, scope Scope) ([]Tag, error) {
 }
 
 // ReadTags prefers the explicit tag-ID read endpoint, which returns [] for an
-// untagged document and a non-2xx error when the lookup failed. This is the
-// POST-M0-TAGS resolution of C-10: null is no longer ambiguous. When the new
-// endpoint is unavailable (older Core), it falls back to the document detail
-// DTO and still refuses null rather than guessing an empty tag set.
+// untagged document and a non-2xx error when the lookup failed. Only a router
+// 404 permits fallback to the legacy document detail, where null still means
+// that the tag set is unknown.
 func (s *HTTPStore) ReadTags(ctx context.Context, scope Scope) ([]Tag, error) {
 	if !s.validScope(scope) {
 		return nil, errors.New("invalid native tag scope")
@@ -71,16 +70,28 @@ func (s *HTTPStore) ReadTags(ctx context.Context, scope Scope) ([]Tag, error) {
 			TenantID        uint64      `json:"tenant_id"`
 			KnowledgeBaseID string      `json:"knowledge_base_id"`
 			Tags            []nativeTag `json:"tags"`
+			TagsVerified    bool        `json:"tags_verified"`
 		} `json:"data"`
 	}
 	// A successful reply is authoritative: a scope mismatch or malformed tag
 	// must fail closed rather than fall back to the ambiguous document DTO.
-	if err := s.client.JSON(ctx, http.MethodGet, "/api/v1/knowledge/"+url.PathEscape(scope.DocumentID)+"/tags/ids", nil, nil, &explicit); err == nil {
+	documentPath := "/api/v1/knowledge/" + url.PathEscape(scope.DocumentID)
+	err := s.client.JSON(ctx, http.MethodGet, documentPath+"/tags/ids", nil, nil, &explicit)
+	if err == nil {
 		doc := explicit.Data
-		if doc == nil || doc.KnowledgeID != scope.DocumentID || doc.TenantID != scope.TenantID || doc.KnowledgeBaseID != scope.KnowledgeBaseID || doc.Tags == nil {
+		if doc == nil || doc.KnowledgeID != scope.DocumentID || doc.TenantID != scope.TenantID || doc.KnowledgeBaseID != scope.KnowledgeBaseID {
 			return nil, errors.New("native explicit tag read scope mismatch")
 		}
+		// Older Core builds exposed the same route but could silently report
+		// [] after a failed query. Require confirmation from the strict handler.
+		if !doc.TagsVerified || doc.Tags == nil {
+			return nil, ErrAmbiguousTags
+		}
 		return decodeTags(doc.Tags, scope)
+	}
+	var upstream *weknora.UpstreamError
+	if !errors.As(err, &upstream) || !upstream.RouteNotFound {
+		return nil, err
 	}
 	var envelope struct {
 		Data *struct {
@@ -90,7 +101,7 @@ func (s *HTTPStore) ReadTags(ctx context.Context, scope Scope) ([]Tag, error) {
 			Tags     []nativeTag `json:"tags"`
 		} `json:"data"`
 	}
-	if err := s.client.JSON(ctx, http.MethodGet, "/api/v1/knowledge/"+url.PathEscape(scope.DocumentID), nil, nil, &envelope); err != nil {
+	if err := s.client.JSON(ctx, http.MethodGet, documentPath, nil, nil, &envelope); err != nil {
 		return nil, err
 	}
 	doc := envelope.Data

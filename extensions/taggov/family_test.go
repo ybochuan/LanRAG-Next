@@ -44,7 +44,7 @@ INSERT INTO ext_business_document_family_members VALUES('7','kb-a','doc-a','busi
 	oldTag := nativeTag{ID: "old-tag", Name: "gov:family:old", TenantID: 7, KBID: "kb-a"}
 	familyTag := nativeTag{ID: "native-family-tag", Name: "gov:family:business", TenantID: 7, KBID: "kb-a"}
 	catalog := []nativeTag{businessTag, stateTag, oldTag}
-	var docTags []nativeTag // Unknown native tag load on first attempt.
+	docTags := []nativeTag{businessTag, stateTag, oldTag}
 	creates, replaces := 0, 0
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
@@ -64,8 +64,8 @@ INSERT INTO ext_business_document_family_members VALUES('7','kb-a','doc-a','busi
 			creates++
 			catalog = append(catalog, familyTag)
 			w.WriteHeader(503) // Commit succeeded; acknowledgment did not.
-		case "GET /api/v1/knowledge/doc-a":
-			_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "data": map[string]any{"id": "doc-a", "tenant_id": 7, "knowledge_base_id": "kb-a", "tags": docTags}})
+		case "GET /api/v1/knowledge/doc-a/tags/ids":
+			_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "data": map[string]any{"knowledge_id": "doc-a", "tenant_id": 7, "knowledge_base_id": "kb-a", "tags": docTags, "tags_verified": true}})
 		case "PUT /api/v1/knowledge/tags":
 			var req struct {
 				Tags []string `json:"tag_ids"`
@@ -99,7 +99,6 @@ INSERT INTO ext_business_document_family_members VALUES('7','kb-a','doc-a','busi
 	}
 	// A stale payload is ignored; the projector uses current business membership
 	// and creates the governed family tag when it is missing from the catalog.
-	docTags = []nativeTag{businessTag, stateTag, oldTag}
 	for range 2 {
 		if err := p.Handle(ctx, item); err != nil {
 			t.Fatal(err)

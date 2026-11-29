@@ -2,7 +2,24 @@
 
 本文件由 extensions/scripts/status_doc.py 生成，请勿手工编辑。
 任务与验收事实仍以 TASK_BACKLOG.md 和 docs/evidence/ 为准；本文件只汇总当前条目状态。
-生成来源：TASK_BACKLOG.md（共 120 个去重条目）。校验命令：python extensions/scripts/status_doc.py --check。
+生成来源：TASK_BACKLOG.md（共 132 个去重条目）。校验命令：python extensions/scripts/status_doc.py --check。
+
+## 统一数据架构与信息治理专项 v2.1（2026-11-28）
+
+| ID | 状态 | 能力／期望结果 | 验证日期 | 证据 |
+|---|---|---|---|---|
+| UNIFIED-DB-P0 | 源码修复、盘点及成对隔离验证完成（2026-11-28） | 修复 C-10。原生查询故障返回 500，旧 Core 的无确认标记 200 空数组也不能触发投影。核实两份 ext4 文件、迁移账本、14 张重名空表、双驱动和两组成对备份。 | 2026-11-28 | [cross-process-write-lock-audit.md](docs/evidence/cross-process-write-lock-audit.md)<br>[native-extension-schema-inventory.md](docs/evidence/native-extension-schema-inventory.md)<br>[sqlite-driver-compatibility.md](docs/evidence/sqlite-driver-compatibility.md)<br>[tag-projection-consumer-inventory.md](docs/evidence/tag-projection-consumer-inventory.md)<br>[unified-db-baseline.md](docs/evidence/unified-db-baseline.md) |
+| UNIFIED-DB-P1 | 首批读模型接线，双库 API 回归通过（2026-11-29） | 列表、详情与保存响应共享生命周期、日期和已确认业务族摘要，工作台与阅读中心走现有权限门面。实机验证未观测状态及跨租户拒绝。 | 2026-11-29 | [windows-p5-release-candidate.md](docs/evidence/windows-p5-release-candidate.md) |
+| UNIFIED-DB-P2 | 消费路径已复核，投影退役待验（2026-11-29） | 核实原生筛选、会话和 Agent 使用通用标签 ID，识别生命周期和版本族 E2E 的显式投影依赖。 | 2026-11-29 | [tag-projection-consumer-inventory.md](docs/evidence/tag-projection-consumer-inventory.md) |
+| UNIFIED-DB-P3 | Windows 共享存储已接入，隔离双进程通过（2026-11-28） | Windows 新配置以单个 weknora.db 启动 Core/Host。Core 驱动实测 SQLite 3.53.4，与 Host 跨进程写入、checkpoint、崩溃恢复、FTS5/vec0 均通过。共享 Host 工作台与检索策略定向通过。 | 2026-11-28 | [sqlite-driver-compatibility.md](docs/evidence/sqlite-driver-compatibility.md) |
+| UNIFIED-DB-P4 | Windows 合库与写入后拆回隔离通过（2026-11-28） | 正式便携启动器完成双库到单库升级，两份旧库哈希一致。拆回夹具从同一共享快照生成双库，保留两域新增记录、迁移历史和原生 FTS5／vec0。 | 2026-11-28 | [sqlite-driver-compatibility.md](docs/evidence/sqlite-driver-compatibility.md) |
+| UNIFIED-DB-P5 | Windows 便携升级、检索门禁与附件管理已验证，联合门禁待齐（2026-11-28） | 隔离便携候选完成合库、持续写入、有效／失效文档问答、Host 断连及恢复、附件独立入库和关联管理。工作台使用现有索引，10,000 文档列表热态 P95 为双库 168.8 ms、单库 134.0 ms。 | 2026-11-28 | [sqlite-driver-compatibility.md](docs/evidence/sqlite-driver-compatibility.md) |
+| UNIFIED-DB-P5-0 | Windows 发布候选冻结通过（2026-11-28） | 固化源码差异、Core／Host／启动器／前端，以及隔离双库和单库快照。冻结包 713 项 SHA256 在运行回归后复核通过。 | 2026-11-28 | [windows-p5-release-candidate.md](docs/evidence/windows-p5-release-candidate.md) |
+| UNIFIED-DB-P5-A | 离线工具盘点完成，安装待验（2026-11-29） | 两份旧包归档校验通过。离线缓存仅有 Debian 包，未找到 Windows 编译器，网络探测仍遇 DNS 失败。 | 2026-11-29 | [windows-p5-release-candidate.md](docs/evidence/windows-p5-release-candidate.md) |
+| UNIFIED-DB-P5-B | 调试参数丢失原因已定位，原生交互待验（2026-11-29） | WebView2 158 原生窗口和进程启动通过。冻结候选加载器清空调试环境变量，未出现调试监听；测试控制入口另缺可用的 CLI 路径。 | 2026-11-29 | [windows-p5-release-candidate.md](docs/evidence/windows-p5-release-candidate.md) |
+| UNIFIED-DB-P5-1 | 安装与原生交互环境待齐（2026-11-29） | 冻结 RC 713 项 SHA256 复核通过，A、B 环境诊断已记录。P1 首批另用双库候选完成接口回归。 | 2026-11-29 | [windows-p5-release-candidate.md](docs/evidence/windows-p5-release-candidate.md) |
+| UNIFIED-DB-P6 | 待放行 | 生产迁移与观察。 |  |  |
+| UNIFIED-DB-P7 | 待实施 | 旧库只读归档与兼容代码退役。 |  |  |
 
 ## 文档族语义整改（2026-11-09）
 

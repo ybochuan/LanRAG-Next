@@ -12,13 +12,23 @@ import (
 	"syscall"
 
 	"github.com/ybochuan/LanRAG-Next/extensions/host"
+	"github.com/ybochuan/LanRAG-Next/extensions/store"
 )
 
 func main() {
 	parentStdin := flag.Bool("parent-stdin", false, "stop gracefully when the desktop parent closes stdin")
+	profile := flag.String("desktop-merge-profile", "", "locked, offline desktop profile directory")
+	staging := flag.String("desktop-merge-staging", "", "private staging directory for the shared database")
 	flag.Parse()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	if *profile != "" || *staging != "" {
+		if err := store.MergeDesktopDB(ctx, *profile, *staging); err != nil {
+			log.Print(err)
+			os.Exit(1)
+		}
+		return
+	}
 	if *parentStdin {
 		go func() {
 			_, _ = io.Copy(io.Discard, os.Stdin)
