@@ -1,5 +1,9 @@
 # 原生薄补丁记录
 
+## Windows P7 兼容保留（2026-11-29）
+
+- Windows 归档后的 Separate 恢复继续复用已安装的 Core 和 Host。双库升级及恢复仍使用 Host 的跨库读取，原生标签读写和历史标签 ID 范围解析继续服务既有调用方。 [P7 验收记录](docs/evidence/windows-lite-p7-archive-2026-11-29.md)
+
 ## 统一数据架构 v2.1 P0 严格标签读取（2026-11-28）
 
 - `internal/handler/knowledge.go` 的 `GetKnowledgeTagIDs` 保留现有 Viewer、知识库访问和 API Key 作用域校验，调用既有 `GetKnowledgeTags` Repository 透传入口。查询失败返回通用内部错误码 1007，标签行越出正式作用域时同样拒绝。成功响应包含 `tags_verified: true`，确认无标签时返回 `[]`。

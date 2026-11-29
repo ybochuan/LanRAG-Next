@@ -7,6 +7,7 @@
 - v2.1 冻结长期目标为单物理 `weknora.db`、Native/Governance 双逻辑域、Core/Host 双进程。Core 写原生表，Host 写 `ext_` 表。两套迁移分别记账，Bridge v1、Outbox、Saga 和对账继续保留。Separate 用于现有运行及迁移回滚，Shared 写入需要双驱动、迁移和增量拆回验收。
 - 原生严格标签读取在原有 Viewer/KB 授权后直接调用可传播错误的标签查询。Host 对同名接口的成功响应校验 `tags_verified`，仅识别原生路由器的缺路由响应作为旧详情回退信号。标签投影仍不具备约束原生 UI 并发标签写入的能力。
 - Windows 安装版新配置让 Core/Host 共用本地 `weknora.db`。Host 保留扩展迁移账本、串行事务及 `synchronous=FULL`，运行时写连接只允许扩展表写入。Shared 的 `ViewNative` 在一份 `mode=ro` 数据库上读取两个逻辑域；Separate 按请求只读附接原生库。Core 保留 FTS5/vec0 索引管理。已有双库通过显式离线命令构建、校验和发布候选库，切换后旧库保留在原路径。见 [SQLite 验收](docs/evidence/sqlite-driver-compatibility.md) 和 [Windows 运维](docs/operations/Windows-Lite-Desktop.md)。
+- Windows 旧扩展库归档与 P6 切换前的原生库、sidecar、原件和解析产物配套保存。Separate 恢复演练使用归档的可写副本，并用安装版 Core 和 Host 复核权限、文件读取和索引。 [P7 验收记录](docs/evidence/windows-lite-p7-archive-2026-11-29.md)
 
 ## 文档工作台
 

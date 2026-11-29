@@ -26,7 +26,7 @@
 | UNIFIED-DB-P5-4 | 用户取消历史数据回测（2026-11-29） | 本阶段真实历史备份恢复免验。此前 P4 隔离合库及增量拆回证据仍适用。 | 2026-11-29 | [windows-p5-release-candidate.md](docs/evidence/windows-p5-release-candidate.md) |
 | UNIFIED-DB-P5-5 | 安装包重建、升级与桌面联合验收完成，P5 发布待放行（2026-11-29） | 新 NSIS SHA256 7cf48b667afb050b9857e7f38c82c8a053cb195d94e02e10b3107d504758c365，静默升级退出 0。DeepSeek SSRF 白名单生效且用户确认测试连接成功。真实 PDF 重启 Embedding 后重解析成功：48 chunks rea… | 2026-11-29 | [windows-p5-release-candidate.md](docs/evidence/windows-p5-release-candidate.md) |
 | UNIFIED-DB-P6 | 生产合库与观察通过（2026-11-29） | 本机安装版在维护窗口内完成双库到 shared-storage/weknora.db 的合库，重启后 Core=ok、Host=ready、StorageMode=shared；基线探针、KB 语义检索、MCP fail-closed、correction-sources 和治理 before_retrieve 均通… | 2026-11-29 | [windows-lite-p6-shared-storage-2026-11-29.md](docs/evidence/windows-lite-p6-shared-storage-2026-11-29.md) |
-| UNIFIED-DB-P7 | 待实施 | 旧库只读归档与兼容代码退役。 |  |  |
+| UNIFIED-DB-P7 | 已结项，生产原路径只读与兼容退役转维护（2026-11-29） | 旧扩展库只读归档已核验。以 P6 备份和归档在隔离环境恢复 Separate，Core 和 Host 就绪，原件下载摘要匹配，全文和向量检索各返回 5 条命中。 | 2026-11-29 | [windows-lite-p7-archive-2026-11-29.md](docs/evidence/windows-lite-p7-archive-2026-11-29.md) |
 
 ## 文档族语义整改（2026-11-09）
 

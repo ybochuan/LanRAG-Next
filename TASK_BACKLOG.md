@@ -24,7 +24,7 @@
 | UNIFIED-DB-P5-4／用户取消历史数据回测（2026-11-29） | 本阶段真实历史备份恢复免验。此前 P4 隔离合库及增量拆回证据仍适用。 | [Windows RC 验收](docs/evidence/windows-p5-release-candidate.md)。 |
 | UNIFIED-DB-P5-5／安装包重建、升级与桌面联合验收完成，P5 发布待放行（2026-11-29） | 新 NSIS SHA256 `7cf48b667afb050b9857e7f38c82c8a053cb195d94e02e10b3107d504758c365`，静默升级退出 0。DeepSeek SSRF 白名单生效且用户确认测试连接成功。真实 PDF 重启 Embedding 后重解析成功：48 chunks ready、165 条 2560 维 embedding，生命周期 active。KB 范围语义检索 5 条命中；MCP 治理查询 fail-closed；correction-sources 200；before_retrieve 对 unknown/cross-tenant/stale 正确拒绝。 | [Windows RC 验收](docs/evidence/windows-p5-release-candidate.md)。显式 knowledge_ids 检索受机器密钥权限限制返回 403；反馈写入因无原生登录 JWT 未触发，ext_qa_feedback 等表仍为 0。P6 已完成生产合库与观察，P7 未开始。 |
 | UNIFIED-DB-P6／生产合库与观察通过（2026-11-29） | 本机安装版在维护窗口内完成双库到 shared-storage/weknora.db 的合库，重启后 Core=ok、Host=ready、StorageMode=shared；基线探针、KB 语义检索、MCP fail-closed、correction-sources 和治理 before_retrieve 均通过。共享库 integrity_check ok，knowledges/chunks/ext_lifecycle_current 计数与源库一致。 | [P6 生产合库与观察](docs/evidence/windows-lite-p6-shared-storage-2026-11-29.md)。备份、干跑、合库、日志和回滚材料见证据文档；本地模型服务未启动导致 8081/8082 拒连与一次非致命 review_scan_failed，记为环境观察而非 P6 回归。正式生产发布仍按 REL-04 约定维护窗口及回滚负责人。 |
-| UNIFIED-DB-P7／待实施 | 旧库只读归档与兼容代码退役。 | 通过生产观察与恢复验收，按留存政策处理。 |
+| UNIFIED-DB-P7／已结项，生产原路径只读与兼容退役转维护（2026-11-29） | 旧扩展库只读归档已核验。以 P6 备份和归档在隔离环境恢复 Separate，Core 和 Host 就绪，原件下载摘要匹配，全文和向量检索各返回 5 条命中。 | [Windows P7 验收](docs/evidence/windows-lite-p7-archive-2026-11-29.md)。按用户授权跳过冻结观察期并结项。生产原路径的只读设置受权限限制，原件保留。双库升级与回滚继续使用跨库 ATTACH，标签投影退役继续由 P2 跟踪。 |
 
 ## DOC-VIEWER 多格式阅读引擎升级（2026-11-25）
 
