@@ -369,7 +369,7 @@ func (s *Service) observeSuggestionDocument(ctx context.Context, scope provenanc
 		if err := requirePrimaryFamilyDocumentTx(ctx, tx, scope, doc.ID); err != nil {
 			return err
 		}
-		held, err := store.LegacyPublicationHeldTx(ctx, tx, doc)
+		held, err := store.LegacyPublicationHeldTx(ctx, tx, doc.TenantID, doc.KnowledgeBaseID, doc.ID, doc.Channel, doc.Title)
 		if err != nil {
 			return err
 		}

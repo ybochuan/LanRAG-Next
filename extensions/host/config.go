@@ -23,6 +23,7 @@ type Config struct {
 	ManagementKey        string                        `json:"-"`
 	CorrectionSourcesKey string                        `json:"-"`
 	BeforeGenerateKey    string                        `json:"-"`
+	IngestEventKey       string                        `json:"-"`
 	Parser               *parser.NativeConfig          `json:"-"` // Optional authenticated native PDF route.
 	FamilyEmbedder       *business.LocalFamilyEmbedder `json:"-"`
 	Mode                 string
@@ -64,6 +65,7 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 	c.ManagementKey = getenv("AGENTRAG_MANAGEMENT_KEY")
 	c.CorrectionSourcesKey = getenv("AGENTRAG_CORRECTION_SOURCES_KEY")
 	c.BeforeGenerateKey = getenv("AGENTRAG_BEFORE_GENERATE_KEY")
+	c.IngestEventKey = getenv("AGENTRAG_INGEST_EVENT_KEY")
 	embedder, err := business.LoadFamilyEmbedder(getenv)
 	if err != nil {
 		return c, err
@@ -217,6 +219,10 @@ func defaultDBPath() string {
 
 // Validate is also required for programmatically constructed configurations.
 func (c Config) Validate() error {
+	if k := c.IngestEventKey; k != "" && (c.Mode != "worker" || len(k) < 32 || k == c.APIKey || k == c.ManagementKey ||
+		k == c.CorrectionSourcesKey || k == c.BeforeGenerateKey || (c.Parser != nil && (k == c.Parser.APIKey || k == c.Parser.UpstreamKey))) {
+		return errors.New("ingest event hook requires worker mode and a distinct credential of at least 32 bytes")
+	}
 	if c.ManagementKey != "" && len(c.ManagementKey) < 32 {
 		return errors.New("management credential must contain at least 32 bytes")
 	}

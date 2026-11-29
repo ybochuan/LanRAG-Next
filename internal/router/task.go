@@ -13,6 +13,7 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/application/service"
 	"github.com/Tencent/WeKnora/internal/common"
+	"github.com/Tencent/WeKnora/internal/extensionbridge"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/middleware/asynqdl"
 	"github.com/Tencent/WeKnora/internal/tracing/langfuse"
@@ -440,6 +441,7 @@ func newDeadLetterKnowledgeFailer(ks interfaces.KnowledgeService, tracker servic
 			)
 			return
 		}
+		extensionbridge.EmitIngestTerminal(after.TenantID, after.KnowledgeBaseID, after.ID, probe.Attempt, after.ParseStatus, after.UpdatedAt)
 		// Close the matching root span so the timeline stops showing
 		// "进行中" after dead-letter exhaustion. Best-effort: nil
 		// tracker / missing attempt / missing root all no-op cleanly.

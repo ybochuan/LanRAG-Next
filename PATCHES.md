@@ -1,5 +1,10 @@
 # 原生薄补丁记录
 
+## 入库终态 Hook（2026-11-29）
+
+- `internal/application/repository/knowledge.go` 和 `task_queue.go` 在现有守卫写入或事务成功后，提交无子任务、异步末个子任务和 Wiki 清退完成的文档终态。补充的原生范围与时间查询在提交后限时执行。
+- `internal/application/service/knowledge.go`、`knowledge_process.go` 和 `internal/router/task.go` 在现有入库终态写入和重试耗尽写入成功后，转换文档 ID、范围、状态和时间。`internal/extensionbridge/ingest.go` 只执行有界异步通知和固定回环 HTTP。治理、持久化、去重和对账由扩展实现。 [入库终态 Hook 证据](docs/evidence/ingest-lifecycle-hook-2026-11-29.md)
+
 ## Windows P7 兼容保留（2026-11-29）
 
 - Windows 归档后的 Separate 恢复继续复用已安装的 Core 和 Host。双库升级及恢复仍使用 Host 的跨库读取，原生标签读写和历史标签 ID 范围解析继续服务既有调用方。 [P7 验收记录](docs/evidence/windows-lite-p7-archive-2026-11-29.md)

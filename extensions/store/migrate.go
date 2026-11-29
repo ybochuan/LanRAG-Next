@@ -18,7 +18,7 @@ import (
 var migrationFiles embed.FS
 
 // LatestSchemaVersion is the last published migration supported by this Host.
-const LatestSchemaVersion = 41
+const LatestSchemaVersion = 42
 
 const createMigrationHistory = "CREATE TABLE IF NOT EXISTS ext_schema_migrations(version INTEGER PRIMARY KEY, checksum TEXT NOT NULL DEFAULT '')"
 

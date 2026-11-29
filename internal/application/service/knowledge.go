@@ -16,6 +16,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/application/service/retriever"
 	"github.com/Tencent/WeKnora/internal/config"
 	werrors "github.com/Tencent/WeKnora/internal/errors"
+	"github.com/Tencent/WeKnora/internal/extensionbridge"
 	"github.com/Tencent/WeKnora/internal/infrastructure/docparser"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -547,7 +548,17 @@ func (s *knowledgeService) updateKnowledgeUnlessSourceReplaced(ctx context.Conte
 		logger.Infof(ctx, "Skip knowledge update for %s: source file was replaced", knowledge.ID)
 		return nil
 	}
-	return s.repo.UpdateKnowledge(ctx, knowledge)
+	return s.updateIngestKnowledge(ctx, knowledge)
+}
+
+// Publish terminal facts only after the existing native write has succeeded.
+func (s *knowledgeService) updateIngestKnowledge(ctx context.Context, knowledge *types.Knowledge) error {
+	err := s.repo.UpdateKnowledge(ctx, knowledge)
+	if err == nil {
+		extensionbridge.EmitIngestTerminal(knowledge.TenantID, knowledge.KnowledgeBaseID, knowledge.ID,
+			attemptFromCtx(ctx), knowledge.ParseStatus, knowledge.UpdatedAt)
+	}
+	return err
 }
 
 // checkStorageEngineConfigured verifies that the knowledge base has a storage engine configured

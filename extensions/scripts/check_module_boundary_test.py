@@ -7,6 +7,8 @@ import sys
 import tempfile
 import unittest
 
+from check_module_boundary import STORE_IMPORTER_LIMIT, check_internal_imports
+
 
 SCRIPT = Path(__file__).with_name("check_module_boundary.py")
 MODULE = "github.com/ybochuan/LanRAG-Next/extensions"
@@ -89,6 +91,22 @@ class ModuleBoundaryTests(unittest.TestCase):
         workspace = self.module_dir / "fixture.work"
         workspace.write_text("go 1.26.0\n\nuse .\n", encoding="utf-8")
         self.assert_rejected(self.run_guard(GOWORK=str(workspace)), "active Go workspace")
+
+    def test_store_importing_native_client_is_rejected(self):
+        client = self.module_dir / "weknora"
+        client.mkdir()
+        (client / "client.go").write_text("package weknora\n", encoding="utf-8")
+        store = self.module_dir / "store"
+        store.mkdir()
+        (store / "db.go").write_text(f'package store\nimport _ "{MODULE}/weknora"\n', encoding="utf-8")
+        self.assert_rejected(self.run_guard(), "forbidden native API client import from: store")
+
+    def test_store_importer_budget_rejects_growth(self):
+        packages = {f"{MODULE}/importer{i}": [f"{MODULE}/store"] for i in range(STORE_IMPORTER_LIMIT)}
+        self.assertEqual(check_internal_imports(packages), (STORE_IMPORTER_LIMIT, 0))
+        packages[MODULE] = [f"{MODULE}/store"]
+        with self.assertRaisesRegex(ValueError, "direct importers, budget"):
+            check_internal_imports(packages)
 
 
 if __name__ == "__main__":

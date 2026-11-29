@@ -3,6 +3,7 @@ package bridge
 
 import (
 	"context"
+	"encoding/json"
 	"log"
 	"net/http"
 	"time"
@@ -15,10 +16,12 @@ const Address = "127.0.0.1:8090"
 // readiness; zero values reject business requests and readiness checks.
 type Services struct {
 	Ready                  func(context.Context) bool // Local DB/services only; never depends on Core availability.
+	DegradedWorkers        func() []string            // Optional local names only, never configuration or error text.
 	BeforeRetrieve         *RetrieveHandler
 	ResolveTagScope        http.Handler
 	AfterRetrieve          *AttachmentHandler
 	BeforeGenerate         http.Handler
+	IngestEvent            *IngestHandler
 	CorrectionSources      *CorrectionSourcesHandler
 	BeforeAttachmentDelete *AttachmentDeleteHandler
 	MCP                    http.Handler
@@ -74,7 +77,15 @@ func NewServerWithServices(services Services) *http.Server {
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte("{\"status\":\"ready\",\"scope\":\"local\"}\n"))
+		status := struct {
+			Status          string   `json:"status"`
+			Scope           string   `json:"scope"`
+			DegradedWorkers []string `json:"degraded_workers,omitempty"`
+		}{Status: "ready", Scope: "local"}
+		if services.DegradedWorkers != nil {
+			status.DegradedWorkers = services.DegradedWorkers()
+		}
+		_ = json.NewEncoder(w).Encode(status)
 	}
 	mux.HandleFunc("GET /readyz", ready)
 	mux.HandleFunc("GET /health", ready)
@@ -100,6 +111,9 @@ func NewServerWithServices(services Services) *http.Server {
 		}
 		if path == "/bridge/correction-sources" && services.CorrectionSources != nil {
 			handler = services.CorrectionSources.ServeHTTP
+		}
+		if path == "/bridge/ingest-event" && services.IngestEvent != nil {
+			handler = services.IngestEvent.ServeHTTP
 		}
 		mux.HandleFunc("POST "+path, requireVersion(func(w http.ResponseWriter, r *http.Request) {
 			if path == "/bridge/before-retrieve" {

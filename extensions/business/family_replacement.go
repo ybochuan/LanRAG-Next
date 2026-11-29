@@ -272,7 +272,7 @@ func (s *Service) familyReplacementReady(ctx context.Context, tx *sql.Tx, scope 
 		if err := requireFamilyHeaderTx(ctx, tx, scope, doc, version); err != nil {
 			return err
 		}
-		held, err := store.LegacyPublicationHeldTx(ctx, tx, doc)
+		held, err := store.LegacyPublicationHeldTx(ctx, tx, doc.TenantID, doc.KnowledgeBaseID, doc.ID, doc.Channel, doc.Title)
 		if err != nil {
 			return err
 		}

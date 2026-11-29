@@ -34,11 +34,12 @@ func TestCorrectionUpgradeBridgeManagementAndRetention(t *testing.T) {
 	}
 	if err := db.Write(ctx, func(tx *sql.Tx) error {
 		for _, stmt := range []string{
+			"DROP TABLE ext_ingest_events",
 			"DROP TRIGGER ext_feedback_correction_project_status",
 			"DROP TABLE ext_feedback_correction_projections",
 			"DROP TABLE ext_feedback_correction_replacements",
 			"DROP TABLE ext_feedback_corrections",
-			"DELETE FROM ext_schema_migrations WHERE version=41",
+			"DELETE FROM ext_schema_migrations WHERE version>40",
 			"INSERT INTO ext_lineage_node VALUES('v1','7','kb','document_version','doc','2026-01-01T00:00:00Z')",
 			"INSERT INTO ext_document_version_family VALUES('fam','7','kb','doc','','v1','v1',1,'2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')",
 			"INSERT INTO ext_document_version VALUES('v1','7','kb','fam','doc','" + hash + "',1,'event','','fixture','2026-01-01T00:00:00Z')",

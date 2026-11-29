@@ -222,7 +222,7 @@ func (p *Policy) ExcludedDocumentIDs(ctx context.Context, r contract.BeforeRetri
 				blocked[id] = true
 				continue
 			}
-			held, e := store.LegacyPublicationHeldTx(ctx, tx, d)
+			held, e := store.LegacyPublicationHeldTx(ctx, tx, d.TenantID, d.KnowledgeBaseID, d.ID, d.Channel, d.Title)
 			if e != nil {
 				return e
 			}

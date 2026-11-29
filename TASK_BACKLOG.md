@@ -26,6 +26,18 @@
 | UNIFIED-DB-P6／生产合库与观察通过（2026-11-29） | 本机安装版在维护窗口内完成双库到 shared-storage/weknora.db 的合库，重启后 Core=ok、Host=ready、StorageMode=shared；基线探针、KB 语义检索、MCP fail-closed、correction-sources 和治理 before_retrieve 均通过。共享库 integrity_check ok，knowledges/chunks/ext_lifecycle_current 计数与源库一致。 | [P6 生产合库与观察](docs/evidence/windows-lite-p6-shared-storage-2026-11-29.md)。备份、干跑、合库、日志和回滚材料见证据文档；本地模型服务未启动导致 8081/8082 拒连与一次非致命 review_scan_failed，记为环境观察而非 P6 回归。正式生产发布仍按 REL-04 约定维护窗口及回滚负责人。 |
 | UNIFIED-DB-P7／已结项，生产原路径只读与兼容退役转维护（2026-11-29） | 旧扩展库只读归档已核验。以 P6 备份和归档在隔离环境恢复 Separate，Core 和 Host 就绪，原件下载摘要匹配，全文和向量检索各返回 5 条命中。 | [Windows P7 验收](docs/evidence/windows-lite-p7-archive-2026-11-29.md)。按用户授权跳过冻结观察期并结项。生产原路径的只读设置受权限限制，原件保留。双库升级与回滚继续使用跨库 ATTACH，标签投影退役继续由 P2 跟踪。 |
 
+## Host 运行可靠性（2026-11-29）
+
+| 任务／状态 | 范围和当前结果 | 依据及放行条件 |
+| --- | --- | --- |
+| HOST-WORKER-SUPERVISION／首批源码改造及 Windows 隔离验收完成（2026-11-29） | 拆分 Host 组件组装和运行控制。可选任务退出后带抖动退避重启，`/readyz` 保留原就绪字段并列出降级任务。关键任务退出时撤销就绪、取消在途请求，等其他任务退出后关闭存储。 | [Host 任务监督证据](docs/evidence/host-worker-supervision-2026-11-29.md)。Host 和 Bridge 回归通过。扩展全量回归最终退出 0；测试清理已补齐 042 迁移新增表。 |
+
+## 扩展模块依赖（2026-11-30）
+
+| 任务／状态 | 范围和当前结果 | 依据及放行条件 |
+| --- | --- | --- |
+| EXTENSION-DEPENDENCY-BOUNDARIES／首批拆分及源码验收完成（2026-11-30） | 拆出关系只读核验，仓储集中关系及文档族查询，管理端按生命周期、业务、附件和反馈组织。扩展 CI 限制 `store` 直接调用数量和原生 API 客户端引用范围。 | [验收记录](docs/evidence/extension-dependency-boundaries-2026-11-30.md)。文档族、反馈、废止等写入领域仍待进一步分包。 |
+
 ## DOC-VIEWER 多格式阅读引擎升级（2026-11-25）
 
 - **阅读导航与选区提问已部署（2026-11-26）。** 缩略图每批最多渲染 8 张，查找结果按命中页显示上下文并支持跳转，两个对照窗格独立操作。文本或表格选区可打开原生快速问答草稿，预选该文件并带入页码、文本位置或单元格范围，提交由用户触发。当页正文继续由原生问答按当前权限读取。源码基线 `2d20a78c2`。工作区 Web 与 Windows Lite 安装目录的入口 SHA-256 均为 `4592821a544a2edc353fc7f82344a0f59123fbf7b364e3c8242b52e7dff64d3a`，两处分别校验 506 个发布文件并保留运行配置。整目录备份在 `tmp/zrimo-reading-publish-20261126-225047`。前端全量测试 2537 通过、2 跳过、0 失败，六语审计、类型检查、构建和两处已部署资源的隔离 Edge 回归均退出 0，覆盖 DOCX 选区及 XLSX 单元格草稿。Windows Lite 原生 WebView2 窗口及真实模型回答待复核。
@@ -219,7 +231,7 @@
 |---|---|---|---|
 | M0-01／进行中 | Change Map和冲突报告已形成；用户已确认C-01至C-04的M0取舍。核心物理补丁清单在实际接入前再核实，不能按协议类别数代替调用点数。 | 架构3.3/3.8/16/17.3；Change Map的2.1决定及C-09排除字段差异。 | 首次核心接入前；上游变更后。 |
 | M0-02／已完成（本次HTTP门卫+默认透传范围） | 原生500ms门卫与Host默认Pass-Through接通，断网阻断、通网完整RAG E2E均通过。保留原生检索/过滤；复杂策略、响应收窄及其他Hook转后续，不声明已实施。 | 用户2026-10-30明确采用M0默认放行并要求E2E通过后完成M0；C-09作为后续项保留。 | 开始真实治理过滤、其他Hook、Agent接入及策略变化时。 |
-| M0-03／进行中 | 对账调度、SQLite事实/Outbox、HTTP Source和持久Observer已接入显式worker Host；临时DB+本地原生格式HTTP验证周期恢复与范围隔离。真实服务及业务接收端仍待验。M0接受来源内存队列并以状态对账兜底。 | 不变量A/E、架构4/16、用户C-01决定。 | 真实服务/业务接收端接线和锁竞争出现时。 |
+| M0-03／进行中（终态 Hook 首批接线完成） | 对账和生命周期事实写入已接入 worker Host。原生 `completed`、`failed` 通知在 Host 持久提交后确认收件，较新事件触发原生状态核实。解析、分块和索引中间阶段仍待接线，桌面装机联调待验。 | [入库终态 Hook 证据](docs/evidence/ingest-lifecycle-hook-2026-11-29.md)。不变量 A/E、架构 4/16、用户 C-01 决定。 | 真实桌面服务联调及后续阶段接线。 |
 | M0-04／进行中，C-10接受为Baseline Limitation | 标签队列/API Store/KB映射/Outbox Handler已接入Host，多KB共用唯一Writer已测；null标签安全拒绝获用户接受，无标签首写留后续只读API，真实服务仍待验。只声明扩展内部串行，不保证原生UI并发安全。 | 架构6、用户C-02及2026-10-30 C-10决定；本批不改原生API。 | 首次真实投影、标签只读API接入及并发来源变化后。 |
 | M0-05／已完成（2026-11-16 生产环境） | 使用原生 MCP 按需发现注册本机 Extension MCP Server，采用 Streamable HTTP `/mcp` 与本机认证；不改 ToolRegistry。 | 架构 3.5、16；`query_related_docs`／`discover_peers` 目标能力。 | 生产环境：非交互签发 `MCP_ADMIN_KEY`（`launcher_config.py mcp-key` 接受登录环境变量），`register_related_mcp.py` 幂等注册「AgentRAG」服务（`c518d652-0fe6-43d2-8e1c-2225abc170a6`，`http://127.0.0.1:8090/mcp`，http-streamable），工具目录刷新为 `synced: true`、`tool_count: 2`（`query_related_docs`、`search_archived_documents`）。原生 Agent 按需发现消费已由同轮生产 Agentic 评估观测：13/15 题触发 `discover_mcp_tools`→`call_mcp_tool`→`mcp_agentrag_query_related_docs`。证据见[`docs/evidence/m0-mcp-registration-2026-11-16.md`](docs/evidence/m0-mcp-registration-2026-11-16.md)。定向复跑需云端账户恢复。 | 上游注册／发现实现变化时；`query_related_docs` 答案正确性需纳入 Agentic 人工评分。 |
 | M0-06／进行中 | 独立门禁、专用CI定义、SQLite/FK/事务/Outbox及Host本地联合测试已通过；真实QA全链路、真实来源对账和上游混合并发待验。并发2有上游竞态则记录后降至1重跑。 | 架构4.4/15–16；M0范围按用户四项决定限定；远端Actions尚未运行。 | 首个实现PR前；module/workflow/DB变化后。 |

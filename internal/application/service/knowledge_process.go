@@ -718,7 +718,7 @@ func (s *knowledgeService) processChunks(ctx context.Context,
 		knowledge.ParseStatus = types.ParseStatusFailed
 		knowledge.ErrorMessage = err.Error()
 		knowledge.UpdatedAt = time.Now()
-		s.repo.UpdateKnowledge(ctx, knowledge)
+		s.updateIngestKnowledge(ctx, knowledge)
 		s.failStage(ctx, knowledge.ID, types.StageChunking,
 			werrors.ErrCodeChunkingFailed, "create chunks failed", err)
 		return nil
@@ -775,7 +775,7 @@ func (s *knowledgeService) processChunks(ctx context.Context,
 				knowledge.ParseStatus = types.ParseStatusFailed
 				knowledge.ErrorMessage = err.Error()
 				knowledge.UpdatedAt = time.Now()
-				s.repo.UpdateKnowledge(ctx, knowledge)
+				s.updateIngestKnowledge(ctx, knowledge)
 				s.deleteUnindexedChunks(ctx, knowledge)
 				return nil
 			}
@@ -784,7 +784,7 @@ func (s *knowledgeService) processChunks(ctx context.Context,
 				knowledge.ParseStatus = types.ParseStatusFailed
 				knowledge.ErrorMessage = "存储空间不足"
 				knowledge.UpdatedAt = time.Now()
-				s.repo.UpdateKnowledge(ctx, knowledge)
+				s.updateIngestKnowledge(ctx, knowledge)
 				s.deleteUnindexedChunks(ctx, knowledge)
 				return nil
 			}
@@ -818,7 +818,7 @@ func (s *knowledgeService) processChunks(ctx context.Context,
 				knowledge.ParseStatus = types.ParseStatusFailed
 				knowledge.ErrorMessage = err.Error()
 				knowledge.UpdatedAt = time.Now()
-				if updateErr := s.repo.UpdateKnowledge(ctx, knowledge); updateErr != nil {
+				if updateErr := s.updateIngestKnowledge(ctx, knowledge); updateErr != nil {
 					logger.Errorf(ctx, "Update knowledge status failed after batch index error: %v", updateErr)
 				}
 			}

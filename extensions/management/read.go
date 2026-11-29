@@ -3,7 +3,6 @@ package management
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"path/filepath"
 	"strconv"
@@ -34,10 +33,7 @@ type document struct {
 	lifecycleVerified  bool
 }
 
-type documentFamily struct {
-	ID    string `json:"id"`
-	Label string `json:"label"`
-}
+type documentFamily = store.DocumentFamily
 
 // documentGovernanceView is a scoped read model for display. Retrieval and
 // original-file access still evaluate their own live authorization.
@@ -78,7 +74,6 @@ func (d document) governanceView(r Request, nativeDegraded bool) *documentGovern
 	return view
 }
 
-// enrichDocumentFamilies uses confirmed membership, independently of legacy projections.
 // enrichAttachmentTitles overlays a recognised attachment name on documents
 // whose native title is a generic annex filename. The native title survives in
 // NativeTitle. Mapping status and original filename are exposed for every
@@ -125,6 +120,7 @@ func isGenericAnnexTitle(title string) bool {
 	return ext != "" && len(t) > len("annex-")+len(ext)
 }
 
+// enrichDocumentFamilies uses confirmed membership independently of projections.
 func (s *Server) enrichDocumentFamilies(ctx context.Context, r Request, documents []document) error {
 	if len(documents) == 0 {
 		return nil
@@ -133,31 +129,18 @@ func (s *Server) enrichDocumentFamilies(ctx context.Context, r Request, document
 	for i := range documents {
 		ids[i] = documents[i].DocumentID
 	}
-	body, _ := json.Marshal(ids)
-	return s.db.View(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT m.document_id,m.business_family_id,f.label
-FROM ext_business_document_family_members m
-JOIN ext_business_document_families f USING(tenant_id,knowledge_base_id,business_family_id)
-WHERE m.tenant_id=? AND m.knowledge_base_id=? AND m.document_id IN (SELECT value FROM json_each(?))`,
-			strconv.FormatUint(r.TenantID, 10), r.KnowledgeBaseID, string(body))
-		if err != nil {
-			return err
+	families, err := s.db.DocumentFamilies(ctx, r.TenantID, r.KnowledgeBaseID, ids)
+	if err != nil {
+		return err
+	}
+	for i := range documents {
+		if family, ok := families[documents[i].DocumentID]; ok {
+			documents[i].BusinessFamily = &family
+		} else {
+			documents[i].BusinessFamily = nil
 		}
-		defer rows.Close()
-		families := make(map[string]*documentFamily)
-		for rows.Next() {
-			var id string
-			family := new(documentFamily)
-			if err := rows.Scan(&id, &family.ID, &family.Label); err != nil {
-				return err
-			}
-			families[id] = family
-		}
-		for i := range documents {
-			documents[i].BusinessFamily = families[documents[i].DocumentID]
-		}
-		return rows.Err()
-	})
+	}
+	return nil
 }
 
 func (s *Server) rules(ctx context.Context, r Request) (map[string]any, error) {
@@ -299,34 +282,4 @@ func (s *Server) overview(ctx context.Context, r Request) (any, error) {
 		}
 	}
 	return rules, nil
-}
-func (s *Server) events(ctx context.Context, scope lifecycle.Scope) ([]lifecycle.Event, bool, error) {
-	events := []lifecycle.Event{}
-	err := s.db.View(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT payload_json FROM ext_lifecycle_events WHERE tenant_id=? AND knowledge_base_id=? AND document_id=? ORDER BY sequence DESC LIMIT 101`, strconv.FormatUint(scope.TenantID, 10), scope.KnowledgeBaseID, scope.DocumentID)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var raw []byte
-			var event lifecycle.Event
-			if err = rows.Scan(&raw); err != nil {
-				return err
-			}
-			if err = json.Unmarshal(raw, &event); err != nil {
-				return err
-			}
-			events = append(events, event)
-		}
-		return rows.Err()
-	})
-	if err != nil {
-		return nil, false, errDatabase
-	}
-	truncated := len(events) > 100
-	if truncated {
-		events = events[:100]
-	}
-	return events, truncated, nil
 }

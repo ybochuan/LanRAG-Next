@@ -429,6 +429,7 @@ func (r *taskPendingOpsRepository) DrainUnclaimedAndRelease(
 		return nil, errors.New("task pending ops: task_type, scope, scope_id and op are required")
 	}
 	var keys []string
+	var completed []string
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var removed []string
 		if err := tx.Raw(
@@ -451,8 +452,12 @@ func (r *taskPendingOpsRepository) DrainUnclaimedAndRelease(
 				continue
 			}
 			seen[key] = struct{}{}
-			if _, err := finalizeSubtask(tx, key); err != nil {
+			promoted, err := finalizeSubtask(tx, key)
+			if err != nil {
 				return fmt.Errorf("release finalizing slot for %s: %w", key, err)
+			}
+			if promoted {
+				completed = append(completed, key)
 			}
 			keys = append(keys, key)
 		}
@@ -461,6 +466,7 @@ func (r *taskPendingOpsRepository) DrainUnclaimedAndRelease(
 	if err != nil {
 		return nil, err
 	}
+	notifyIngestCompletions(ctx, r.db, completed...)
 	return keys, nil
 }
 

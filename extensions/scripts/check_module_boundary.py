@@ -9,6 +9,13 @@ import sys
 
 EXPECTED_MODULE = "github.com/ybochuan/LanRAG-Next/extensions"
 CORE_MODULE = "github.com/Tencent/WeKnora"
+STORE_IMPORTER_LIMIT = 25
+# Current production packages that call the native API or adapt its DTOs.
+WEKNORA_IMPORTERS = frozenset({
+    "attachmentcleanup", "attachmentworkbench", "business", "cleanup",
+    "cmd/attachment-backfill", "corrections", "host", "ingest", "lineage",
+    "management", "mcp", "parser/attachment", "retrieval", "taggov",
+})
 
 
 def run_go(module_dir, *arguments):
@@ -26,6 +33,26 @@ def run_go(module_dir, *arguments):
 def reject_core(path):
     if path == CORE_MODULE or path.startswith(CORE_MODULE + "/"):
         raise ValueError(f"forbidden module or import: {path}")
+
+
+def check_internal_imports(packages):
+    prefix = EXPECTED_MODULE + "/"
+    store_importers = []
+    native_clients = []
+    for package, imports in packages.items():
+        if package != EXPECTED_MODULE and not package.startswith(prefix):
+            continue
+        name = package[len(EXPECTED_MODULE):].lstrip("/") or "."
+        if prefix + "store" in imports:
+            store_importers.append(name)
+        if prefix + "weknora" in imports:
+            native_clients.append(name)
+    unexpected = sorted(set(native_clients) - WEKNORA_IMPORTERS)
+    if unexpected:
+        raise ValueError("forbidden native API client import from: " + ", ".join(unexpected))
+    if len(store_importers) > STORE_IMPORTER_LIMIT:
+        raise ValueError(f"store has {len(store_importers)} direct importers, budget is {STORE_IMPORTER_LIMIT}")
+    return len(store_importers), len(native_clients)
 
 
 def check_boundary(module_dir):
@@ -51,12 +78,17 @@ def check_boundary(module_dir):
                 local = json.loads(run_go(module_dir, "mod", "edit", "-json", str(local_manifest)))
                 reject_core((local.get("Module") or {}).get("Path", ""))
 
-    dependencies = run_go(
-        module_dir, "list", "-mod=readonly", "-deps", "-f", "{{.ImportPath}}", "./..."
+    records = run_go(
+        module_dir, "list", "-mod=readonly", "-deps", "-f",
+        '{{.ImportPath}}{{range .Imports}} {{.}}{{end}}', "./...",
     ).splitlines()
-    for dependency in dependencies:
-        reject_core(dependency)
-    return len(dependencies)
+    packages = {}
+    for record in records:
+        package, *imports = record.split()
+        reject_core(package)
+        packages[package] = imports
+    stores, clients = check_internal_imports(packages)
+    return len(packages), stores, clients
 
 
 def main():
@@ -64,11 +96,12 @@ def main():
     parser.add_argument("--module-dir", type=Path, default=Path(__file__).resolve().parents[1])
     arguments = parser.parse_args()
     try:
-        count = check_boundary(arguments.module_dir.resolve())
+        count, stores, clients = check_boundary(arguments.module_dir.resolve())
     except (ValueError, OSError, subprocess.SubprocessError) as error:
         print(f"module boundary failed: {error}", file=sys.stderr)
         return 1
     print(f"module boundary passed: {count} imports, no WeKnora dependency or active workspace")
+    print(f"extension imports: store {stores}/{STORE_IMPORTER_LIMIT}, native API client {clients}")
     return 0
 
 

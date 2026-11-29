@@ -191,12 +191,36 @@ func (s *Store) Current(ctx context.Context, scope Scope) (Current, error) {
 
 // Events returns committed events in append sequence, rather than producer-clock order.
 func (s *Store) Events(ctx context.Context, scope Scope) ([]Event, error) {
+	return s.events(ctx, scope, 0)
+}
+
+// RecentEvents returns at most the latest 100 committed events, newest first,
+// and indicates whether the document has earlier events.
+func (s *Store) RecentEvents(ctx context.Context, scope Scope) ([]Event, bool, error) {
+	const limit = 100
+	events, err := s.events(ctx, scope, limit+1)
+	if err != nil {
+		return nil, false, err
+	}
+	if len(events) > limit {
+		return events[:limit], true, nil
+	}
+	return events, false, nil
+}
+
+func (s *Store) events(ctx context.Context, scope Scope, limit int) ([]Event, error) {
 	if err := scope.validate(); err != nil {
 		return nil, err
 	}
 	events := make([]Event, 0)
 	err := s.db.View(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, "SELECT payload_json FROM ext_lifecycle_events WHERE tenant_id=? AND knowledge_base_id=? AND document_id=? ORDER BY sequence", scope.args()...)
+		query := "SELECT payload_json FROM ext_lifecycle_events WHERE tenant_id=? AND knowledge_base_id=? AND document_id=? ORDER BY sequence"
+		args := scope.args()
+		if limit > 0 {
+			query += " DESC LIMIT ?"
+			args = append(args, limit)
+		}
+		rows, err := tx.QueryContext(ctx, query, args...)
 		if err != nil {
 			return err
 		}

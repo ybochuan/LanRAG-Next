@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/ybochuan/LanRAG-Next/extensions/weknora"
+	"github.com/ybochuan/LanRAG-Next/extensions/contract"
 )
 
 // NativePublicationTargetPendingSQL identifies a bound but unreleased native sidecar.
@@ -36,7 +36,7 @@ const FamilyReplacementDueSQL = `EXISTS(
 // PublishedPublicationChannelSQL returns the native channel for the bound target
 // at the scoped lifecycle-current row c, or NULL before release.
 const PublishedPublicationChannelSQL = `(
-	SELECT (CASE WHEN p.proposal_id IS NULL THEN '` + weknora.RevisionPublicationChannelPrefix + `' ELSE '` + weknora.SplitPublicationChannelPrefix + `' END) || r.proposal_id
+	SELECT (CASE WHEN p.proposal_id IS NULL THEN '` + contract.RevisionPublicationChannelPrefix + `' ELSE '` + contract.SplitPublicationChannelPrefix + `' END) || r.proposal_id
 	FROM ext_revision_proposals r LEFT JOIN ext_revision_split_parts p USING(tenant_id,knowledge_base_id,proposal_id)
 	WHERE r.tenant_id=c.tenant_id AND r.knowledge_base_id=c.knowledge_base_id AND r.target_document_id=c.document_id
 	AND r.status IN ('published','superseded') AND (p.proposal_id IS NULL OR p.target_version_id IS NOT NULL)
@@ -49,9 +49,9 @@ const LegacyPublicationUnreleasedSQL = `(r.target_document_id<>c.document_id OR 
 
 // LegacyPublicationHeldTx fences the old api upload after a lost create ACK,
 // even when its target ID has not yet been recorded.
-func LegacyPublicationHeldTx(ctx context.Context, tx *sql.Tx, doc weknora.AttachmentDocument) (bool, error) {
-	key, marked := strings.CutPrefix(doc.Title, weknora.RevisionPublicationTitlePrefix)
-	if doc.Channel != "api" || !marked || len(key) != 64 {
+func LegacyPublicationHeldTx(ctx context.Context, tx *sql.Tx, tenant uint64, kb, document, channel, title string) (bool, error) {
+	key, marked := strings.CutPrefix(title, contract.RevisionPublicationTitlePrefix)
+	if channel != "api" || !marked || len(key) != 64 {
 		return false, nil
 	}
 	var held bool
@@ -59,6 +59,6 @@ func LegacyPublicationHeldTx(ctx context.Context, tx *sql.Tx, doc weknora.Attach
 		SELECT 1 FROM ext_lifecycle_current c JOIN ext_revision_proposals r USING(tenant_id,knowledge_base_id)
 		WHERE c.tenant_id=? AND c.knowledge_base_id=? AND c.document_id=? AND r.publication_key=?
 		AND `+LegacyPublicationUnreleasedSQL+`)`,
-		strconv.FormatUint(doc.TenantID, 10), doc.KnowledgeBaseID, doc.ID, key).Scan(&held)
+		strconv.FormatUint(tenant, 10), kb, document, key).Scan(&held)
 	return held, err
 }

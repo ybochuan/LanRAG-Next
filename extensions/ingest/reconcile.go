@@ -92,6 +92,7 @@ type Reconciler struct {
 	Interval time.Duration
 	Ready    func(context.Context) error
 	Backoff  []time.Duration
+	Wake     <-chan struct{} // Coalesced event notifications only expedite healthy scans.
 	Report   func(error)
 	mu       sync.Mutex
 }
@@ -122,7 +123,7 @@ func reconcileErrorCode(err error) string {
 	return "reconciliation_internal_error"
 }
 
-func waitFor(ctx context.Context, delay time.Duration) bool {
+func waitFor(ctx context.Context, delay time.Duration, wake <-chan struct{}) bool {
 	if delay <= 0 {
 		select {
 		case <-ctx.Done():
@@ -131,6 +132,7 @@ func waitFor(ctx context.Context, delay time.Duration) bool {
 			return true
 		}
 	}
+	start := time.Now()
 	timer := time.NewTimer(delay)
 	defer timer.Stop()
 	select {
@@ -138,6 +140,9 @@ func waitFor(ctx context.Context, delay time.Duration) bool {
 		return false
 	case <-timer.C:
 		return true
+	case <-wake:
+		// Avoid scanning all KBs for each notification in a large ingest batch.
+		return waitFor(ctx, min(delay, 5*time.Second)-time.Since(start), nil)
 	}
 }
 
@@ -210,7 +215,7 @@ func (r *Reconciler) Run(ctx context.Context, scopes []Scope) error {
 					lastEvent = key
 					r.Report(Notice{Kind: ReconcileWaiting, Code: code, Consecutive: failures, NextRetry: time.Now().UTC().Add(delay)})
 				}
-				if !waitFor(ctx, delay) {
+				if !waitFor(ctx, delay, nil) {
 					return ctx.Err()
 				}
 				continue
@@ -234,7 +239,7 @@ func (r *Reconciler) Run(ctx context.Context, scopes []Scope) error {
 				lastEvent = key
 				r.Report(Notice{Kind: ReconcileFailed, Code: code, Consecutive: failures, NextRetry: time.Now().UTC().Add(delay)})
 			}
-			if !waitFor(ctx, delay) {
+			if !waitFor(ctx, delay, nil) {
 				return ctx.Err()
 			}
 			continue
@@ -244,7 +249,7 @@ func (r *Reconciler) Run(ctx context.Context, scopes []Scope) error {
 			failures = 0
 			lastEvent = ""
 		}
-		if !waitFor(ctx, r.Interval) {
+		if !waitFor(ctx, r.Interval, r.Wake) {
 			return ctx.Err()
 		}
 	}

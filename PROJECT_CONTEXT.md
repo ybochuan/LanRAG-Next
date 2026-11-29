@@ -9,6 +9,15 @@
 - Windows 安装版新配置让 Core/Host 共用本地 `weknora.db`。Host 保留扩展迁移账本、串行事务及 `synchronous=FULL`，运行时写连接只允许扩展表写入。Shared 的 `ViewNative` 在一份 `mode=ro` 数据库上读取两个逻辑域；Separate 按请求只读附接原生库。Core 保留 FTS5/vec0 索引管理。已有双库通过显式离线命令构建、校验和发布候选库，切换后旧库保留在原路径。见 [SQLite 验收](docs/evidence/sqlite-driver-compatibility.md) 和 [Windows 运维](docs/operations/Windows-Lite-Desktop.md)。
 - Windows 旧扩展库归档与 P6 切换前的原生库、sidecar、原件和解析产物配套保存。Separate 恢复演练使用归档的可写副本，并用安装版 Core 和 Host 复核权限、文件读取和索引。 [P7 验收记录](docs/evidence/windows-lite-p7-archive-2026-11-29.md)
 
+## Host 任务监督
+
+- Host 将组件组装与运行控制分开。关键循环意外退出会撤销本地就绪并取消在途请求。可选循环独立退避重启，`/readyz` 在兼容响应中附加 `degraded_workers`。Host 等后台任务退出后释放标签写入器和数据库。 [故障注入验收](docs/evidence/host-worker-supervision-2026-11-29.md)
+
+## 扩展模块依赖
+
+- 关联文档查询由 `business/related` 负责版本核验，`store` 负责候选关系 SQL。两次读事务之间刷新原生版本，返回前在同一快照再次核对关系及两端状态。管理端通过领域读取接口获取已确认的文档族和限量生命周期历史。
+- 发布件标记由 `contract` 定义，`store` 依赖标记与本地数据库。扩展 CI 检查 `store` 的生产代码直接引用数，并按包限制原生 API 客户端的直接引用。 [扩展依赖首批验收](docs/evidence/extension-dependency-boundaries-2026-11-30.md)
+
 ## 文档工作台
 
 - `/platform/documents` 是治理入口。台账、待复核、库级规则和反馈审核共用知识库选择。单文档详情聚合有效期、业务版本族、关系、图、审计、建议与修订发布；旧治理地址跳转到工作台中的对应视图。
@@ -190,6 +199,8 @@ AgentRAG 基于 WeKnora v0.9.0，目标运行形态是 WeKnora Lite：单空间�
 目标能力包括文档生命周期、版本族及血缘 DAG、规范性／语义关联、MinerU 分路解析、反馈指导与修订发布、库级治理、mDNS 发现和可视化。
 
 WeKnora 核心通过四类本机 HTTP Hook 与独立 Extension Host 交换公开 DTO：`before_retrieve`、`after_retrieve`、`before_generate`、`ingest_lifecycle_event`。两侧分别构建、分别运行；根 module 不依赖扩展 module，扩展不引用 WeKnora 内部类型。
+
+`ingest_lifecycle_event` 首批接入原生 `completed`、`failed` 终态。Core 在原生提交成功后通过有界内存队列投递，worker Host 以 `ext_ingest_events` 独立保存原始事件。新事件唤醒对账。对账读取并核实 Core 当前状态后执行生命周期规则，仍以周期扫描兜底未送达的事件。接线范围和验证见 [入库终态 Hook](docs/evidence/ingest-lifecycle-hook-2026-11-29.md)。
 
 ## 上游基线
 

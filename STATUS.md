@@ -2,7 +2,7 @@
 
 本文件由 extensions/scripts/status_doc.py 生成，请勿手工编辑。
 任务与验收事实仍以 TASK_BACKLOG.md 和 docs/evidence/ 为准；本文件只汇总当前条目状态。
-生成来源：TASK_BACKLOG.md（共 139 个去重条目）。校验命令：python extensions/scripts/status_doc.py --check。
+生成来源：TASK_BACKLOG.md（共 141 个去重条目）。校验命令：python extensions/scripts/status_doc.py --check。
 
 ## 统一数据架构与信息治理专项 v2.1（2026-11-28）
 
@@ -27,6 +27,18 @@
 | UNIFIED-DB-P5-5 | 安装包重建、升级与桌面联合验收完成，P5 发布待放行（2026-11-29） | 新 NSIS SHA256 7cf48b667afb050b9857e7f38c82c8a053cb195d94e02e10b3107d504758c365，静默升级退出 0。DeepSeek SSRF 白名单生效且用户确认测试连接成功。真实 PDF 重启 Embedding 后重解析成功：48 chunks rea… | 2026-11-29 | [windows-p5-release-candidate.md](docs/evidence/windows-p5-release-candidate.md) |
 | UNIFIED-DB-P6 | 生产合库与观察通过（2026-11-29） | 本机安装版在维护窗口内完成双库到 shared-storage/weknora.db 的合库，重启后 Core=ok、Host=ready、StorageMode=shared；基线探针、KB 语义检索、MCP fail-closed、correction-sources 和治理 before_retrieve 均通… | 2026-11-29 | [windows-lite-p6-shared-storage-2026-11-29.md](docs/evidence/windows-lite-p6-shared-storage-2026-11-29.md) |
 | UNIFIED-DB-P7 | 已结项，生产原路径只读与兼容退役转维护（2026-11-29） | 旧扩展库只读归档已核验。以 P6 备份和归档在隔离环境恢复 Separate，Core 和 Host 就绪，原件下载摘要匹配，全文和向量检索各返回 5 条命中。 | 2026-11-29 | [windows-lite-p7-archive-2026-11-29.md](docs/evidence/windows-lite-p7-archive-2026-11-29.md) |
+
+## Host 运行可靠性（2026-11-29）
+
+| ID | 状态 | 能力／期望结果 | 验证日期 | 证据 |
+|---|---|---|---|---|
+| HOST-WORKER-SUPERVISION | 首批源码改造及 Windows 隔离验收完成（2026-11-29） | 拆分 Host 组件组装和运行控制。可选任务退出后带抖动退避重启，/readyz 保留原就绪字段并列出降级任务。关键任务退出时撤销就绪、取消在途请求，等其他任务退出后关闭存储。 | 2026-11-29 | [host-worker-supervision-2026-11-29.md](docs/evidence/host-worker-supervision-2026-11-29.md) |
+
+## 扩展模块依赖（2026-11-30）
+
+| ID | 状态 | 能力／期望结果 | 验证日期 | 证据 |
+|---|---|---|---|---|
+| EXTENSION-DEPENDENCY-BOUNDARIES | 首批拆分及源码验收完成（2026-11-30） | 拆出关系只读核验，仓储集中关系及文档族查询，管理端按生命周期、业务、附件和反馈组织。扩展 CI 限制 store 直接调用数量和原生 API 客户端引用范围。 | 2026-11-30 | [extension-dependency-boundaries-2026-11-30.md](docs/evidence/extension-dependency-boundaries-2026-11-30.md) |
 
 ## 文档族语义整改（2026-11-09）
 
@@ -135,7 +147,7 @@
 |---|---|---|---|---|
 | M0-01 | 进行中 | Change Map和冲突报告已形成；用户已确认C-01至C-04的M0取舍。核心物理补丁清单在实际接入前再核实，不能按协议类别数代替调用点数。 |  |  |
 | M0-02 | 已完成（本次HTTP门卫+默认透传范围） | 原生500ms门卫与Host默认Pass-Through接通，断网阻断、通网完整RAG E2E均通过。保留原生检索/过滤；复杂策略、响应收窄及其他Hook转后续，不声明已实施。 |  |  |
-| M0-03 | 进行中 | 对账调度、SQLite事实/Outbox、HTTP Source和持久Observer已接入显式worker Host；临时DB+本地原生格式HTTP验证周期恢复与范围隔离。真实服务及业务接收端仍待验。M0接受来源内存队列并以状态对账兜底。 |  |  |
+| M0-03 | 进行中（终态 Hook 首批接线完成） | 对账和生命周期事实写入已接入 worker Host。原生 completed、failed 通知在 Host 持久提交后确认收件，较新事件触发原生状态核实。解析、分块和索引中间阶段仍待接线，桌面装机联调待验。 | 2026-11-29 | [ingest-lifecycle-hook-2026-11-29.md](docs/evidence/ingest-lifecycle-hook-2026-11-29.md) |
 | M0-04 | 进行中，C-10接受为Baseline Limitation | 标签队列/API Store/KB映射/Outbox Handler已接入Host，多KB共用唯一Writer已测；null标签安全拒绝获用户接受，无标签首写留后续只读API，真实服务仍待验。只声明扩展内部串行，不保证原生UI并发安全。 |  |  |
 | M0-05 | 已完成（2026-11-16 生产环境） | 使用原生 MCP 按需发现注册本机 Extension MCP Server，采用 Streamable HTTP /mcp 与本机认证；不改 ToolRegistry。 | 2026-11-16 | [m0-mcp-registration-2026-11-16.md](docs/evidence/m0-mcp-registration-2026-11-16.md) |
 | M0-06 | 进行中 | 独立门禁、专用CI定义、SQLite/FK/事务/Outbox及Host本地联合测试已通过；真实QA全链路、真实来源对账和上游混合并发待验。并发2有上游竞态则记录后降至1重跑。 |  |  |

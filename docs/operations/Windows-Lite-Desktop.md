@@ -73,6 +73,10 @@ Windows 安装版默认将 `127.0.0.1` 加入 Core 地址白名单，保留部�
 
 创建知识库后运行探针，验证 Core、Host、所选数据库文件、限域凭据、未知文档拒绝，以及 Host MCP 的工具列表和匿名请求拒绝。输出的 `StorageMode` 表示按配置目录选中的文件拓扑。原生 MCP 工具目录用于复核 Core 的自动接入。可传入 `-ProfileDirectory` 检查隔离验收目录。首次安装另观察 WebView 界面、退出后的端口释放和重启后的知识库状态。随后用已配置的解析和模型服务执行真实文件、问答、来源、附件及勘误验收。
 
+Host 的 `/readyz` 保留 `status: "ready"` 和 `scope: "local"`。可选循环退出后，`degraded_workers` 列出等待重启或仍在观察期的任务，退出和重启次数见回环 `/metrics`。关键循环退出后，Host 撤销就绪并关闭，由桌面守护流程重拉。 [Host 任务监督证据](../evidence/host-worker-supervision-2026-11-29.md)
+
+桌面 Core 启动时生成专用会话凭据，经进程环境传给子进程 Host。单独启动 Core 与 worker Host 时，可在两者配置相同的 `AGENTRAG_INGEST_EVENT_KEY` 以启用入库终态通知，使用至少 32 字节的独立凭据。未配置时使用定期对账。出现 `bridge_ingest_event_*_reconcile` 日志时，核对 Host 就绪和对账恢复。升级后扩展 schema 为 42，拆回双库时使用支持 schema 42 的 Host。回退到仅支持 schema 41 的旧版时，需使用其匹配的数据库备份。 [入库终态 Hook 证据](../evidence/ingest-lifecycle-hook-2026-11-29.md)
+
 升级前先退出并确认两个进程均结束。按当前拓扑成套备份活动数据库、原件与附件、启用的解析和勘误产物、私有配置及旧版安装包。安装新版后复核实际版本、存储模式和权限。恢复旧发行版时使用与发行版匹配的同一恢复点数据。卸载程序保留用户数据目录。 [备份和回滚流程](REL-04-发布与回滚.md)
 
 ### 已有双库的离线合并

@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/ybochuan/LanRAG-Next/extensions/business/related"
 	"github.com/ybochuan/LanRAG-Next/extensions/lineage"
 	"github.com/ybochuan/LanRAG-Next/extensions/outbox"
 	"github.com/ybochuan/LanRAG-Next/extensions/provenance"
@@ -18,19 +19,8 @@ import (
 	"github.com/ybochuan/LanRAG-Next/extensions/taggov"
 )
 
-// Related is a currently active relationship without document content. It is
-// scoped to the knowledge base of the related document, which may differ from
-// the source document's knowledge base for normative relations.
-type Related struct {
-	KnowledgeBaseID string                     `json:"knowledge_base_id"`
-	DocumentID      string                     `json:"document_id"`
-	EdgeType        string                     `json:"edge_type"`
-	Confidence      float64                    `json:"confidence"`
-	Direction       string                     `json:"direction"`
-	RelationID      string                     `json:"-"`
-	Revision        int64                      `json:"-"`
-	Reference       *store.AttachmentReference `json:"-"`
-}
+// Related is a current, scoped relationship without document content.
+type Related = store.RelatedDocument
 
 func score(p Payload) (float64, error) {
 	for _, v := range []float64{p.Similarity, p.Declaration, p.Structure} {
@@ -106,10 +96,6 @@ func relationTargetKB(c Command) string {
 		return c.Payload.TargetKnowledgeBaseID
 	}
 	return c.Scope.KnowledgeBaseID
-}
-
-func relationDocumentKey(kb, document string) string {
-	return kb + "\x00" + document
 }
 
 // AttachmentTemplates returns current, same-library templates for one parent.
@@ -359,144 +345,27 @@ func (s *Service) QueryRelated(ctx context.Context, scope provenance.Scope, doc 
 	if !validID(doc) {
 		return nil, ErrInvalid
 	}
-	version, e := s.verify(ctx, scope, doc)
-	if e != nil {
-		return nil, e
+	version, err := s.verify(ctx, scope, doc)
+	if err != nil {
+		return nil, err
 	}
-	type item struct {
-		Related
-		version string
+	verifyTarget := func(ctx context.Context, scope provenance.Scope, doc string) (string, bool, error) {
+		version, err := s.verify(ctx, scope, doc)
+		if errors.Is(err, ErrConflict) || errors.Is(err, lineage.ErrSourceMissing) {
+			return "", false, nil
+		}
+		return version, err == nil, err
 	}
-	scan := func(rows *sql.Rows) (item, error) {
-		var v item
-		var evidence sql.NullString
-		err := rows.Scan(&v.KnowledgeBaseID, &v.DocumentID, &v.EdgeType, &v.Confidence, &v.Direction, &v.version,
-			&v.RelationID, &v.Revision, &evidence)
-		if err == nil && evidence.Valid {
-			err = json.Unmarshal([]byte(evidence.String), &v.Reference)
+	current := func(ctx context.Context, tx *sql.Tx, scope provenance.Scope, doc, version string) (bool, error) {
+		err := s.current(ctx, tx, scope, doc, version)
+		if errors.Is(err, ErrConflict) {
+			return false, nil
 		}
-		return v, err
+		return err == nil, err
 	}
-	items := []item{}
-	e = s.db.View(ctx, func(tx *sql.Tx) error {
-		if e := s.current(ctx, tx, scope, doc, version); e != nil {
-			return e
-		}
-		rows, e := tx.QueryContext(ctx, relatedSQL, relatedArgs(scope, doc, version)...)
-		if e != nil {
-			return e
-		}
-		defer rows.Close()
-		for rows.Next() {
-			v, e := scan(rows)
-			if e != nil {
-				return e
-			}
-			items = append(items, v)
-		}
-		return rows.Err()
-	})
-	if e != nil {
-		return nil, e
-	}
-	if len(items) > 100 {
+	rows, err := related.Query(ctx, s.db, scope, doc, version, verifyTarget, current)
+	if errors.Is(err, related.ErrConflict) {
 		return nil, ErrConflict
 	}
-	verified := map[string]string{}
-	for _, v := range items {
-		relatedScope := relationTargetScope(scope, v.KnowledgeBaseID)
-		current, e := s.verify(ctx, relatedScope, v.DocumentID)
-		if errors.Is(e, ErrConflict) || errors.Is(e, lineage.ErrSourceMissing) {
-			continue
-		}
-		if e != nil {
-			return nil, e
-		}
-		if current != v.version && v.EdgeType != "template_for" {
-			continue
-		}
-		verified[relationDocumentKey(v.KnowledgeBaseID, v.DocumentID)] = current
-	}
-	out := []Related{}
-	e = s.db.View(ctx, func(tx *sql.Tx) error {
-		if e := s.current(ctx, tx, scope, doc, version); e != nil {
-			return e
-		}
-		rows, e := tx.QueryContext(ctx, relatedSQL, relatedArgs(scope, doc, version)...)
-		if e != nil {
-			return e
-		}
-		currentItems := []item{}
-		for rows.Next() {
-			v, e := scan(rows)
-			if e != nil {
-				rows.Close()
-				return e
-			}
-			currentItems = append(currentItems, v)
-		}
-		e = rows.Err()
-		rows.Close()
-		if e != nil {
-			return e
-		}
-		if len(currentItems) > 100 {
-			return ErrConflict
-		}
-		for _, v := range currentItems {
-			current := verified[relationDocumentKey(v.KnowledgeBaseID, v.DocumentID)]
-			if current == "" {
-				continue
-			}
-			if current != v.version {
-				if v.EdgeType != "template_for" {
-					continue
-				}
-				var presentationOnly bool
-				if e = tx.QueryRowContext(ctx, "SELECT "+store.AttachmentPresentationRevisionSQL("?", "?"),
-					v.version, current).Scan(&presentationOnly); e != nil {
-					return e
-				}
-				if !presentationOnly {
-					continue
-				}
-			}
-			relatedScope := relationTargetScope(scope, v.KnowledgeBaseID)
-			if e = s.current(ctx, tx, relatedScope, v.DocumentID, current); e == nil {
-				out = append(out, v.Related)
-			} else if !errors.Is(e, ErrConflict) {
-				return e
-			}
-		}
-		return nil
-	})
-	if e != nil {
-		return nil, e
-	}
-	return out, nil
-}
-
-// A confirmed family suggestion passed the scoring policy recorded at its
-// review. Manual relationship candidates retain the original global minimum.
-const relatedConfidenceSQL = `(r.edge_type<>'related_to' OR r.confidence>=0.7 OR EXISTS(
-	SELECT 1 FROM ext_family_suggestions s WHERE s.tenant_id=r.tenant_id AND s.knowledge_base_id=r.knowledge_base_id
-	AND s.applied_id=r.relation_id AND s.edge_type='related_to' AND s.status='confirmed'
-	AND s.source_version_id=r.source_version_id AND s.target_version_id=r.target_version_id))`
-
-var relatedSQL = `SELECT target_knowledge_base_id,target_document_id,edge_type,confidence,'outgoing',target_version_id,r.relation_id,r.revision,r.attachment_reference_json FROM ext_document_relations r WHERE tenant_id=? AND knowledge_base_id=? AND document_id=? AND (source_version_id=? OR (edge_type='template_for' AND ` + store.AttachmentPresentationRevisionSQL("r.source_version_id", "?") + `)) AND status='active' AND ` + relatedConfidenceSQL + `
- UNION SELECT knowledge_base_id,document_id,edge_type,confidence,'incoming',source_version_id,r.relation_id,r.revision,r.attachment_reference_json FROM ext_document_relations r WHERE tenant_id=? AND target_knowledge_base_id=? AND target_document_id=? AND (target_version_id=? OR (edge_type='template_for' AND ` + store.AttachmentPresentationRevisionSQL("r.target_version_id", "?") + `)) AND status='active' AND ` + relatedConfidenceSQL + `
- UNION SELECT c.knowledge_base_id,p.parent_document_id,'supplements',1,'outgoing',p.parent_version_node_id,'',0,NULL FROM ext_supplement_current c JOIN ext_supplement_declarations d ON d.tenant_id=c.tenant_id AND d.knowledge_base_id=c.knowledge_base_id AND d.document_id=c.document_id AND d.declaration_id=c.declaration_id AND d.revision=c.revision AND d.status='active' JOIN ext_supplement_parents p ON p.declaration_id=d.declaration_id AND p.tenant_id=d.tenant_id AND p.knowledge_base_id=d.knowledge_base_id WHERE c.tenant_id=? AND c.knowledge_base_id=? AND c.document_id=? AND d.child_version_node_id=?
- UNION SELECT c.knowledge_base_id,c.document_id,'supplements',1,'incoming',d.child_version_node_id,'',0,NULL FROM ext_supplement_current c JOIN ext_supplement_declarations d ON d.tenant_id=c.tenant_id AND d.knowledge_base_id=c.knowledge_base_id AND d.document_id=c.document_id AND d.declaration_id=c.declaration_id AND d.revision=c.revision AND d.status='active' JOIN ext_supplement_parents p ON p.declaration_id=d.declaration_id AND p.tenant_id=d.tenant_id AND p.knowledge_base_id=d.knowledge_base_id WHERE c.tenant_id=? AND c.knowledge_base_id=? AND p.parent_document_id=? AND p.parent_version_node_id=?
- UNION SELECT cp.parent_knowledge_base_id,cp.parent_document_id,'supplements',1,'outgoing',cp.parent_version_node_id,'',0,NULL FROM ext_supplement_current c JOIN ext_supplement_declarations d ON d.tenant_id=c.tenant_id AND d.knowledge_base_id=c.knowledge_base_id AND d.document_id=c.document_id AND d.declaration_id=c.declaration_id AND d.revision=c.revision AND d.status='active' JOIN ext_supplement_cross_parents cp ON cp.declaration_id=d.declaration_id AND cp.tenant_id=d.tenant_id AND cp.knowledge_base_id=d.knowledge_base_id WHERE c.tenant_id=? AND c.knowledge_base_id=? AND c.document_id=? AND d.child_version_node_id=?
- UNION SELECT cp.knowledge_base_id,cp.document_id,'supplements',1,'incoming',d.child_version_node_id,'',0,NULL FROM ext_supplement_current c JOIN ext_supplement_declarations d ON d.tenant_id=c.tenant_id AND d.knowledge_base_id=c.knowledge_base_id AND d.document_id=c.document_id AND d.declaration_id=c.declaration_id AND d.revision=c.revision AND d.status='active' JOIN ext_supplement_cross_parents cp ON cp.declaration_id=d.declaration_id AND cp.tenant_id=d.tenant_id AND cp.knowledge_base_id=d.knowledge_base_id WHERE cp.tenant_id=? AND cp.parent_knowledge_base_id=? AND cp.parent_document_id=? AND cp.parent_version_node_id=? LIMIT 101`
-
-func relatedArgs(scope provenance.Scope, doc, version string) []any {
-	out := []any{}
-	for i := 0; i < 6; i++ {
-		out = append(out, args(scope, doc, version)...)
-		if i < 2 {
-			out = append(out, version)
-		}
-	}
-	return out
+	return rows, err
 }

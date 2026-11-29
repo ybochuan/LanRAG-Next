@@ -19,12 +19,16 @@ import (
 	"github.com/ybochuan/LanRAG-Next/extensions/weknora"
 )
 
+type relationReader interface {
+	QueryRelated(context.Context, provenance.Scope, string) ([]business.Related, error)
+}
+
 // Service coordinates scoped native files with their versioned governance records.
 type Service struct {
 	db        *store.DB
 	client    *weknora.Client
 	importer  *attachment.Importer
-	relations *business.Service
+	relations relationReader
 	mu        sync.Mutex
 }
 
@@ -32,7 +36,8 @@ func New(db *store.DB, client *weknora.Client, importer *attachment.Importer) *S
 	return &Service{db: db, client: client, importer: importer}
 }
 
-func (s *Service) WithRelations(relations *business.Service) *Service {
+// WithRelations supplies the verified relation reader for attachment templates.
+func (s *Service) WithRelations(relations relationReader) *Service {
 	s.relations = relations
 	return s
 }

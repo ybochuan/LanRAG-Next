@@ -158,7 +158,7 @@ func (s *Service) familyRecoveryReady(ctx context.Context, tx *sql.Tx, scope pro
 		if err := requireFamilyHeaderTx(ctx, tx, scope, doc, p.NewVersionNodeID); err != nil {
 			return err
 		}
-		held, err := store.LegacyPublicationHeldTx(ctx, tx, doc)
+		held, err := store.LegacyPublicationHeldTx(ctx, tx, doc.TenantID, doc.KnowledgeBaseID, doc.ID, doc.Channel, doc.Title)
 		if err != nil {
 			return err
 		}

@@ -6,16 +6,18 @@ import (
 	"errors"
 	"net/url"
 	"strconv"
+
+	"github.com/ybochuan/LanRAG-Next/extensions/contract"
 )
 
 // SplitPublicationChannelPrefix identifies native drafts owned by the split publisher.
-const SplitPublicationChannelPrefix = "agentrag-split-"
+const SplitPublicationChannelPrefix = contract.SplitPublicationChannelPrefix
 
 // RevisionPublicationChannelPrefix identifies native drafts owned by the ordinary publisher.
-const RevisionPublicationChannelPrefix = "agentrag-revision-"
+const RevisionPublicationChannelPrefix = contract.RevisionPublicationChannelPrefix
 
 // RevisionPublicationTitlePrefix was the receipt marker used before draft channels.
-const RevisionPublicationTitlePrefix = "AgentRAG revision "
+const RevisionPublicationTitlePrefix = contract.RevisionPublicationTitlePrefix
 
 // AttachmentFolder is the native KB path used for newly managed attachments.
 const AttachmentFolder = "附件"

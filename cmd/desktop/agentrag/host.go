@@ -31,6 +31,7 @@ func New(dir, binary string, sharedDB bool) (*Host, error) {
 		"AGENTRAG_MANAGEMENT_KEY":         s.Management,
 		"AGENTRAG_BEFORE_GENERATE_KEY":    s.BeforeGenerate,
 		"AGENTRAG_CORRECTION_SOURCES_KEY": s.Corrections,
+		"AGENTRAG_INGEST_EVENT_KEY":       generateKey(32), // Shared by Core and its child Host for this session.
 		"AGENTRAG_PARSER_PROXY_ADDR":      "",
 	}
 	if os.Getenv("SYSTEM_AES_KEY") == "" {

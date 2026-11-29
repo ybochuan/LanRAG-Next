@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"testing"
 	"time"
@@ -87,6 +88,52 @@ func TestAppendIsAtomicIdempotentAndReplayable(t *testing.T) {
 	if _, err := s.Current(ctx, scope); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("cross tenant=%v", err)
 	}
+}
+
+func TestRecentEventsKeepsScopeAndTruncatesByAppendSequence(t *testing.T) {
+	db := database(t)
+	s := NewStore(db)
+	ctx := t.Context()
+	first := initialEvent()
+	scope := Scope{TenantID: first.TenantID, KnowledgeBaseID: first.KnowledgeBaseID, DocumentID: first.DocumentID}
+	event := func(n int) Event {
+		e := first
+		e.EventID = fmt.Sprintf("event-%d", n)
+		e.SourceEventID = ""
+		e.OccurredAt = first.OccurredAt.Add(-time.Duration(n) * time.Second)
+		if n > 1 {
+			e.FromState = e.ToState
+		}
+		return e
+	}
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		for i := 1; i <= 100; i++ {
+			if _, err := AppendTx(ctx, tx, event(i)); err != nil {
+				return err
+			}
+		}
+		foreign := first
+		foreign.EventID, foreign.KnowledgeBaseID = "foreign", "kb-b"
+		_, err := AppendTx(ctx, tx, foreign)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	assertHistory := func(latest, oldest string, wantTruncated bool) {
+		t.Helper()
+		events, truncated, err := s.RecentEvents(ctx, scope)
+		if err != nil || len(events) != 100 || truncated != wantTruncated {
+			t.Fatalf("history length=%d truncated=%v error=%v", len(events), truncated, err)
+		}
+		if events[0].EventID != latest || events[99].EventID != oldest {
+			t.Fatalf("history endpoints: newest=%q oldest=%q", events[0].EventID, events[99].EventID)
+		}
+	}
+	assertHistory("event-100", "event-1", false)
+	if _, err := s.Append(ctx, event(101)); err != nil {
+		t.Fatal(err)
+	}
+	assertHistory("event-101", "event-2", true)
 }
 
 func TestAppendRejectsConflictingKeysAndStaleFromState(t *testing.T) {

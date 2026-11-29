@@ -89,7 +89,7 @@ func attachmentParentActive(ctx context.Context, tx *sql.Tx, tenant uint64, pare
 	if e != nil || state != "active" || !effective || !publicationChannelReadable(parent.Channel, publishedChannel) {
 		return false, e
 	}
-	held, e := store.LegacyPublicationHeldTx(ctx, tx, parent)
+	held, e := store.LegacyPublicationHeldTx(ctx, tx, parent.TenantID, parent.KnowledgeBaseID, parent.ID, parent.Channel, parent.Title)
 	return !held && e == nil, e
 }
 

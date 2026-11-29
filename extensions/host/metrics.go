@@ -18,8 +18,11 @@ import (
 type hostMetrics struct {
 	mu           sync.Mutex
 	events       map[string]uint64
+	workers      map[string]workerCounts
 	outboxErrors uint64
 }
+
+type workerCounts struct{ exits, restarts uint64 }
 
 type hostOutboxSnapshot struct {
 	Available         bool
@@ -33,7 +36,19 @@ type hostOutboxSnapshot struct {
 type hostOutboxSnapshotFunc func(context.Context) (hostOutboxSnapshot, error)
 
 func newHostMetrics() *hostMetrics {
-	return &hostMetrics{events: make(map[string]uint64)}
+	return &hostMetrics{events: make(map[string]uint64), workers: make(map[string]workerCounts)}
+}
+
+func (m *hostMetrics) recordWorker(name string, restart bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	counts := m.workers[name]
+	if restart {
+		counts.restarts++
+	} else {
+		counts.exits++
+	}
+	m.workers[name] = counts
 }
 
 func (m *hostMetrics) record(event string) {
@@ -61,6 +76,10 @@ func normalizeHostEvent(event string) string {
 		return "reconciliation_waiting_for_core"
 	case strings.HasPrefix(event, "reconciliation_failed"):
 		return "reconciliation_failed"
+	case strings.HasPrefix(event, "host_worker_exited worker="):
+		return "host_worker_exited"
+	case strings.HasPrefix(event, "host_worker_restarted worker="):
+		return "host_worker_restarted"
 	}
 	switch event {
 	case "host_probe_started", "host_worker_started", "host_workers_started", "host_stopped":
@@ -122,6 +141,10 @@ func (m *hostMetrics) handler(snapshot hostOutboxSnapshotFunc) http.Handler {
 		for event, count := range m.events {
 			events[event] = count
 		}
+		workers := make(map[string]workerCounts, len(m.workers))
+		for name, counts := range m.workers {
+			workers[name] = counts
+		}
 		outboxErrors := m.outboxErrors
 		m.mu.Unlock()
 
@@ -136,6 +159,20 @@ func (m *hostMetrics) handler(snapshot hostOutboxSnapshotFunc) http.Handler {
 		for _, event := range eventKeys {
 			fmt.Fprintf(w, "host_reconciliation_events_total{event=%s} %d\n",
 				quoteHostLabel(event), events[event])
+		}
+
+		workerNames := make([]string, 0, len(workers))
+		for name := range workers {
+			workerNames = append(workerNames, name)
+		}
+		sort.Strings(workerNames)
+		fmt.Fprintln(w, "# TYPE host_worker_exits_total counter")
+		for _, name := range workerNames {
+			fmt.Fprintf(w, "host_worker_exits_total{worker=%s} %d\n", quoteHostLabel(name), workers[name].exits)
+		}
+		fmt.Fprintln(w, "# TYPE host_worker_restarts_total counter")
+		for _, name := range workerNames {
+			fmt.Fprintf(w, "host_worker_restarts_total{worker=%s} %d\n", quoteHostLabel(name), workers[name].restarts)
 		}
 
 		fmt.Fprintln(w, "# HELP host_outbox_available Whether the Host outbox snapshot is available.")

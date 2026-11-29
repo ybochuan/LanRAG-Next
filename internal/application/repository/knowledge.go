@@ -8,9 +8,12 @@ import (
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/common"
+	"github.com/Tencent/WeKnora/internal/extensionbridge"
+	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"gorm.io/gorm"
+	gormlogger "gorm.io/gorm/logger"
 )
 
 var ErrKnowledgeNotFound = errors.New("knowledge not found")
@@ -736,6 +739,9 @@ func (r *knowledgeRepository) FinalizeSubtask(
 	if err != nil {
 		return 0, false, err
 	}
+	if promoted {
+		notifyIngestCompletions(ctx, r.db, id)
+	}
 
 	// 3) Best-effort re-read of the new count for diagnostics/return value
 	//    only. This read may be replica-stale and is intentionally NOT used
@@ -843,7 +849,33 @@ func (r *knowledgeRepository) CompleteProcessingWithoutSubtasks(ctx context.Cont
 			"processed_at":           now,
 			"updated_at":             now,
 		})
+	if res.Error == nil && res.RowsAffected > 0 {
+		notifyIngestCompletions(ctx, r.db, id)
+	}
 	return res.RowsAffected > 0, res.Error
+}
+
+// These guarded writes have only a document ID at the call site. Read the
+// native identity and stored timestamp after commit, outside the transaction.
+func notifyIngestCompletions(ctx context.Context, db *gorm.DB, ids ...string) {
+	if len(ids) == 0 || !extensionbridge.IngestEventsEnabled() {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 100*time.Millisecond)
+	defer cancel()
+	var rows []types.Knowledge
+	err := db.Session(&gorm.Session{Logger: gormlogger.Discard}).WithContext(ctx).
+		Select("id", "tenant_id", "knowledge_base_id", "updated_at").
+		Where("id IN ? AND parse_status = ?", ids, types.ParseStatusCompleted).Find(&rows).Error
+	if err != nil || len(rows) != len(ids) {
+		logger.Warnf(ctx, "bridge_ingest_event_committed_snapshot_unavailable_reconcile")
+	}
+	if err != nil {
+		return
+	}
+	for _, row := range rows {
+		extensionbridge.EmitIngestTerminal(row.TenantID, row.KnowledgeBaseID, row.ID, 0, types.ParseStatusCompleted, row.UpdatedAt)
+	}
 }
 
 // CountKnowledgeByKnowledgeBaseID counts the number of knowledge items in a knowledge base
