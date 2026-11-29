@@ -471,6 +471,7 @@ func (s *sessionService) buildSearchTargets(
 	caller := types.CallerFromContext(ctx)
 	var targets types.SearchTargets
 	tagIDsByKB := mergeTagScopesByKB(tagScopes)
+	localTagScope := len(tagIDsByKB) > 0 && extensionbridge.UsesLocalTagScope()
 
 	// Build a map from KB ID to TenantID for all KBs we need to process
 	kbTenantMap := make(map[string]uint64)
@@ -537,16 +538,21 @@ func (s *sessionService) buildSearchTargets(
 	if len(knowledgeIDs) > 0 {
 		knowledgeList, err := s.knowledgeService.GetKnowledgeBatchWithSharedAccess(ctx, tenantID, knowledgeIDs)
 		if err != nil {
+			if localTagScope {
+				return nil, fmt.Errorf("resolve authorized documents for tag scope: %w", err)
+			}
 			logger.Warnf(ctx, "Failed to get knowledge batch for search targets: %v", err)
 			return targets, nil // Return what we have, don't fail
 		}
 
 		// Group knowledge IDs by their KB, excluding those already covered by full KB search
 		// Also track KB tenant IDs from knowledge items
+		authorizedIDs := make(map[string]bool, len(knowledgeList))
 		for _, k := range knowledgeList {
 			if k == nil || k.KnowledgeBaseID == "" {
 				continue
 			}
+			authorizedIDs[k.ID] = true
 			// Track KB -> TenantID mapping from knowledge items
 			if kbTenantMap[k.KnowledgeBaseID] == 0 {
 				kbTenantMap[k.KnowledgeBaseID] = k.TenantID
@@ -556,6 +562,13 @@ func (s *sessionService) buildSearchTargets(
 				continue
 			}
 			kbToKnowledgeIDs[k.KnowledgeBaseID] = append(kbToKnowledgeIDs[k.KnowledgeBaseID], k.ID)
+		}
+		if localTagScope {
+			for _, id := range knowledgeIDs {
+				if !authorizedIDs[id] {
+					return nil, extensionbridge.ErrIncompatibleTagScope
+				}
+			}
 		}
 
 		// Create SearchTargetTypeKnowledge targets for each KB with specific files
@@ -582,10 +595,13 @@ func (s *sessionService) buildSearchTargets(
 			continue
 		}
 		kbTenant := resolveKBTenant(kbID)
+		kb := kbByID[kbID]
+		if localTagScope && (kb == nil || kbTenant != caller.TenantID || kb.TenantID != kbTenant) {
+			return nil, extensionbridge.ErrIncompatibleTagScope
+		}
 		if kbTenant == 0 {
 			continue
 		}
-		kb := kbByID[kbID]
 		explicitKnowledgeIDs := uniqueNonEmptyStrings(kbToKnowledgeIDs[kbID])
 
 		useDocumentTagResolution := kb == nil || kb.Type != types.KnowledgeBaseTypeFAQ
@@ -593,7 +609,13 @@ func (s *sessionService) buildSearchTargets(
 			logger.Warnf(ctx, "Knowledge base metadata missing for tag scope, kb_id=%s, using document tag resolution", kbID)
 		}
 		if useDocumentTagResolution {
-			tagKnowledgeIDs, err := s.knowledgeService.ListKnowledgeIDsByTagIDs(ctx, kbTenant, kbID, tagIDs)
+			var tagKnowledgeIDs []string
+			var err error
+			if localTagScope {
+				tagKnowledgeIDs, err = s.resolveLocalTagDocuments(ctx, kbTenant, kbID, tagIDs, explicitKnowledgeIDs)
+			} else {
+				tagKnowledgeIDs, err = s.knowledgeService.ListKnowledgeIDsByTagIDs(ctx, kbTenant, kbID, tagIDs)
+			}
 			if err != nil {
 				return nil, fmt.Errorf("resolve knowledge IDs for tag scope kb_id=%s: %w", kbID, err)
 			}
@@ -635,6 +657,23 @@ func (s *sessionService) buildSearchTargets(
 		len(targets), len(knowledgeBaseIDs), len(targets)-len(knowledgeBaseIDs), kbTenantMap)
 
 	return targets, nil
+}
+
+func (s *sessionService) resolveLocalTagDocuments(ctx context.Context, tenant uint64, kb string, tags, explicit []string) ([]string, error) {
+	candidates := explicit
+	if len(candidates) == 0 {
+		docs, err := s.knowledgeService.ListKnowledgeByKnowledgeBaseID(types.WithExecutionTenant(ctx, tenant), kb)
+		if err != nil {
+			return nil, err
+		}
+		for _, doc := range docs {
+			if doc != nil && doc.TenantID == tenant && doc.KnowledgeBaseID == kb &&
+				doc.EnableStatus == "enabled" && doc.ParseStatus == types.ParseStatusCompleted {
+				candidates = append(candidates, doc.ID)
+			}
+		}
+	}
+	return extensionbridge.ResolveTagScope(ctx, tenant, kb, tags, uniqueNonEmptyStrings(candidates))
 }
 
 func mergeTagScopesByKB(scopes []types.TagScope) map[string][]string {

@@ -19,18 +19,18 @@
             <t-button theme="default" variant="text" shape="square" size="small" :disabled="busy" :aria-label="$t('common.cancel')" @click="cancelEdit"><t-icon name="close" size="14px" /></t-button>
           </template>
           <template v-else>
-            <t-checkbox :checked="selectedIds.includes(tag.id)" :disabled="busy" @change="toggle(tag.id)"><span :title="tag.name">{{ tag.name }}</span></t-checkbox>
+            <t-checkbox :checked="selectedIds.includes(tag.id)" :disabled="busy" @change="toggle(tag.id)"><span :title="tagDisplayTitle(tag.name, t)">{{ tagDisplayName(tag.name, t) }}</span></t-checkbox>
             <t-popup attach="body" trigger="click" placement="bottom-right" :visible="menuTagId === tag.id"
               @visible-change="(visible: boolean) => { if (visible) menuTagId = tag.id; else if (menuTagId === tag.id) menuTagId = '' }">
               <button type="button" class="tag-picker-more" :class="{ 'is-open': menuTagId === tag.id }" :disabled="busy"
-                :aria-label="`${tag.name} · ${$t('knowledgeBase.columnActions')}`" :aria-expanded="menuTagId === tag.id"><t-icon name="ellipsis" size="16px" /></button>
+                :aria-label="`${tagDisplayTitle(tag.name, t)} · ${$t('knowledgeBase.columnActions')}`" :aria-expanded="menuTagId === tag.id"><t-icon name="ellipsis" size="16px" /></button>
               <template #content>
                 <div class="tag-picker-menu">
                   <button type="button" @click="startEdit(tag)">{{ $t('knowledgeBase.tagEditAction') }}</button>
                   <t-tooltip v-if="isUsed(tag)" :content="$t('knowledgeBase.tagPickerInUse')">
                     <span><button type="button" disabled>{{ $t('knowledgeBase.tagDeleteAction') }}</button></span>
                   </t-tooltip>
-                  <t-popconfirm v-else attach="body" :content="$t('knowledgeBase.tagPickerDeleteConfirm', { name: tag.name })"
+                  <t-popconfirm v-else attach="body" :content="$t('knowledgeBase.tagPickerDeleteConfirm', { name: tagDisplayName(tag.name, t) })"
                     :confirm-btn="{ content: $t('common.delete'), theme: 'danger', loading: busy }"
                     :cancel-btn="{ content: $t('common.cancel') }" @confirm="removeTag(tag)">
                     <button type="button" class="tag-picker-delete" :disabled="busy">{{ $t('knowledgeBase.tagDeleteAction') }}</button>
@@ -56,6 +56,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { MessagePlugin } from 'tdesign-vue-next';
 import { listKnowledgeTags, createKnowledgeBaseTag, updateKnowledgeBaseTag, deleteKnowledgeBaseTag } from '@/api/knowledge-base';
+import { tagDisplayName, tagDisplayTitle } from '@/utils/tagDisplay';
 
 type Tag = { id: string; seq_id: number; name: string; knowledge_count?: number; chunk_count?: number };
 const props = defineProps<{ kbId: string; selectedIds: string[] }>();

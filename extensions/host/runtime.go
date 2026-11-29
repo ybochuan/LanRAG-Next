@@ -279,6 +279,13 @@ func Serve(ctx context.Context, cfg Config, l net.Listener, report func(string))
 		if err != nil {
 			return errors.New("retrieval handler initialization failed")
 		}
+		if cfg.NativeDBPath != "" && cfg.ManagementKey != "" {
+			services.ResolveTagScope, err = bridge.NewTagScopeHandler(cfg.TenantID, cfg.KnowledgeBaseIDs, cfg.ManagementKey,
+				taggov.RetrievalScope{DB: db, NativePath: cfg.NativeDBPath})
+			if err != nil {
+				return err
+			}
+		}
 	}
 	if native != nil {
 		services.Parser = native

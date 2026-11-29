@@ -17,6 +17,9 @@ const MaxRequestBytes = 1 << 20
 // ErrInvalidRequest deliberately excludes caller data and decoder details.
 var ErrInvalidRequest = errors.New("invalid before_retrieve request")
 
+// ErrTagScopeIncompatible means a tag cannot be resolved within its requested scope.
+var ErrTagScopeIncompatible = errors.New("incompatible retrieval tag scope")
+
 // Context carries the frozen pre-retrieval fields. KnowledgeIDs must be the
 // already enumerated native-authorized document set, never a whole-KB sentinel.
 // TagScopes retains native tag IDs by KB; callers must preserve these filters.

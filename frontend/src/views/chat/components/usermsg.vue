@@ -9,7 +9,7 @@
                     <t-icon v-if="item.type === 'kb'" :name="item.kb_type === 'faq' ? 'chat-bubble-help' : 'folder'" />
                     <t-icon v-else :name="mentionTagIcon(item)" />
                 </span>
-                <span class="tag_name">{{ item.name }}</span>
+                <span class="tag_name" :title="tagDisplayTitle(item.name, t)">{{ tagDisplayName(item.name, t) }}</span>
             </span>
         </div>
         <!-- 显示上传的图片 -->
@@ -86,6 +86,7 @@ import picturePreview from '@/components/picture-preview.vue';
 import ArtifactFileIcon from './ArtifactFileIcon.vue';
 import ChatActionIcon from '@/components/ChatActionIcon.vue';
 import { useI18n } from 'vue-i18n';
+import { tagDisplayName, tagDisplayTitle } from '@/utils/tagDisplay';
 import { useChatAttachmentPreviewDrawer } from '@/composables/useChatAttachmentPreviewDrawer';
 import { isPreviewableAttachment, resolveAttachmentFileType } from '@/utils/attachmentPreview';
 import { SKILL_ICON } from '@/types/mention';

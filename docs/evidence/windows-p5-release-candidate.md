@@ -14,25 +14,25 @@
 
 运行时配置从快照复制到其他隔离目录，按桌面启动流程生成。冻结包包含合成 SQLite 快照，真实历史库及配套资源验收归 P5-D。
 
-## P5-A 安装与升级待执行
+## P5-A 安装与升级通过（当前用户隔离目录）
 
 | 检查 | 结果 |
 | --- | --- |
 | 旧包可读取 | `7z.exe t` 对本地两份 NSIS 安装包均退出 0。从归档读取 `resources/REVISION` 分别得到 `dea9fb11d8c64a7f845ba1b0f6682d9a00d14d45` 和 `e263b528e5fccbae438a32a14470e8747d5f8c1f` |
 | 旧版起点 | `tmp/release-windows/LanRAG-Lite-windows-amd64-setup.exe` 的 SHA256 为 `7d45b783208f53141485da8af701f1b6a543954c858c875f5b4df70e532bc4b8`，与原校验清单一致。第一份旧包修订是当前 HEAD 的祖先 |
-| 当前候选编译 | 系统及工作区无可用 Windows `makensis.exe`。NSIS 官方便携包下载因 DNS 解析失败退出 6；本地 Linux 工具候选所需的 WSL 返回 `E_ACCESSDENIED`，Docker 引擎管道不可用 |
-| Windows 隔离 | 当前用户下存在 LanRAG Lite 卸载登记，读取其安装路径被沙箱拒绝。Hyper-V 查询返回 `VirtualizationException`，当前未获得可用的独立 Windows 用户或虚拟机 |
-| 安装、覆盖与卸载 | 待在独立 Windows 用户或虚拟机中执行。安装脚本使用固定的 HKCU 卸载登记与开始菜单入口 |
+| 当前候选编译 | 离线 NSIS 3.10-2 可用：`/home/ybochuan/nsis-root2/usr/bin/makensis -VERSION=v3.10-2`，`NSISDIR=/home/ybochuan/nsis-root2/usr/share/nsis`。以精确候选 `tmp/p5-rc-20261128-01/portable/LanRAG Lite` 为 `PAYLOAD_DIR` 编译退出 0，无警告。产物 `tmp/p5-1-20261128/LanRAG-Lite-windows-amd64-setup.exe` 为 217,752,670 字节，SHA256 `9963d8c1de08792106f0b69b6a94a00f1d3e08daf6b8a75d9863a006c6f287b0` |
+| 安装验收环境 | 当前 Windows 用户会话，使用专用安装目录和隔离 `LOCALAPPDATA`；HKCU 卸载键与开始菜单为当前用户真实键。`execution_context.independent_windows_user_or_vm=false`，仍不构成独立 Windows 用户或虚拟机验收 |
+| 安装、覆盖与卸载 | `tmp/p5-1-20261128/install-acceptance-flat.ps1` 退出 0。旧包 `/S /D` 安装退出 0，`resources/REVISION` 为 `dea9fb11d8c64a7f845ba1b0f6682d9a00d14d45`，694 个文件；复制 separate 快照后，新包覆盖安装退出 0，修订 `c05942701540a780331205cbdbb812363a5398e1`，794 个文件，四个二进制 SHA256 与 manifest 一致；`--unify-database` 退出 0，创建 `shared-storage/weknora.db`，SHA256 `dcb8d1a10fa9cc6dcf7547c76b6e30589d302c9417343d0163d87bd5d43e6828`；卸载退出 0，安装目录、卸载键和开始菜单消失，profile、sentinel、shared、legacy 双库均保留；clean install/uninstall 退出 0 |
 
-静态核对确认安装程序写入安装目录，默认用户数据目录位于 `%LOCALAPPDATA%\LanRAG Lite`。卸载段删除登记、快捷方式和安装产物。安装覆盖后需核验 legacy 双库继续可读，再按正式离线命令 `--unify-database` 验证合库。配置、知识库、附件、索引和卸载数据保留均以真实安装过程验收。
+结构化证据为 `tmp/p5-1-20261128/install-acceptance/evidence.json`（status=passed），原始阶段记录为同目录 `evidence-flat.tsv`。合库后 `shared-storage/weknora.db` 为 2,908,160 字节、180 张表（原生 89 + 扩展 92，重复的 `sqlite_sequence` 合并），表级 `integrity_check` 和外键检查通过；`knowledge_bases`、`auth_tokens`、`ext_schema_migrations`、`ext_review_subjects`、`ext_evidence_retention_runs` 等关键非零计数保留。安装程序写入安装目录，默认用户数据目录为 `%LOCALAPPDATA%\LanRAG Lite`；卸载不删除该 profile。独立 Windows 用户或虚拟机中的全新安装、真实旧版双库覆盖、卸载保留仍需另行执行，当前结果不能替代该门禁。2026-11-29 复核独立环境路径：当前会话为未提升管理员（UAC `EnableLUA=1`、`ConsentPromptBehaviorAdmin=5`、`PromptOnSecureDesktop=1`），`sudo.exe` 仅支持强制新窗口，Hyper-V `Get-VM` 权限不足，Windows Sandbox 未安装，`CodexSandboxOffline`／`CodexSandboxOnline` 账户无可用凭据；`independent_windows_user_or_vm=false` 保持，记录 `tmp/p5-1-20261128/independent-environment-probe.json`。
 
-## P5-B 桌面运行通过，控件交互待验
+## P5-B 桌面运行与控件交互通过
 
 冻结包用桌面启动器拉起 Core、Host 和 WebView2 子进程。仓库探针 `scripts/test-windows-lite.ps1` 退出 0，报告 `Core=ok`、`Host=ready`、`StorageMode=shared`。限域凭据看到一个合成知识库，未知文档与匿名 MCP 调用均被拒绝。关闭窗口后启动器退出 0，Core 地址文件清除，Host 端口释放。进程文件句柄枚举受限，`RmStartSession` 返回 29。合成附件回归另在同一 `shared-storage/weknora.db` 内读取到 Core 的原生文档和 Host 的活动所有权记录。
 
 同一冻结包重新执行检索和附件接口回归，退出 0。有效文档正常检索，失效文档同会话门禁生效。Host 中断时 Core 拒绝生成，Host 自动重启恢复就绪。八个并发规则保存只提交一个。附件回归覆盖上传、原件下载、改名搜索、解除关联和恢复。模型、Office 解析使用本地夹具。一般桌面权限与实际生产依赖归对应验收批次。
 
-WebView2 子进程已验证。桌面自动化管道连接返回系统错误 2，因此页面渲染、路由和控件交互仍待验。运行台账位于 `tmp/p5-rc-20261128-01-ui/startup-evidence.json`，接口记录位于 `tmp/p5-rc-20261128-01-regression/result.log`。
+WebView2 子进程已验证；桌面自动化管道连接曾返回系统错误 2，页面渲染、路由、控件和安装版窗口后续由 P5-1.1 的调试端口与回环 CDP 补验通过。运行台账位于 `tmp/p5-rc-20261128-01-ui/startup-evidence.json`，接口记录位于 `tmp/p5-rc-20261128-01-regression/result.log`。
 
 ## 放行条件
 
@@ -43,11 +43,58 @@ WebView2 子进程已验证。桌面自动化管道连接返回系统错误 2，
 | 工作流 | 实测结果 | 待验事项 |
 | --- | --- | --- |
 | A 安装环境 | 搜索工作区、系统安装目录、Scoop、WinGet 和构建缓存，未发现 Windows `makensis.exe`。现有 NSIS 缓存为 Debian 归档，Docker Linux 引擎管道不可用。GitHub、npm、SourceForge 和 Debian 域名探测均返回 curl 退出码 6。`winget.exe` 应用别名无法启动。 | 当前候选的 NSIS 编译。独立 Windows 用户或虚拟机中的全新安装、真实旧版双库覆盖升级及卸载保留。 |
-| B 原生交互 | WebView2 158.0.4370.33 的浏览器及渲染进程使用隔离配置。原生窗口与测试进程处于同一会话，Core 和 Host 就绪，关闭窗口退出 0。调试参数未进入浏览器进程，未枚举到回环调试目标。 | 原生页面路由、控件操作，以及应用内消息请求、响应、超时和异常路径。 |
+| B 原生交互 | WebView2 158.0.4370.33 的浏览器及渲染进程使用隔离配置。原生窗口与测试进程处于同一会话，Core 和 Host 就绪，关闭窗口退出 0。调试参数未进入浏览器进程，未枚举到回环调试目标。 | 原生页面路由、控件操作已完成；应用内消息请求/响应与异常路径已完成，超时语义为无客户端超时（阻塞消息保持 pending，取消后恢复）。`CODEX_CLI_PATH` 仅由 `scripts/windows-lite-debug.py` 的测试控制入口设置，应用 Go/前端源码无该变量，不构成应用启动依赖；独立 Windows 用户/VM 仍待验。 |
 | C 读模型和投影 | 独立双库候选走实际 Core／Host 完成列表、详情、保存后回读、未观测文档标记及跨租户拒绝。工作台与阅读中心历史侧栏通过共享 API 消费生命周期、有效日期和已确认业务族摘要。 | P1 其余事实来源和授权矩阵。P2 保存的筛选、会话和外部消费者核对及按类型退役。 |
 
-冻结 Core 的 Go 构建信息为 `desktop,sqlite_fts5,production`。缓存依赖 `go-webview2 v1.0.22` 的 `webviewloader/env_create.go` 在初始化及创建环境时调用 `preventEnvAndRegistryOverrides`，清空 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` 和 `WEBVIEW2_PIPE_FOR_SCRIPT_DEBUGGER`。这解释了生产候选为何未收到测试调试参数。原生控制工具重试另返回 `Managed execution requires a usable CODEX_CLI_PATH`。两项诊断都发生在测试控制入口，尚未观测到业务消息桥接的运行结果。进程诊断见 `tmp/p5-1-20261128/webview/diagnostic.json`。
+冻结 Core 的 Go 构建信息为 `desktop,sqlite_fts5,production`。缓存依赖 `go-webview2 v1.0.22` 的 `webviewloader/env_create.go` 在初始化及创建环境时调用 `preventEnvAndRegistryOverrides`，清空 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` 和 `WEBVIEW2_PIPE_FOR_SCRIPT_DEBUGGER`。这解释了生产候选为何未收到测试调试参数。原生控制工具重试另返回 `Managed execution requires a usable CODEX_CLI_PATH`。两项诊断都发生在测试控制入口；业务消息桥接已由 `tmp/p5-1-next/webview-smoke-bridge.py` 与 `tmp/p5-1-next/webview-smoke-timeout.py` 观测。进程诊断见 `tmp/p5-1-20261128/webview/diagnostic.json`。
 
 两个独立候选分别使用冻结 Windows 二进制和 P1 新 Host／前端。P1 的前端产物用隔离 Core 实际托管，API 回归脚本 `python -B tmp/p5-1-20261128/p1-gateway-smoke.py` 退出 0。冻结 RC 复验 713 项 SHA256 全部匹配。
 
 扩展定向 `go test -mod=readonly ./management ./lifecycle ./taggov ./retrieval ./mcp ./host -count=1`、扩展构建、`go vet`、依赖边界和 58 项脚本测试均退出 0，脚本测试跳过 4 项。扩展全量测试退出 1，失败包仍为 Windows 基线中的 `business`、`corrections`、`parser`。前端 `npm run type-check`、`npm run build -- --outDir ../tmp/p5-1-20261128/p1-web` 和 98 项定向测试退出 0。`npm test` 全量退出 1，输出包括 MSYS Bash 的 `NtCreateDirectoryObject` 拒绝访问和 POSIX CLI 测试失败。
+
+## 执行环境恢复验收（2026-11-29）
+
+恢复时仓库 HEAD 为 `5d79fdce1`。独立调试包的清单对应冻结源码 `c05942701540a780331205cbdbb812363a5398e1`。原 RC `p5-rc-20261128-01` 的 713 项校验及调试包的 696 项校验在实机回归后退出 0。调试包路径为 `tmp/p5-1-next/debug-build`，源自冻结包和独立的 `go-webview2 v1.0.22` 模块副本。其 `debug-manifest.json` 记录源版本、正式与调试 Core 的 SHA256 及加载器差异。
+
+### P5-1.1 原生窗口
+
+`python -B tmp/p5-1-next/webview-smoke-ready.py` 退出 0。WebView2 子进程收到预留的调试端口和回环地址参数，测试通过同一回环端点连接唯一页面。验证范围包括 `GetAPIBaseURL()` 的 JS／Go 往返、工作台路由、评审页签点击和选中状态。等待 Host `/readyz` 后，原生页面通过实际 API 登录并查询知识库生命周期，两个请求均返回 200 并取得治理统计。应用通过 JS 请求原生退出，启动器退出 0，Core 地址文件清除，8090 端口重新可绑定。
+
+第一次接口探测在 Host 就绪前返回 503。补入就绪等待后，同一流程通过。沙箱拒绝读取 Windows TCP 表，调试参数及回环连接由子进程命令行和实际端点核对。实机记录为 `tmp/p5-1-next/webview-run-ready/evidence.json`。
+
+手动登录分支通过 `python -B tmp/p5-1-next/webview-smoke-login.py` 补验：阻断 `*auth/auto-setup*` 并清空浏览器存储后，`/login` 表单提交成功，token 持久化，登录 API 返回 200，Host ready、工作台路由及控件、窗口退出均通过，记录为 `tmp/p5-1-next/webview-run-login/evidence.json`。
+
+安装版窗口通过 `tmp/p5-1-20261128/installed-window-smoke.ps1` 退出 0（status=passed）：安装包 SHA256 `9963d8c1de08792106f0b69b6a94a00f1d3e08daf6b8a75d9863a006c6f287b0`，安装退出 0、修订 `c05942701540a780331205cbdbb812363a5398e1`、697 个文件；启动 `LanRAG Lite.exe` 后主窗口标题 `LanRAG Lite` 可见，Core URL `http://127.0.0.1:49385` 的 `/health` 返回 200，Host `/readyz` 返回 200；关闭主窗口后启动器退出 0、Core 地址文件清除、8090 端口空闲；卸载退出 0，安装目录和卸载键消失，profile 保留。截图 `tmp/p5-1-20261128/installed-window/window-screen.png`（1280x800）与记录 `tmp/p5-1-20261128/installed-window/evidence-flat.tsv`。`CODEX_CLI_PATH` 仅测试控制入口使用，不是应用启动依赖；独立 Windows 用户/VM 验收仍待验证。应用内 Wails 桥接请求/响应与异常路径已通过 `python -B tmp/p5-1-next/webview-smoke-bridge.py`（记录 `tmp/p5-1-next/webview-run-bridge/evidence.json`）：`GetAPIBaseURL` 成功，`GetApprovalMode=auto`，`GetProjectDirs` 返回空值，非法/未发布审批模式、空文件名、负大小、非法下载块和未知下载会话均返回稳定错误，超限下载返回 fallback。阻塞/取消语义由 `python -B tmp/p5-1-next/webview-smoke-timeout.py` 探测（记录 `tmp/p5-1-next/webview-run-timeout/evidence.json`）：`PickProjectDir` 打开原生选择器后 1 秒仍 pending，第二次调用返回 `a folder picker is already open`，ESC 取消后 promise 返回空值，退出 0；JS 层无客户端超时封装。
+
+### P5-1.2 离线安装
+
+NSIS 离线编译已解除：`/home/ybochuan/nsis-root2/usr/bin/makensis -VERSION=v3.10-2`，`NSISDIR=/home/ybochuan/nsis-root2/usr/share/nsis`，编译退出 0，候选安装包 `tmp/p5-1-20261128/LanRAG-Lite-windows-amd64-setup.exe` 为 217,752,670 字节，SHA256 `9963d8c1de08792106f0b69b6a94a00f1d3e08daf6b8a75d9863a006c6f287b0`。`/home/ybochuan/nsis-debs/nsis-common_3.10-2ubuntu2_all.deb` 仅 1,689 字节，`dpkg-deb` 报 truncated/corrupt，不能作为有效发布哈希；实际可用编译器位于解包根目录，编译器 SHA256 `685c102ed01dede93ccf1d62533c31885702762b488a8364be98d7d162992c91`。安装、覆盖、合库、卸载和 clean 安装均由 `tmp/p5-1-20261128/install-acceptance-flat.ps1` 退出 0 完成，证据 `tmp/p5-1-20261128/install-acceptance/evidence.json`。独立 Windows 用户或虚拟机验收仍缺失。
+
+### P5-1.3 历史标签消费者
+
+`python -B tmp/p5-1-20261128/p5-1-3-consumer.py` 退出 0（status=passed_with_limitation），使用冻结候选和合成桌面夹具，创建 3 篇 manual 文档、一个 `gov:family:` 标签和一个人工标签。原生列表 `tag_ids` OR 过滤通过：全部 3 篇，gov 标签 2 篇，人工标签 1 篇，并集 2 篇。临时 Vite store 测试（一次性夹具，运行后删除）通过（记录 `tmp/p5-1-20261128/frontend-tag-persistence.txt`），确认 `addTag` 写入 `WeKnora_settings`、新 store 恢复 selectedTags、`getSuggestedQuestionsParams` 生成 `tag_scopes` 且 `knowledge_base_ids`/`knowledge_ids` 为空。带 `mentioned_items` 的 knowledge-chat 和裸 `tag_ids` 单 KB 请求均返回 200 SSE，但检索在 M2 桥接层被拒绝，assistant 内容为 `no authorized document IDs for the requested retrieval scope`；提示/重排/响应不含任何文档正文，`GET /sessions/{id}` 的 `last_request_state` 与 `messages.execution_context` 仍保留 tag_ids/tag_scopes。带同一标签的 Agent 搜索同样 fail-closed，`model.tool_outputs` 为空且不泄漏正文。MCP 带 TagIDs 的目标由 `related_mcp.go` 安全省略，定向 Go 测试通过。
+
+关键限制：`internal/application/service/chat_pipeline/search_parallel.go:229-237` 的 `enumerateAuthorizedDocuments` 只展开无文档/标签范围的 plain whole-KB target，遇到 `SearchTargetTypeKnowledge` 或任何 `TagIDs`/`ScopeTagIDs` 直接返回 `no authorized document IDs for the requested retrieval scope`。因此原生标签筛选、保存筛选和会话回放虽保留 ID，受 M2 策略保护的问答/Agent 不能按标签检索，只能安全拒绝，无 whole-KB 回退。P5-1.3 因此为“安全 fail-closed 通过、功能兼容性未通过”；该限制已由 P5-2 修复（见下节）。
+
+真实数据只读复核（2026-11-29）：当前 Windows profile 的 22 个会话、56 条消息及生产备份的 73 个会话、168 条消息中，`last_request_state`/`execution_context` 带非空 `tag_ids`/`tag_scopes` 的记录均为 0；精确标签 UUID 仅出现在标签目录、标签关联、审计目标 ID 和扩展映射。Windows profile 的 2 个标签、5 条关联属于已删除测试库及附件数据，不是 76 篇生产 KB。记录 `tmp/p5-1-20261128/real-tag-consumer-scan.json`。
+
+### P5-2 标签范围检索兼容与治理标签显示（2026-11-29）
+
+P5-2 已修复 P5-1.3 的标签范围检索缺口。问答和 Agent 共用范围解析：`internal/application/service/session_knowledge_qa.go:474` 在本地 SQLite 模式下设置 `localTagScope`，`:662` 的 `resolveLocalTagDocuments` 先在当前租户和知识库内解析显式文档范围，再调用 `internal/extensionbridge/tag_scope.go` 的 `ResolveTagScope`。Host 侧 `extensions/taggov/retrieval_scope.go` 的 `ExcludedDocumentIDs` 按人工标签 OR、`gov:state:*` 生命周期、业务族和关系事实匹配，未知、跨租户、跨库、未映射及空候选均返回不兼容；`extensions/bridge/retrieve.go` 的 `NewTagScopeHandler` 注册于 `extensions/bridge/server.go` 的 `POST /bridge/resolve-tag-scope`。搜索桥接在 `internal/application/service/chat_pipeline/search_parallel.go:231` 增加 `hasResolvedTagTargets`，`enumerateAuthorizedDocuments` 接受同租户、无 `TagIDs`、已有非空 `KnowledgeIDs` 的已解析 `SearchTargetTypeKnowledge`，因此标签范围可进入既有 M2 门禁，安全边界不扩大。
+
+回归证据：`tmp/p5-2-20261129/core-p5-2-targeted.log` 覆盖 `internal/application/service/chat_pipeline` 和 `internal/extensionbridge`，退出 0；`tmp/p5-2-20261129/service-targeted.log` 的标签目标子集测试退出 0；`tmp/p5-2-20261129/ext-full.log` 的扩展全量 38 行全部为 `ok` 或 `[no test files]`，退出 0；模块边界 333 个导入通过，脚本测试 58 项通过、4 项跳过。根模块全量 `core-full.exit` 为 1，失败集中在与 P5-2 功能无关的 Windows 环境基线（TempDir 清理、`/bin/bash` 路径、file URI 和 SSRF 等，另含仓库内 tmp scratch 包），摘要见 `tmp/p5-2-20261129/core-regression-summary.txt`，不冒充全量通过。
+
+合成桌面 E2E：`python -B tmp/p5-2-20261129/p5-2-tag-consumer.py` 退出 0，日志 `tmp/p5-2-20261129/p5-2-e2e-final.log` 输出 `PASS: tag scopes resolve; unknown and empty scopes fail closed`，`tmp/p5-2-20261129/evidence.json` 为 `status=passed`。原生列表 OR 过滤全部 3 篇、state 2 篇、人工标签 1 篇、并集 2 篇；state 问答 prompt 17,065 字符；历史会话回放 17,339 字符；人工标签 16,639 字符；混合标签 17,021 字符；Agent 搜索工具输出 1,900 字符；未知标签和空授权分别返回含 tag-scope 拒绝的 1,301／1,272 字节响应。执行上下文同时保留 `tag_ids` 与 `tag_scopes`。
+
+标签显示层按用户要求保持在数据库之外：`frontend/src/utils/tagDisplay.ts` 的 `describeTag`／`tagDisplayName`／`tagDisplayTitle` 保留业务标签原名，将 `gov:state:*` 映射到现有 `workbench.states` 中文状态，将 `gov:family:*`、`gov:relation:*`、`gov:domain:*`、`gov:parse:*` 映射到独立字典，未知治理值显示原始名并标记未配置映射。六个 locale 已加入 `knowledgeBase.tagDisplay`，已接入文档卡片、文档列表、标签管理、筛选、选择器、FAQ、上传确认、知识库、文档内容和输入框等显示点；`tagDisplay.test.ts` 6/6、`npm run check-i18n` 16/16、`npm run type-check` 与 `npm run build` 均退出 0；全量 `npm test` 共 2,662 项，2,657 通过、3 个已知 POSIX shell 环境失败、2 跳过，日志 `tmp/p5-2-20261129/frontend-test-final.log`。
+
+新候选位于 `tmp/p5-2-20261129/new-candidate/LanRAG Lite`，清单 `tmp/p5-2-20261129/new-candidate/manifest.json` 和校验 `SHA256SUMS.txt`（699 项）；前端资源已用当前 `frontend/dist` 重建并同步到生产 `web/` 与候选 `resources/web`（保留 Lite 产品标志与阅读引擎配置），部署记录见 `tmp/p5-2-20261129/frontend-deploy.json`。候选 GUI 烟测亦通过：启动器拉起 `LanRAG Desktop.exe`，窗口标题 `LanRAG Lite`、可见且为 1280x800，Core HTTP 200、Host readyz 200，关闭后 launcher 退出 0、8090 释放；证据 `tmp/p5-2-20261129/candidate-window/evidence.json` 与截图 `tmp/p5-2-20261129/candidate-window/window-screen.png`。源码 HEAD 仍为 `5d79fdce1785402bc57d627078f0e08c4d17794c`，`resources/REVISION` 同步为该值；四个二进制 SHA256 为 `LanRAG Desktop.exe 23b6f1cd36f6729a63852c57dfb25191fca9e9cff6d35ccf7adf956362e43776`、`LanRAG Lite.exe ca29c66849a4a1cbf7f9993e660343fc667553d4f262a8362905838bf986a4ed`、`extension-host.exe 7c8adc238b81f8e82b5c467b420db9364cec32ecb9273b69d15c114903c4ba43`、`model-supervisor.exe cc02bb7fbec61939a48d8706eb099cf27e32248df69e7c5b454a6e0a22a4c1c1`。构建脚本 `tmp/p5-2-20261129/build-p5-2-candidate.sh` 退出 0，差异记录见 `tmp/p5-2-20261129/new-candidate/diff-from-frozen.txt`。独立 Windows 用户／虚拟机的旧版双库覆盖、附件／索引／配置核验、重启恢复和卸载留存仍待补；独立环境探测见 `tmp/p5-2-20261129/independent-environment-probe.json`（`Get-VM` 无 VM 返回、Hyper-V 目录访问拒绝、Hyper-V Administrators 无成员、C:/D: 未发现 VHDX/VHD/VMX/QCOW2/ISO、Windows Sandbox 不存在、无替代用户凭据）。P5-3 B 组性能对照尚未执行。
+
+### 全量基线差异
+
+| 日志 | 对照结果 | 验收状态 |
+| --- | --- | --- |
+| 冻结源码／候选前端 | 两次均退出 1，各 2,656 项测试，2,651 通过、3 失败、2 跳过。三个失败的测试名、错误码和系统签名一致，涉及 MSYS Bash `0xC0000022` 与 POSIX 命令测试状态 `3221225794`。 | 已完成现有日志的错误签名对照。 |
+| 冻结源码／候选 Go | 基线退出 1；候选全量回归退出 0，`tmp/p5-1-next/test-signatures/go-candidate-full.log` 共 38 行全部为 `ok` 或 `[no test files]`，同目录 `go-candidate-full.exit` 内容为 0。基线日志的 24 个失败名（含子测例）涉及 `business`、`corrections`、`parser`，属既有环境差异，不再作为候选缺完整退出记录。 | 候选全量通过；基线差异保留说明。 |
+
+原始日志保留于 `tmp/p5-1-next/test-signatures`。恢复验收摘要位于 `tmp/p5-1-next/restored-acceptance-comparison.json`。P5 保持待放行：P5-2 的标签范围解析、合成 E2E 和新 RC 已完成，但独立 Windows 用户/VM 的旧版双库覆盖与安装联动仍待补，P5-3 B 组性能对照前置条件未齐，P5-4 真实历史恢复与 P5-5 联合测试未执行。

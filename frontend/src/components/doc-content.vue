@@ -19,6 +19,7 @@ import { sanitizeHTML, safeMarkdownToHTML, createSafeImage, isValidImageURL, hyd
 import { normalizeSpuriousTablePrefixes } from '@/utils/markdownTableNormalize';
 import { stripDuplicateLeadingH1 } from '@/utils/markdownTitleDedupe';
 import { ensureLiteralSingleTildeOnGlobalMarked } from '@/utils/markedLiteralTilde';
+import { tagDisplayName } from '@/utils/tagDisplay';
 import { openMermaidFullscreen } from '@/utils/mermaidViewer';
 import { diffWikiLines, type WikiDiffLine } from '@/utils/wikiLineDiff';
 import { useI18n } from 'vue-i18n';
@@ -1728,7 +1729,7 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
                   variant="light-outline"
                   class="doc-tag-chip"
                 >
-                  <span class="tag-text">{{ tag.name }}</span>
+                  <span class="tag-text">{{ tagDisplayName(tag.name, t) }}</span>
                 </t-tag>
               </span>
             </div>

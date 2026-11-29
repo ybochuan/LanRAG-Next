@@ -55,6 +55,7 @@ import {
   type AgentNotReadyReasonKey,
 } from '@/utils/agent-readiness';
 import { formatLocalizedList } from '@/utils/format-list';
+import { tagDisplayName } from '@/utils/tagDisplay';
 import { SKILL_ICON, type MentionItem, type MentionItemType, type MentionRequestItem } from '@/types/mention';
 import { toolboxLocation } from '@/config/toolbox';
 import { supportedLevels, levelLabelKey, levelFromLegacy, clampLevel, type ReasoningLevel } from '@/utils/reasoningEffort';
@@ -813,6 +814,7 @@ const allSelectedItems = computed(() => {
   const tags = selectedTags.value.map((tag: any) => ({
     id: tag.id,
     name: tag.name,
+    displayName: tagDisplayName(tag.name, t),
     type: 'tag' as const,
     kbId: tag.kbId,
     kbName: tag.kbName,
@@ -1603,6 +1605,7 @@ const loadMentionItems = async (q: string, resetIndex = true, append = false) =>
         return list.map((tag: any) => ({
           id: tag.id,
           name: tag.name,
+          displayName: tagDisplayName(tag.name, t),
           type: 'tag' as const,
           kbId: kb.id,
           kbName: kb.name,
@@ -2995,7 +2998,7 @@ defineExpose({
                 class="mention-chip__org-img" alt="" aria-hidden="true" />
             </span>
           </span>
-          <span class="mention-chip__name" :title="item.name">{{ item.name }}</span>
+          <span class="mention-chip__name" :title="item.displayName || item.name">{{ item.displayName || item.name }}</span>
           <span class="mention-chip__remove" @click.stop="removeSelectedItem(item)"
             :aria-label="$t('common.remove')">×</span>
         </span>

@@ -149,7 +149,7 @@
                     <t-icon name="discount" size="15px" />
                   </span>
                   <span class="tag-tile__text">
-                    <span class="tag-tile__name" :title="tag.name">{{ tag.name }}</span>
+                    <span class="tag-tile__name" :title="tagDisplayTitle(tag.name, t)">{{ tagDisplayName(tag.name, t) }}</span>
                     <span class="tag-tile__count">
                       {{
                         isFaq
@@ -216,6 +216,7 @@ import {
   updateKnowledgeBaseTag,
   deleteKnowledgeBaseTag,
 } from '@/api/knowledge-base/index';
+import { tagDisplayName, tagDisplayTitle } from '@/utils/tagDisplay';
 
 type TagRow = {
   id: string;
@@ -275,7 +276,7 @@ const setEditingTagInputRef = (el: TagInputInstance | null, tagId: string) => {
 };
 
 const getDeleteConfirmContent = (tag: { name: string }) =>
-  t(props.isFaq ? 'knowledgeBase.tagDeleteDesc' : 'knowledgeBase.tagDeleteDescDoc', { name: tag.name });
+  t(props.isFaq ? 'knowledgeBase.tagDeleteDesc' : 'knowledgeBase.tagDeleteDescDoc', { name: tagDisplayName(tag.name, t) });
 
 const onEditKeydown = (ctx: { e?: KeyboardEvent } | undefined, cancel: () => void) => {
   if (ctx?.e?.key === 'Escape') {

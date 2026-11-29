@@ -16,6 +16,7 @@ const Address = "127.0.0.1:8090"
 type Services struct {
 	Ready                  func(context.Context) bool // Local DB/services only; never depends on Core availability.
 	BeforeRetrieve         *RetrieveHandler
+	ResolveTagScope        http.Handler
 	AfterRetrieve          *AttachmentHandler
 	BeforeGenerate         http.Handler
 	CorrectionSources      *CorrectionSourcesHandler
@@ -36,6 +37,9 @@ func NewServerWithServices(services Services) *http.Server {
 	mux := http.NewServeMux()
 	if services.MCP != nil {
 		mux.Handle("/mcp", services.MCP)
+	}
+	if services.ResolveTagScope != nil {
+		mux.HandleFunc("POST /bridge/resolve-tag-scope", requireVersion(services.ResolveTagScope.ServeHTTP))
 	}
 	if services.BeforeAttachmentDelete != nil {
 		mux.HandleFunc("POST /bridge/before-attachment-delete", requireVersion(services.BeforeAttachmentDelete.ServeHTTP))

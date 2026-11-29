@@ -2,6 +2,7 @@ package bridge
 
 import (
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"io"
@@ -51,6 +52,25 @@ func NewRetrieveHandler(tenantID uint64, kbs []string, policy RetrievePolicy) (*
 		h.kbs[kb] = true
 	}
 	return h, nil
+}
+
+// NewTagScopeHandler uses the subset contract for authenticated tag lookup.
+// Callers still need the independent before-retrieve authorization.
+func NewTagScopeHandler(tenantID uint64, kbs []string, key string, policy RetrievePolicy) (http.Handler, error) {
+	if len(key) < 32 {
+		return nil, errors.New("tag scope credential required")
+	}
+	h, err := NewRetrieveHandler(tenantID, kbs, policy)
+	if err != nil {
+		return nil, err
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if len(r.Header.Values("Authorization")) != 1 || subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+key)) != 1 {
+			writeError(w, http.StatusUnauthorized, "tag_scope_unauthorized")
+			return
+		}
+		h.ServeHTTP(w, r)
+	}), nil
 }
 
 // ServeHTTP validates scope and emits only a subset of the authorized candidates.
@@ -104,6 +124,10 @@ func (h *RetrieveHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		KnowledgeBaseIDs: append([]string{}, request.KnowledgeBaseIDs...), KnowledgeIDs: []string{}, ExcludedDocumentIDs: []string{}, DenyAll: true}
 	if len(candidates) != 0 {
 		ids, err := h.policy.ExcludedDocumentIDs(r.Context(), request)
+		if errors.Is(err, contract.ErrTagScopeIncompatible) {
+			writeError(w, http.StatusForbidden, "incompatible_tag_scope")
+			return
+		}
 		if err != nil || r.Context().Err() != nil {
 			writeError(w, 503, "retrieval_unavailable")
 			return

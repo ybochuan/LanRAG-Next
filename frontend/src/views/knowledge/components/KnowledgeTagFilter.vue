@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { tagDisplayName, tagDisplayTitle } from '@/utils/tagDisplay'
 
 type FilterTag = { id: string; name: string; knowledge_count?: number; chunk_count?: number }
 const props = defineProps<{
@@ -27,11 +28,16 @@ const tagMap = computed(() => new Map(props.tags.map(tag => [tag.id, tag])))
 const isPlaceholder = computed(() => props.selectedIds.length === 0 && cleared.value)
 const label = computed(() => {
   if (!props.selectedIds.length) return t(cleared.value ? 'knowledgeBase.tagFilterPlaceholder' : 'knowledgeBase.allTags')
-  if (props.selectedIds.length === 1) return tagMap.value.get(props.selectedIds[0]!)?.name || t('knowledgeBase.allTags')
+  if (props.selectedIds.length === 1) {
+    const tag = tagMap.value.get(props.selectedIds[0]!)
+    return tag ? tagDisplayName(tag.name, t) : t('knowledgeBase.allTags')
+  }
   return t('knowledgeBase.tagFilterMulti', { count: props.selectedIds.length })
 })
 const title = computed(() => {
-  const names = props.selectedIds.map(id => tagMap.value.get(id)?.name).filter(Boolean)
+  const names = props.selectedIds
+    .map(id => { const tag = tagMap.value.get(id); return tag ? tagDisplayTitle(tag.name, t) : '' })
+    .filter(Boolean)
   return names.length ? names.join('、') : t('knowledgeBase.tagFilterTitle')
 })
 const countOf = (tag: FilterTag) => (props.variant === 'documents' ? tag.knowledge_count : tag.chunk_count) || 0
@@ -88,10 +94,10 @@ const manage = () => {
                 type="button"
                 class="tag-filter-chip"
                 :class="{ active: selectedIds.includes(tag.id) }"
-                :title="`${tag.name} (${countOf(tag)})`"
+                :title="`${tagDisplayTitle(tag.name, t)} (${countOf(tag)})`"
                 @click="toggle(tag.id)"
               >
-                <span class="tag-filter-chip__label">{{ tag.name }}</span>
+                <span class="tag-filter-chip__label">{{ tagDisplayName(tag.name, t) }}</span>
                 <span class="tag-filter-chip__count">{{ countOf(tag) }}</span>
               </button>
             </div>

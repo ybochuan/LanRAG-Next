@@ -5,6 +5,7 @@ import test from 'node:test'
 import ts from 'typescript'
 import { compileScript, parse } from '@vue/compiler-sfc'
 import * as vue from 'vue'
+import * as tagDisplay from '../../../utils/tagDisplay.ts'
 
 const source = readFileSync(new URL('./KnowledgeTagFilter.vue', import.meta.url), 'utf8')
 const { descriptor } = parse(source)
@@ -18,6 +19,7 @@ runInNewContext(compiled, {
   exports,
   require(name: string) {
     if (name === 'vue') return vue
+    if (name === '@/utils/tagDisplay') return tagDisplay
     if (name === 'vue-i18n') return { useI18n: () => ({ t: translate }) }
     throw new Error(`Unexpected import: ${name}`)
   },

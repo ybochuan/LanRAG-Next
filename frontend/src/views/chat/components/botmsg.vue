@@ -17,7 +17,7 @@
                             :name="item.kb_type === 'faq' ? 'chat-bubble-help' : 'folder'" />
                         <t-icon v-else :name="mentionTagIcon(item)" />
                     </span>
-                    <span class="tag_name">{{ item.name }}</span>
+                    <span class="tag_name" :title="tagDisplayTitle(item.name, t)">{{ tagDisplayName(item.name, t) }}</span>
                 </span>
             </div>
             <div v-if="session.isRagMode" class="rag-answer-stack">
@@ -184,6 +184,7 @@ import {
     installArtifactLinkRenderer,
 } from '@/utils/sandboxArtifactRefs';
 import { useI18n } from 'vue-i18n';
+import { tagDisplayName, tagDisplayTitle } from '@/utils/tagDisplay';
 import { MessagePlugin } from 'tdesign-vue-next';
 import { useUIStore } from '@/stores/ui';
 import { useAssistantStore } from '@/stores/assistant';

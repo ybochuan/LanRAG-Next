@@ -678,6 +678,7 @@ import { formatFileSize, getFileIcon } from '@/utils/files'
 import { getUploadFileKey } from '../utils/uploadSources'
 import { listKnowledgeTags, mergeImageActions, fetchImageAttrSchema, FALLBACK_IMAGE_ATTR_SCHEMA, type ImageActionsConfig, type ImageAttrSchema } from '@/api/knowledge-base'
 import { imageAttrDisplay, imageAttrConditionDisplay } from '@/utils/imageAttrDisplay'
+import { tagDisplayName } from '@/utils/tagDisplay'
 import KbUploadSourceDropdown from './KbUploadSourceDropdown.vue'
 import ImagePipelineSettings from '../ImagePipelineSettings.vue'
 import {
@@ -1005,7 +1006,7 @@ const languageOptions = computed(() => [
 ])
 
 const tagOptions = computed(() => availableTags.value.map(tag => ({
-  label: tag.name,
+  label: tagDisplayName(tag.name, t),
   value: tag.id,
 })))
 

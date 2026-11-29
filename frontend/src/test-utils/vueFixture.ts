@@ -6,6 +6,7 @@ import { runInNewContext } from 'node:vm'
 import { compileScript, parse } from '@vue/compiler-sfc'
 import * as vue from 'vue'
 import * as polling from '../utils/polling.ts'
+import * as tagDisplay from '../utils/tagDisplay.ts'
 import ts from 'typescript'
 
 export function change(operation: string, ids: Record<string, string[]> = {}) {
@@ -70,7 +71,7 @@ export function fixture(
       .replace('return __returned__', '__expose(__returned__); return __returned__')
     const require = createRequire(file)
     const compiled = evaluate(script, {
-      vue, '@/utils/assistantDataChange': dataChange, '@/utils/polling': polling,
+      vue, '@/utils/assistantDataChange': dataChange, '@/utils/polling': polling, '@/utils/tagDisplay': tagDisplay,
       // Components wire $t for i18n; the fixture only needs the keys echoed back.
       'vue-i18n': { useI18n: () => ({ t: (key: string) => key }) },
       ...dependencies,

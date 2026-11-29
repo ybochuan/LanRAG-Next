@@ -49,9 +49,10 @@ def build(repo, candidate, output, cache):
     module = "github.com/wailsapp/go-webview2"
     pin = checked_output("go", "list", "-mod=readonly", "-m", "-f", "{{.Version}}", module, cwd=source)
     if pin != "v1.0.22":
-        raise ValueError("review the debug overlay for the new WebView2 loader")
+        raise ValueError("review the debug loader for the new WebView2 version")
     gomodcache = Path(checked_output("go", "env", "GOMODCACHE", cwd=source))
-    loader = gomodcache / f"{module}@{pin}/pkg/edge/create_env_go.go"
+    cached_loader = gomodcache / f"{module}@{pin}"
+    loader = cached_loader / "pkg/edge/create_env_go.go"
     original = loader.read_text(encoding="utf-8")
     anchor = "\te := &environmentCreatedHandler{environmentCompletedHandle}"
     if original.count(anchor) != 1:
@@ -61,10 +62,15 @@ def build(repo, candidate, output, cache):
 \t\tadditionalBrowserArgs += " --remote-debugging-address=127.0.0.1 --remote-debugging-port=" + strconv.Itoa(port)
 \t}
 """ + anchor)
-    patched = output / "create_env_debug.go"
+    debug_loader = output / "go-webview2"
+    shutil.copytree(cached_loader, debug_loader, copy_function=shutil.copyfile)
+    patched = debug_loader / "pkg/edge/create_env_go.go"
     patched.write_text(modified, encoding="utf-8")
-    overlay = output / "go-overlay.json"
-    overlay.write_text(json.dumps({"Replace": {str(loader): str(patched)}}), encoding="utf-8")
+    modfile = output / "debug.mod"
+    shutil.copyfile(source / "go.mod", modfile)
+    shutil.copyfile(source / "go.sum", modfile.with_suffix(".sum"))
+    subprocess.run(["go", "mod", "edit", f"-modfile={modfile}", f"-replace={module}={debug_loader.as_posix()}"],
+                   cwd=source, env=env, check=True)
 
     sqlite = checked_output("go", "list", "-mod=readonly", "-m", "-f", "{{.Dir}}", "github.com/mattn/go-sqlite3", cwd=source)
     include = output / "include"
@@ -75,7 +81,7 @@ def build(repo, candidate, output, cache):
     flags = (f"-H=windowsgui -X {handler}.Edition=lite -X {handler}.Version={frozen['build_version']} "
              f"-X {handler}.CommitID={frozen['head']} -X google.golang.org/protobuf/reflect/protoregistry.conflictPolicy=warn")
     subprocess.run(
-        ["go", "build", "-mod=readonly", "-trimpath", f"-overlay={overlay}",
+        ["go", "build", "-mod=readonly", "-trimpath", f"-modfile={modfile}",
          "-tags", "desktop,sqlite_fts5,production", "-ldflags", flags,
          "-o", str(app / core), "./cmd/desktop"],
         cwd=source, env=env, check=True,
@@ -84,7 +90,7 @@ def build(repo, candidate, output, cache):
         "base_candidate": frozen["id"], "head": frozen["head"],
         "purpose": "test-only WebView2 debugging",
         "core_frozen_sha256": frozen["binary_sha256"][core], "core_debug_sha256": sha256(app / core),
-        "loader": f"{module}@{pin}", "loader_sha256": sha256(loader), "overlay_sha256": sha256(patched),
+        "loader": f"{module}@{pin}", "loader_sha256": sha256(loader), "debug_loader_sha256": sha256(patched),
     }
     (output / "debug-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     files = sorted(path for path in app.rglob("*") if path.is_file())

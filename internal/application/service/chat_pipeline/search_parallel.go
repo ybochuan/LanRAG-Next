@@ -108,9 +108,14 @@ func (p *PluginSearchParallel) OnEvent(ctx context.Context,
 	// documents here so the policy can subtract non-active ones instead of
 	// refusing the whole request.
 	candidates := chatManage.KnowledgeIDs
+	knowledgeBaseIDs := chatManage.KnowledgeBaseIDs
+	resolvedTags := hasResolvedTagTargets(chatManage.SearchTargets)
 	var scopeErr error
-	if len(candidates) == 0 {
+	if len(candidates) == 0 || resolvedTags {
 		candidates, scopeErr = p.enumerateAuthorizedDocuments(ctx, chatManage)
+	}
+	if resolvedTags {
+		knowledgeBaseIDs = chatManage.SearchTargets.GetAllKnowledgeBaseIDs()
 	}
 	if len(candidates) > extensionbridge.MaxRetrieveDocuments {
 		scopeErr = extensionbridge.ErrRetrieveScopeTooLarge
@@ -123,7 +128,7 @@ func (p *PluginSearchParallel) OnEvent(ctx context.Context,
 		"session_id":         chatManage.SessionID,
 		"mode":               "rag",
 		"tenant_id":          chatManage.TenantID,
-		"knowledge_base_ids": chatManage.KnowledgeBaseIDs,
+		"knowledge_base_ids": knowledgeBaseIDs,
 		"knowledge_ids":      candidates,
 		"original_query":     chatManage.Query,
 		"rewritten_query":    chatManage.RewriteQuery,
@@ -223,17 +228,35 @@ func (p *PluginSearchParallel) OnEvent(ctx context.Context,
 	return next()
 }
 
-// enumerateAuthorizedDocuments expands plain whole-KB targets into the
-// explicit document IDs the Bridge policy takes as its candidate set. Targets
-// with an unresolved document or tag scope cannot be expanded to whole KBs.
+func hasResolvedTagTargets(targets types.SearchTargets) bool {
+	for _, target := range targets {
+		if target != nil && target.Type == types.SearchTargetTypeKnowledge &&
+			len(target.KnowledgeIDs) > 0 && len(target.ScopeTagIDs) > 0 && len(target.TagIDs) == 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// enumerateAuthorizedDocuments converts the authorized native targets to
+// explicit candidates. Unresolved tag targets cannot be expanded to whole KBs.
 func (p *PluginSearchParallel) enumerateAuthorizedDocuments(ctx context.Context, cm *types.ChatManage) ([]string, error) {
-	if p.knowledgeService == nil || len(cm.SearchTargets) == 0 {
+	if len(cm.SearchTargets) == 0 {
 		return nil, errors.New("no authorized retrieval scope")
 	}
 	seen := map[string]bool{}
 	ids := []string{}
 	for _, target := range cm.SearchTargets {
-		if target == nil || target.Type != types.SearchTargetTypeKnowledgeBase || len(target.KnowledgeIDs) > 0 || len(target.TagIDs) > 0 || len(target.ScopeTagIDs) > 0 {
+		if target != nil && target.Type == types.SearchTargetTypeKnowledge && len(target.KnowledgeIDs) > 0 && len(target.TagIDs) == 0 && target.TenantID == cm.TenantID {
+			for _, id := range target.KnowledgeIDs {
+				if !seen[id] {
+					seen[id] = true
+					ids = append(ids, id)
+				}
+			}
+			continue
+		}
+		if p.knowledgeService == nil || target == nil || target.Type != types.SearchTargetTypeKnowledgeBase || len(target.KnowledgeIDs) > 0 || len(target.TagIDs) > 0 || len(target.ScopeTagIDs) > 0 {
 			return nil, errors.New("no authorized document IDs for the requested retrieval scope")
 		}
 		docs, err := p.knowledgeService.ListKnowledgeByKnowledgeBaseID(ctx, target.KnowledgeBaseID)

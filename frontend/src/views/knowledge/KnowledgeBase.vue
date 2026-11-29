@@ -44,6 +44,7 @@ import {
 import { isBatchDownloadableKnowledge } from './knowledgeDownloadFileName';
 import { waitForKnowledgeDeletion } from '@/utils/knowledgeDeletion';
 import { knowledgeSpansPayloadHasTrace } from '@/utils/knowledgeTrace';
+import { tagDisplayName, tagDisplayTitle } from '@/utils/tagDisplay';
 import FAQEntryManager from './components/FAQEntryManager.vue';
 import DocumentListView from './components/DocumentListView.vue';
 import DocumentCardView from './components/DocumentCardView.vue';
@@ -2794,10 +2795,10 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
                           </t-input>
                           <div class="doc-filter-tags__list">
                             <t-loading v-if="tagLoading && !tagList.length" size="small" />
-                            <t-checkbox v-for="tag in filterTagOptions" :key="tag.id" class="doc-filter-tag" :title="tag.name"
+                            <t-checkbox v-for="tag in filterTagOptions" :key="tag.id" class="doc-filter-tag" :title="tagDisplayTitle(tag.name, t)"
                               :checked="selectedTagIds.includes(tag.id)"
                               @change="(checked: boolean) => handleTagFilterChange(checked ? [...selectedTagIds, tag.id] : selectedTagIds.filter(id => id !== tag.id))">
-                              <span>{{ tag.name }}</span>
+                              <span>{{ tagDisplayName(tag.name, t) }}</span>
                             </t-checkbox>
                             <span v-if="!tagLoading && !filterTagOptions.length" class="doc-filter-tags__empty">{{ $t(tagSearchQuery ? 'knowledgeBase.tagEmptyResult' : 'knowledgeBase.noTags') }}</span>
                           </div>

@@ -11,6 +11,7 @@ import enUS from '../../../i18n/locales/en-US'
 import * as files from '../../../utils/files.ts'
 import * as referenceSources from '../../../utils/referenceSources.ts'
 import * as processingStall from '../../../utils/knowledgeProcessingStall.ts'
+import * as tagDisplay from '../../../utils/tagDisplay.ts'
 
 /**
  * The document list and card grid are rendered for real here: the SFC is
@@ -75,6 +76,7 @@ function loadView(file: URL, extraDependencies: Record<string, unknown> = {}): a
     '@/utils/files': files,
     '@/utils/referenceSources': referenceSources,
     '@/utils/knowledgeProcessingStall': processingStall,
+    '@/utils/tagDisplay': tagDisplay,
     './KnowledgeTagPopover.vue': noopComponent,
     './DocumentFileIcon.vue': noopComponent,
     './DocumentActionMenu.vue': noopComponent,

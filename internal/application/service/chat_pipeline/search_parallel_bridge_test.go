@@ -146,3 +146,55 @@ func TestSearchParallelBridgeKeepsNoRetrievalSkip(t *testing.T) {
 		t.Fatalf("native no-retrieval skip changed: %+v calls=%d", err, calls)
 	}
 }
+
+func TestSearchParallelBridgeUsesResolvedTagDocuments(t *testing.T) {
+	listener, err := net.Listen("tcp4", "127.0.0.1:8090")
+	if err != nil {
+		t.Skipf("8090 already owned: %v", err)
+	}
+	defer listener.Close()
+	var calls atomic.Int32
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		var payload struct {
+			KBIDs []string `json:"knowledge_base_ids"`
+			Docs  []string `json:"knowledge_ids"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil ||
+			r.URL.Path != "/bridge/before-retrieve" || len(payload.KBIDs) != 1 || payload.KBIDs[0] != "kb" ||
+			len(payload.Docs) != 1 || payload.Docs[0] != "tagged" {
+			t.Errorf("M2 received incorrect scope: %+v (%v)", payload, err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(extensionbridge.Decision{RequestID: "tags", TenantID: 7,
+			KnowledgeBaseIDs: []string{"kb"}, KnowledgeIDs: []string{}, ExcludedDocumentIDs: payload.Docs, DenyAll: true})
+	}))
+	server.Listener.Close()
+	server.Listener = listener
+	server.Start()
+	t.Cleanup(server.Close)
+
+	plugin := &PluginSearchParallel{}
+	ctx := context.WithValue(t.Context(), types.RequestIDContextKey, "tags")
+	for _, rawDocs := range [][]string{nil, {"tagged", "other"}} {
+		cm := &types.ChatManage{
+			PipelineRequest: types.PipelineRequest{SessionID: "session", TenantID: 7,
+				KnowledgeIDs: rawDocs, SearchTargets: types.SearchTargets{{
+					Type: types.SearchTargetTypeKnowledge, TenantID: 7, KnowledgeBaseID: "kb",
+					KnowledgeIDs: []string{"tagged"}, ScopeTagIDs: []string{"historical-tag"},
+				}}},
+			PipelineState: types.PipelineState{Intent: types.IntentKBSearch},
+		}
+		result := plugin.OnEvent(ctx, types.CHUNK_SEARCH_PARALLEL, cm, func() *PluginError {
+			t.Fatal("M2 deny_all continued to native search")
+			return nil
+		})
+		if result != ErrSearchNothing {
+			t.Fatalf("expected M2 deny_all, got %+v", result)
+		}
+	}
+	if calls.Load() != 2 {
+		t.Fatalf("expected both scopes to reach M2, got %d", calls.Load())
+	}
+}

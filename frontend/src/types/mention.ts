@@ -6,6 +6,8 @@ export const SKILL_ICON = 'system-code';
 export interface MentionItem {
   id: string;
   name: string;
+  /** Localized label for display only; requests keep the raw name. */
+  displayName?: string;
   type: MentionItemType;
   group?: string;
   description?: string;

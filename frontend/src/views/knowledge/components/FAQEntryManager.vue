@@ -869,6 +869,7 @@
 
 <script setup lang="ts">
 import { useAssistantDataChange } from '@/utils/assistantDataChange'
+import { tagDisplayName } from '@/utils/tagDisplay'
 import AssistantActionButton from '@/components/assistant/AssistantActionButton.vue'
 import { ref, reactive, watch, onMounted, computed, nextTick, onUnmounted, h } from 'vue'
 import KnowledgeTagFilter from './KnowledgeTagFilter.vue'
@@ -1116,10 +1117,10 @@ const tagMapBySeqId = computed<Record<number, any>>(() => {
 
 const regularTags = computed(() => tagList.value)
 const tagDropdownOptions = computed(() =>
-  regularTags.value.map((tag: any) => ({ content: tag.name, value: String(tag.seq_id) })),
+  regularTags.value.map((tag: any) => ({ content: tagDisplayName(tag.name, t), value: String(tag.seq_id) })),
 )
 const tagSelectOptions = computed(() =>
-  regularTags.value.map((tag: any) => ({ label: tag.name, value: tag.seq_id })),
+  regularTags.value.map((tag: any) => ({ label: tagDisplayName(tag.name, t), value: tag.seq_id })),
 )
 
 const kbInfo = ref<any>(null)

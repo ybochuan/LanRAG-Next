@@ -5,6 +5,7 @@ import test from 'node:test'
 import ts from 'typescript'
 import { compileScript, parse } from '@vue/compiler-sfc'
 import * as vue from 'vue'
+import * as tagDisplay from '../../../utils/tagDisplay.ts'
 
 const source = readFileSync(new URL('./KnowledgeTagPicker.vue', import.meta.url), 'utf8')
 const { descriptor } = parse(source)
@@ -47,6 +48,7 @@ async function fixture() {
   const exports: { default?: vue.Component } = {}
   runInNewContext(compiled, { exports, setTimeout, clearTimeout, require(name: string) {
     if (name === 'vue') return vue
+    if (name === '@/utils/tagDisplay') return tagDisplay
     if (name === 'vue-i18n') return { useI18n: () => ({ t: translate }) }
     if (name === 'tdesign-vue-next') return { MessagePlugin: { success() {}, error() {}, warning() {} } }
     if (name === '@/api/knowledge-base') return {

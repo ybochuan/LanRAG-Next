@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { formatFileSize } from '@/utils/files';
+import { tagDisplayName, tagDisplayTitle } from '@/utils/tagDisplay';
 import KnowledgeTagPopover from './KnowledgeTagPopover.vue';
 import DocumentFileIcon from './DocumentFileIcon.vue';
 import DocumentActionMenu from './DocumentActionMenu.vue';
@@ -359,9 +360,9 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
             <div class="row-tag-trigger">
               <div v-if="item.tags?.length" class="row-tags">
                 <button v-for="tag in item.tags.slice(0, 5)" :key="tag.id" type="button" class="row-tag"
-                  :disabled="!canEdit" :title="tag.name">{{ tag.name }}</button>
+                  :disabled="!canEdit" :title="tagDisplayTitle(tag.name, t)">{{ tagDisplayName(tag.name, t) }}</button>
                 <button v-if="item.tags.length > 5" type="button" class="row-tag row-tag--overflow"
-                  :disabled="!canEdit" :title="item.tags.slice(5).map(tag => tag.name).join(', ')">+{{ item.tags.length - 5 }}</button>
+                  :disabled="!canEdit" :title="item.tags.slice(5).map(tag => tagDisplayTitle(tag.name, t)).join(', ')">+{{ item.tags.length - 5 }}</button>
               </div>
               <button v-else-if="canEdit" type="button" class="row-tag-add">
                 <t-icon name="add" size="12px" />

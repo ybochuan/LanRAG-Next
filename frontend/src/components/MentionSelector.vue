@@ -108,7 +108,7 @@
                   <t-icon :name="itemIcon(item)" />
                 </span>
                 <span class="mention-row__name">
-                  <template v-for="(part, pi) in highlightParts(item.name)" :key="pi">
+                  <template v-for="(part, pi) in highlightParts(item.displayName || item.name)" :key="pi">
                     <mark v-if="part.hit" class="mention-hit">{{ part.text }}</mark>
                     <template v-else>{{ part.text }}</template>
                   </template>
@@ -210,7 +210,7 @@
                   <!-- 标签 / MCP / 技能 -->
                   <template v-else>
                     <div class="detail-header">
-                      <span class="detail-name">{{ item.name }}</span>
+                      <span class="detail-name">{{ item.type === 'tag' ? tagDisplayName(item.name, t) : item.name }}</span>
                     </div>
                     <p v-if="item.description" class="detail-desc">{{ item.description }}</p>
                     <div v-if="item.type === 'mcp'" class="detail-meta">
@@ -272,6 +272,7 @@ import { getRootZoom } from '@/utils/zoom';
 import { computed, watch, ref, nextTick, onBeforeUnmount } from 'vue';
 import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
+import { tagDisplayName } from '@/utils/tagDisplay';
 import { getKnowledgeBaseById } from '@/api/knowledge-base';
 import { getKnowledgeDetails } from '@/api/knowledge-base';
 import { useSettingsStore } from '@/stores/settings';

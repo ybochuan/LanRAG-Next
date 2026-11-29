@@ -3,6 +3,7 @@ import { ref, computed, nextTick, onBeforeUnmount, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { formatFileSize } from '@/utils/files';
 import { formatReferenceSnippet } from '@/utils/referenceSources';
+import { tagDisplayName, tagDisplayTitle } from '@/utils/tagDisplay';
 import KnowledgeTagPopover from './KnowledgeTagPopover.vue';
 import DocumentFileIcon from './DocumentFileIcon.vue';
 import DocumentActionMenu from './DocumentActionMenu.vue';
@@ -599,9 +600,9 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
           <div class="card-tags">
             <template v-if="item.tags?.length">
               <button v-for="tag in item.tags.slice(0, 1)" :key="tag.id" type="button" class="card-tag-chip"
-                :disabled="!canEdit" :title="tag.name">{{ tag.name }}</button>
+                :disabled="!canEdit" :title="tagDisplayTitle(tag.name, t)">{{ tagDisplayName(tag.name, t) }}</button>
               <button v-if="item.tags.length > 1" type="button" class="card-tag-overflow" :disabled="!canEdit"
-                :title="item.tags.slice(1).map(tag => tag.name).join('、')">+{{ item.tags.length - 1 }}</button>
+                :title="item.tags.slice(1).map(tag => tagDisplayTitle(tag.name, t)).join('、')">+{{ item.tags.length - 1 }}</button>
             </template>
             <button v-else-if="canEdit" type="button" class="card-tag-add">
               <t-icon name="add" size="12px" />{{ t('knowledgeBase.tagAddAction') }}
@@ -677,7 +678,7 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
               variant="light-outline"
               class="card-popover-tag-chip"
             >
-              <span class="tag-text">{{ tag.name }}</span>
+              <span class="tag-text">{{ tagDisplayName(tag.name, t) }}</span>
             </t-tag>
           </div>
           <span class="card-popover-type">{{ getKnowledgeType(hoveredCardItem) }}</span>
