@@ -88,7 +88,7 @@ P5-2 已修复 P5-1.3 的标签范围检索缺口。问答和 Agent 共用范围
 
 标签显示层按用户要求保持在数据库之外：`frontend/src/utils/tagDisplay.ts` 的 `describeTag`／`tagDisplayName`／`tagDisplayTitle` 保留业务标签原名，将 `gov:state:*` 映射到现有 `workbench.states` 中文状态，将 `gov:family:*`、`gov:relation:*`、`gov:domain:*`、`gov:parse:*` 映射到独立字典，未知治理值显示原始名并标记未配置映射。六个 locale 已加入 `knowledgeBase.tagDisplay`，已接入文档卡片、文档列表、标签管理、筛选、选择器、FAQ、上传确认、知识库、文档内容和输入框等显示点；`tagDisplay.test.ts` 6/6、`npm run check-i18n` 16/16、`npm run type-check` 与 `npm run build` 均退出 0；全量 `npm test` 共 2,662 项，2,657 通过、3 个已知 POSIX shell 环境失败、2 跳过，日志 `tmp/p5-2-20261129/frontend-test-final.log`。
 
-新候选位于 `tmp/p5-2-20261129/new-candidate/LanRAG Lite`，清单 `tmp/p5-2-20261129/new-candidate/manifest.json` 和校验 `SHA256SUMS.txt`（699 项）；前端资源已用当前 `frontend/dist` 重建并同步到生产 `web/` 与候选 `resources/web`（保留 Lite 产品标志与阅读引擎配置），部署记录见 `tmp/p5-2-20261129/frontend-deploy.json`。候选 GUI 烟测亦通过：启动器拉起 `LanRAG Desktop.exe`，窗口标题 `LanRAG Lite`、可见且为 1280x800，Core HTTP 200、Host readyz 200，关闭后 launcher 退出 0、8090 释放；证据 `tmp/p5-2-20261129/candidate-window/evidence.json` 与截图 `tmp/p5-2-20261129/candidate-window/window-screen.png`。源码 HEAD 仍为 `5d79fdce1785402bc57d627078f0e08c4d17794c`，`resources/REVISION` 同步为该值；四个二进制 SHA256 为 `LanRAG Desktop.exe 23b6f1cd36f6729a63852c57dfb25191fca9e9cff6d35ccf7adf956362e43776`、`LanRAG Lite.exe ca29c66849a4a1cbf7f9993e660343fc667553d4f262a8362905838bf986a4ed`、`extension-host.exe 7c8adc238b81f8e82b5c467b420db9364cec32ecb9273b69d15c114903c4ba43`、`model-supervisor.exe cc02bb7fbec61939a48d8706eb099cf27e32248df69e7c5b454a6e0a22a4c1c1`。构建脚本 `tmp/p5-2-20261129/build-p5-2-candidate.sh` 退出 0，差异记录见 `tmp/p5-2-20261129/new-candidate/diff-from-frozen.txt`。独立 Windows 用户／虚拟机的旧版双库覆盖、附件／索引／配置核验、重启恢复和卸载留存仍待补；独立环境探测见 `tmp/p5-2-20261129/independent-environment-probe.json`（`Get-VM` 无 VM 返回、Hyper-V 目录访问拒绝、Hyper-V Administrators 无成员、C:/D: 未发现 VHDX/VHD/VMX/QCOW2/ISO、Windows Sandbox 不存在、无替代用户凭据）。P5-3 B 组性能对照尚未执行。
+新候选位于 `tmp/p5-2-20261129/new-candidate/LanRAG Lite`，清单 `tmp/p5-2-20261129/new-candidate/manifest.json` 和校验 `SHA256SUMS.txt`（699 项）；前端资源已用当前 `frontend/dist` 重建并同步到生产 `web/` 与候选 `resources/web`（保留 Lite 产品标志与阅读引擎配置），部署记录见 `tmp/p5-2-20261129/frontend-deploy.json`。候选 GUI 烟测亦通过：启动器拉起 `LanRAG Desktop.exe`，窗口标题 `LanRAG Lite`、可见且为 1280x800，Core HTTP 200、Host readyz 200，关闭后 launcher 退出 0、8090 释放；证据 `tmp/p5-2-20261129/candidate-window/evidence.json` 与截图 `tmp/p5-2-20261129/candidate-window/window-screen.png`。候选构建时的源码基线为 `5d79fdce1785402bc57d627078f0e08c4d17794c`，`resources/REVISION` 同步为该值；四个二进制 SHA256 为 `LanRAG Desktop.exe 23b6f1cd36f6729a63852c57dfb25191fca9e9cff6d35ccf7adf956362e43776`、`LanRAG Lite.exe ca29c66849a4a1cbf7f9993e660343fc667553d4f262a8362905838bf986a4ed`、`extension-host.exe 7c8adc238b81f8e82b5c467b420db9364cec32ecb9273b69d15c114903c4ba43`、`model-supervisor.exe cc02bb7fbec61939a48d8706eb099cf27e32248df69e7c5b454a6e0a22a4c1c1`。构建脚本 `tmp/p5-2-20261129/build-p5-2-candidate.sh` 退出 0，差异记录见 `tmp/p5-2-20261129/new-candidate/diff-from-frozen.txt`。构建会话的独立环境探测见 `tmp/p5-2-20261129/independent-environment-probe.json`（`Get-VM` 无 VM 返回、Hyper-V 目录访问拒绝、Hyper-V Administrators 无成员、C:/D: 未发现 VHDX/VHD/VMX/QCOW2/ISO、Windows Sandbox 不存在、无替代用户凭据）。独立环境验收结论见下文用户确认；冻结性能对照的进展见 [SQLite 验收](sqlite-driver-compatibility.md)。
 
 ### 全量基线差异
 
@@ -97,4 +97,52 @@ P5-2 已修复 P5-1.3 的标签范围检索缺口。问答和 Agent 共用范围
 | 冻结源码／候选前端 | 两次均退出 1，各 2,656 项测试，2,651 通过、3 失败、2 跳过。三个失败的测试名、错误码和系统签名一致，涉及 MSYS Bash `0xC0000022` 与 POSIX 命令测试状态 `3221225794`。 | 已完成现有日志的错误签名对照。 |
 | 冻结源码／候选 Go | 基线退出 1；候选全量回归退出 0，`tmp/p5-1-next/test-signatures/go-candidate-full.log` 共 38 行全部为 `ok` 或 `[no test files]`，同目录 `go-candidate-full.exit` 内容为 0。基线日志的 24 个失败名（含子测例）涉及 `business`、`corrections`、`parser`，属既有环境差异，不再作为候选缺完整退出记录。 | 候选全量通过；基线差异保留说明。 |
 
-原始日志保留于 `tmp/p5-1-next/test-signatures`。恢复验收摘要位于 `tmp/p5-1-next/restored-acceptance-comparison.json`。P5 保持待放行：P5-2 的标签范围解析、合成 E2E 和新 RC 已完成，但独立 Windows 用户/VM 的旧版双库覆盖与安装联动仍待补，P5-3 B 组性能对照前置条件未齐，P5-4 真实历史恢复与 P5-5 联合测试未执行。
+原始日志保留于 `tmp/p5-1-next/test-signatures`。恢复验收摘要位于 `tmp/p5-1-next/restored-acceptance-comparison.json`。
+
+## P5-2 用户独立 Windows 验收（2026-11-29）
+
+用户在会话中确认已自行完成 P5-2 独立 Windows 验收，结论为实际可行、可靠，并授权推进后续任务。P5-2 据此结项。当前工作区复核本阶段 NSIS 安装包 `tmp/p5-2-20261129/LanRAG-Lite-windows-amd64-setup.exe` SHA256 为 `48c945fd1a9559f0bceae5681f79aff22649867b7058bd1ff440c1081929a035`。标签端到端、Core 定向和扩展全量测试的退出记录均为 0。独立环境的逐项原始日志未附在会话中，证据来源记录为用户验收确认。
+
+用户随后接受 P5-3 单库性能结论，取消 P5-4 历史数据回测，授权进入 P5-5。P5 继续待放行。
+
+## P5-5 真实文件与生产依赖初验（2026-11-29）
+
+在用户指定的本地目录清点到 1 份 PDF 和 18 份 DOCX。使用 P5-2 候选的 Extension Host，SHA256 为 `7c8adc238b81f8e82b5c467b420db9364cec32ecb9273b69d15c114903c4ba43`。MinerU 4.0.1 实例、凭证、解析状态和文件存储均在本地隔离目录中。原始样本以固定测试文件名发送到回环服务，报告仅保留格式、计数、校验值和状态码。测试结束后清理自有进程和隔离文件。
+
+| 检查 | 结果 | 证据 |
+| --- | --- | --- |
+| 真实 PDF，经候选 Host | 17 页原件和 1 页派生副本都返回 HTTP 422 `pdf_preflight_failed` | `pdf-parser-evidence.json`、`pdf-first-page-evidence.json` |
+| 真实 PDF，MinerU 依赖对照 | 本地 `flash/txt` 对原件生成 17 页、1 份 Markdown、schema 2.0 的 ZIP，对派生副本生成 1 页。Python 网络审计的非回环尝试为零 | 同上，诊断脚本退出 0 |
+| PDF 预检排查 | 原件页内容至少含 249,459 项操作符和操作数，超过代码总预算 200,000。首页副本也失败，具体失败分支仍待确认 | `pdf-preflight-budget-diagnostic.json` |
+| 合成 PDF 正负控 | Host 上传 204、解析任务完成，跨文档和跨租户均为 403。归档返回 503 `artifact_commit_failed`。重启 Host 复用同一任务，停 MinerU 后查询返回 503，恢复后代理健康检查通过 | `pdf-control-evidence.json` |
+| DOCX 组件预检 | 16 份读出正文或表格，其中 13 份含表格。1 份扩展名为 DOCX、文件头为 OLE，另 1 份正文无文字、表格或绘图。DocReader 50051 未监听，Docker Desktop API 返回权限拒绝 | `docx-component-evidence.json` 与文件结构检查 |
+| 本地模型依赖 | 使用候选内 llama.cpp 和本地 GGUF，CPU 模式回环探测。Qwen3 Embedding 返回 2,560 维向量，Qwen3 Reranker 返回两条有效评分 | `local-model-evidence.json`，探测退出 0 |
+
+证据保存在 `tmp/p5-5-20261129`。Core 无界面构建和 PDF 预检定向诊断被自动审批以潜在 Visual Studio 遥测外发风险拒绝。已有 P5-2 归档中，基线与候选的 23 个 Core 失败包及 481 个测试名一致。候选前端有 2,657 个通过、3 个失败，失败涉及 Git for Windows POSIX Shell。该次比较属于 P5-2。P5-5 当前卡在真实 PDF 入库和 DocReader 服务，索引、RAG、Agent、MCP、反馈和治理联合验收待继续。
+
+### P5-5 真实 PDF 修复复测（2026-11-29）
+
+初验的两份样本均在内容扫描前失败。它们声明 PDF 1.3，图形状态字典使用了 PDF 1.4 的透明度字段 `ca`。Host 针对 `ca` 和 `CA` 的明确版本错误在内存中按 1.4 重新执行严格校验，保留原件字节。兼容路径须检测到文本才可路由 `flash/txt`。内容扫描上限由 200,000 个 token 提至 500,000，保留 3 秒、解码大小及深度限制。原件 17 页及派生副本 1 页均检出文本层。
+
+Windows 归档测试复现了 `os.Root.Rename` 返回 `ERROR_INVALID_HANDLE`。Windows 路径通过根目录句柄定位，使用同一目录内禁止覆盖的 `MoveFile` 发布。归档确认仍须等文件发布和 SQLite 登记成功。
+
+| 检查 | 结果 |
+| --- | --- |
+| 原件与解析产物 | 隔离端口的 Windows Host 使用相同的 `host.Serve` 运行时。真实原件上传返回 204，经真实 MinerU 4.0.1 生成 17 页及 1 份 Markdown，归档下载返回 200。 |
+| 持久化与权限 | `middle.json` 与 ZIP 中的原始字节一致，manifest 的 SHA256 匹配，SQLite 有 1 条归档记录。跨文档、跨租户均为 403。Host 重启后复用同一任务并返回相同归档。 |
+| 服务中断 | MinerU 停机期间 Host 返回 503。重启后代理健康检查通过。该 MinerU 进程使用内存任务状态，旧任务在 MinerU 返回 404，Host 返回 503。Python 非回环网络尝试为零。 |
+
+机器记录为 `tmp/p5-5-20261129/pdf-real-final-repair-evidence.json`，复测退出码 0。以 `16601c14c` 和当前修复构建的正式入口 Host 产物为 `tmp/p5-5-20261129/extension-host.exe`，SHA256 为 `da4ce386e7d625ba080dd0be7b6021ba3d8010a3c334aa0f7511858ddbad54cc`。原冻结安装包未覆盖。用户报告已安装环境的 DocReader healthy。桌面整链路尚待升级后验收，包括重新解析、索引、RAG、Agent、MCP、反馈和治理。P5 继续待放行。
+
+### P5-5 安装包重建、升级与桌面联合验收（2026-11-29）
+
+| 项目 | 结果 |
+| --- | --- |
+| NSIS 安装包 | 以 P5-2 候选为基线，替换为本轮修复构建的 Host 和前端构建产物，保留原 `config.js`。最终包 `tmp/p5-5-20261129/LanRAG-Lite-windows-amd64-setup.exe`，217,677,183 字节，SHA256 `7cf48b667afb050b9857e7f38c82c8a053cb195d94e02e10b3107d504758c365`，`nsis-build.exit=0`。宿主 Host 为 `tmp/p5-5-20261129/extension-host-final.exe`，SHA256 `d5b83edf0f91e2d3be647d478329280edb5b9ce0a917ec73ed436f3e20601058`；桌面二进制未重编，`REVISION` 仍为 `5d79fdce1785402bc57d627078f0e08c4d17794c`。 |
+| 版本与测试记录 | 扩展 gofmt、build、test、vet、模块边界门禁及 unittest 均退出 0（58 tests、4 skipped）；前端 i18n、type-check、build 退出 0；`npm test` 在补入 Git for Windows `usr/bin` 后重跑退出 0（2663 tests、2661 pass、0 fail、2 skipped）。`git diff --check` 退出 0，工作区仍有 19 个已修改文件且无 `internal/` 改动。 |
+| 已安装版升级 | 升级前完整备份 profile 到 `tmp/p5-5-20261129/backup-before-upgrade`；静默升级 `INSTALL_EXIT=0`，已安装 Host SHA256 与候选一致，其他三个二进制与 `REVISION` 未变，profile 数据库完整。工作区 `web` 与安装包 `resources/web` 的入口 SHA256 均为 `893ee4d802298b30553d425cb766b094bcc2cc113dae9ac3e05390dfbc294f49`。 |
+| DeepSeek 连接 | Clash fake-ip 将 `api.deepseek.com` 解析到受限段 `198.18.0.145`；已在 `%LOCALAPPDATA%/LanRAG Lite/.env.lite` 追加 `SSRF_WHITELIST_EXTRA=api.deepseek.com`，重启后 core.log 确认白名单生效，定向 Go 校验通过。用户随后确认 UI「测试连接」已成功。证据见 `docs/evidence/ssrf-deepseek-whitelist-2026-11-29.md`。 |
+| 真实 PDF 重新解析与索引 | 首次重解析因 8081 Embedding 未启动而失败；以候选内 llama-server 和 `Qwen3-Embedding-4B-Q6_K.gguf` 在 8081 启动 Embedding 后重试，`POST /api/v1/knowledge/48f9ee46…/reparse` 返回 200。终态 `parse_status=completed`、`enable_status=enabled`、`summary_status=completed`、`storage_size=51407`；`chunks` 48 条且 `index_status=ready`；`lite_embeddings` 165 条，维度均为 2560。生命周期仍为 active，事件 85/86 为 `lifecycle_initialize` 与 `lifecycle_parse_completed`。 |
+| 桌面联合验收 | `scripts/test-windows-lite.ps1` 经 PowerShell 7 退出 0：Core `ok`、Host `ready`、`StorageMode=separate`、知识库 1、机器密钥 ID 4、未知文档拒绝、MCP 工具可见、匿名 MCP 401。KB 范围语义检索返回 5 条命中；显式 `knowledge_ids` 因机器密钥权限被 403（能力限制，不作通过）。MCP `query_related_docs` / `search_archived_documents` 均安全拒绝且无正文泄漏。`correction-sources` 返回 200、`sources=[]`。`before_retrieve`：active PDF 允许 1、stale 跨库/跨租户 403、未知文档 `deny_all=true`。反馈写入路径因无原生登录 JWT 未触发，`ext_qa_feedback/ext_feedback_events/ext_feedback_corrections` 均为 0。 |
+
+证据副本在 `tmp/p5-5-20261129/post-reparse-db`，脚本与日志包括 `start-embedding-direct.ps1`、`reparse-pdf.ps1`、`final-joint-acceptance.ps1`、`lite-acceptance.log`。P5 仍待正式放行；P6/P7 未开始。

@@ -4,6 +4,10 @@ package parser
 
 import "os"
 
+func publishArtifactDirectory(root *os.Root, stage, target string) error {
+	return root.Rename(stage, target)
+}
+
 // syncArtifactDirectory flushes directory entries after file creation/rename.
 // Filesystems may reject directory sync: propagate that failure before SQL/ACK.
 // This barrier does not prove the durability of storage hardware or ancestors

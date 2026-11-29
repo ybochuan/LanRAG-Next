@@ -206,7 +206,7 @@ func (a *artifactStore) persist(ref artifactRef, archive []byte) error {
 	}
 	// Publish both files together. Existing nonempty document directories are
 	// never replaced. This is filesystem atomic publication, not a DB transaction.
-	if err := root.Rename(stage, ref.DocumentID); err != nil {
+	if err := publishArtifactDirectory(root, stage, ref.DocumentID); err != nil {
 		return err
 	}
 	return a.syncDir(root, ".")

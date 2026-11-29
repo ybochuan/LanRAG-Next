@@ -9,6 +9,12 @@ export function shouldShowProcessingError(hasError: boolean, parseStatus?: strin
   return hasError && (parseStatus === 'failed' || traceStatus === 'failed')
 }
 
+/** The public Core response can carry a generic wrapper around any parser failure. */
+export function isGenericDocReaderFailure(code?: string, message?: string): boolean {
+  return code === 'DOCREADER_PARSE_FAILED' && (!message?.trim() ||
+    message.trim() === 'Document parsing failed. Check the file format and the DocReader logs for this attempt.')
+}
+
 /**
  * Convert the knowledge-level parse status to the span status vocabulary used
  * by the processing timeline.

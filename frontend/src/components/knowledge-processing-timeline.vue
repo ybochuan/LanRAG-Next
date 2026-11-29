@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import AssistantActionButton from '@/components/assistant/AssistantActionButton.vue'
 import { copyWithToast } from '@/utils/clipboard'
 import { getKnowledgeSpans, reparseKnowledge, cancelKnowledgeParse, getKnowledgeDetails } from '@/api/knowledge-base/index'
+import { isPackagedDesktop } from '@/api/modelSupervisor'
 import {
   groupPostprocessGraphSpans,
   knowledgeSpansPayloadHasTrace,
@@ -12,7 +13,7 @@ import {
   summarizePostprocessTasks,
   type KnowledgeTraceNode,
 } from '@/utils/knowledgeTrace'
-import { resolveTimelineHeaderStatus, shouldShowProcessingError } from '@/utils/knowledgeProcessingStatus'
+import { isGenericDocReaderFailure, resolveTimelineHeaderStatus, shouldShowProcessingError } from '@/utils/knowledgeProcessingStatus'
 import { shownStall, stalledMinutes, STALLED_POLL_INTERVAL_MS } from '@/utils/knowledgeProcessingStall'
 import { axisGridStepPct, buildAxisTicks, computeTraceAxis } from '@/utils/traceAxis'
 import type { KnowledgeProcessOverrides } from '@/types/knowledgeProcess'
@@ -97,6 +98,7 @@ const processOverrides = ref<KnowledgeProcessOverrides | null>(null)
 const currentKnowledgeFileType = ref('')
 const loading = ref(false)
 const refreshing = ref(false)
+const retrying = ref(false)
 const selectedAttempt = ref<number | undefined>(undefined)
 const expandedRows = ref<Set<string>>(new Set(['__root__']))
 const selectedSpanId = ref<string | null>(null)
@@ -482,16 +484,22 @@ async function copySpan(node: SpanNode) {
 }
 
 async function onRetry() {
-  if (!props.knowledgeId) return
+  const id = props.knowledgeId
+  if (!id || retrying.value) return
+  retrying.value = true
   try {
-    await reparseKnowledge(props.knowledgeId)
+    await reparseKnowledge(id)
+    MessagePlugin.success(t('knowledgeBase.rebuildSubmitted'))
+    if (id !== props.knowledgeId) return
     selectedAttempt.value = undefined
     attemptStatuses.clear()
     selectedSpanId.value = null
     autoSelectPending.value = true
     await fetchSpans()
-  } catch {
-    // ignore
+  } catch (error) {
+    MessagePlugin.error(error instanceof Error ? error.message : t('knowledgeBase.rebuildFailed'))
+  } finally {
+    retrying.value = false
   }
 }
 
@@ -1253,6 +1261,18 @@ const showLastError = computed(() =>
   shouldShowProcessingError(Boolean(data.value?.last_error), data.value?.parse_status, data.value?.trace?.status),
 )
 
+const genericParserFailure = computed(() => {
+  const error = data.value?.last_error
+  return isGenericDocReaderFailure(error?.error_code, error?.error_message)
+})
+
+const errorSuggestion = computed(() => {
+  if (genericParserFailure.value && isPackagedDesktop()) {
+    return t('knowledgeStages.errorCode.DOCREADER_PARSE_FAILED_DESKTOP_SUGGESTION')
+  }
+  return localizedErrorSuggestion(data.value?.last_error?.error_code)
+})
+
 const failedStage = computed<SpanNode | null>(
   () => stages.value.find((s) => s.status === 'failed') || null,
 )
@@ -1632,7 +1652,7 @@ const processConfigLines = computed<string[]>(() => {
                   <t-icon :name="cancelling ? 'loading' : 'close-circle'" size="15px" />
                 </button>
               </t-popconfirm>
-              <t-button v-if="showToolbarRetry" size="small" theme="danger" variant="outline" @click="onRetry">
+              <t-button v-if="showToolbarRetry" size="small" theme="danger" variant="outline" :loading="retrying" @click="onRetry">
                 <t-icon name="refresh" size="14px" />
                 <span style="margin-left: 4px">{{ t('knowledgeStages.retry') }}</span>
               </t-button>
@@ -1704,16 +1724,17 @@ const processConfigLines = computed<string[]>(() => {
                 <t-icon name="copy" size="14px" />
               </button>
             </div>
-            <div v-if="data.last_error.error_message" class="kp-err-message">{{ data.last_error.error_message }}</div>
-            <div v-if="localizedErrorSuggestion(data.last_error.error_code)" class="kp-err-hint">
-              {{ localizedErrorSuggestion(data.last_error.error_code) }}
+            <div v-if="data.last_error.error_message && !genericParserFailure" class="kp-err-message">{{ data.last_error.error_message }}</div>
+            <div v-if="errorSuggestion" class="kp-err-hint">
+              {{ errorSuggestion }}
             </div>
             <div class="kp-err-actions">
               <AssistantActionButton :label="t('assistant.actions.diagnose')"
                 :query="t('assistant.prompts.documentFailure', { title: docTitle || knowledgeId, id: knowledgeId })"
                 :selection="{ field: errorHeadline, text: [data.last_error.error_code, data.last_error.error_message].filter(Boolean).join('\n') }" />
-              <button v-if="data.parse_status === 'failed'" type="button" class="kp-err-btn" @click="onRetry">
-                <t-icon name="refresh" size="14px" />
+              <button v-if="data.parse_status === 'failed'" type="button" class="kp-err-btn"
+                :disabled="retrying" :aria-busy="retrying" @click="onRetry">
+                <t-icon :name="retrying ? 'loading' : 'refresh'" size="14px" />
                 <span>{{ t('knowledgeStages.retry') }}</span>
               </button>
             </div>
@@ -3085,7 +3106,12 @@ const processConfigLines = computed<string[]>(() => {
   transition: background var(--app-motion-fast) ease, color var(--app-motion-fast) ease;
 }
 
-.kp-err-btn:hover {
+.kp-err-btn:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+.kp-err-btn:hover:not(:disabled) {
   background: var(--td-error-color);
   color: var(--td-text-color-anti);
 }

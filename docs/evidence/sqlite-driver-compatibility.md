@@ -67,3 +67,19 @@ Host  2026-10-16 14:45:20 555e07ef33f69a0957d24d8e555b702464a131d6f1607f4c3c1e45
 重建候选通过 `scripts/test-windows-lite.ps1`。完整 WebView 页面交互仍受桌面自动化连接故障阻塞。生产版本的解析服务、Agent／MCP 完整矩阵、真实历史数据及 NSIS 安装和升级仍待验证。源数据库使用先前合成夹具的 SQLite 备份。
 
 扩展模块内的 `go build -mod=readonly ./...`、`go vet -mod=readonly ./...`、`go list -mod=readonly -deps -f '{{.ImportPath}}' ./...`、`go test -mod=readonly ./management ./store ./host ./attachmentcleanup ./mcp -count=1` 和模块门禁均退出 0。`python -B -m unittest discover -s scripts -p "*_test.py" -v` 退出 0，共 58 项、跳过 4 项。Windows 全量 `go test -mod=readonly ./... -count=1` 退出 1，失败仍在此前基线复现的 `business`、`corrections`、`parser` 三包。便携候选二进制校验清单位于 `tmp/unified-desktop-p5/patched/SHA256SUMS.txt`。
+
+## P5-3 读性能复测（2026-11-29）
+
+用户确认 P5-2 独立 Windows 验收通过。使用 `tmp/p5-2-20261129/new-candidate` 复核 699 项 SHA256，并用同一台 Windows 主机、同一候选和同一合成种子，交替运行 separate 与 shared。复用 `tmp/unified-desktop-p5/perf-p5.py` 的工作台 HTTP 检查。每次请求校验匹配数、生命周期计数、顺序及非降级响应。1,000 文档两种模式各完成两轮，每接口记录 60 个热态样本。
+
+| 接口 | 双库 P50/P95/P99（ms） | 单库 P50/P95/P99（ms） |
+| --- | --- | --- |
+| 列表 | 44.584 / 73.295 / 108.352 | 19.121 / 39.175 / 43.603 |
+| 失效状态筛选 | 49.635 / 77.815 / 105.269 | 22.249 / 45.435 / 48.749 |
+| 标题搜索 | 50.240 / 72.273 / 78.900 | 18.349 / 41.560 / 44.422 |
+
+自动审批以可能向未确认信任的 Visual Studio 遥测端点发送环境或运行数据为由拒绝继续，桌面复测缺少退出记录。原始结果保留在 `tmp/p5-3-20261129/read-storage-comparison.json` 和 `read-storage-comparison.log`。1,000 文档第三轮及 10,000 文档桌面测量仍待执行。
+
+10,000 文档标题诊断使用此前隔离性能夹具的数据库及 WAL 副本。Python SQLite 3.40.1 只读执行 `extensions/management/list.go` 的标题总数、分页和生命周期统计查询。两份输入的原生文档、生命周期事实及附件表计数签名完全匹配，各 10,000 篇和 5,000 条失效记录。两种模式的总数及分页查询计划逐项相同，分别 38 步和 71 步。每种配置交替测三轮，热态各 90 个样本。双库 P50/P95/P99 为 39.983 / 57.780 / 73.801 ms，单库为 39.532 / 76.873 / 92.775 ms。第一轮 P95 接近，单库在后两轮出现较大波动。原候选桌面标题搜索 260.6 ms 的 P99 归因仍待实机复测。采样和计划见 `tmp/p5-3-20261129/title-readonly-sql.json`，离线诊断命令退出 0。
+
+冻结 v2.1 §12.6 要求 A、B、C 各至少三轮并采集混合读写、RAG、WAL、checkpoint 和恢复指标。B 组仍依赖完整 P1 治理读模型与 P2 标签投影退役。这批数据仅覆盖当前候选双库与单库的初步读性能和离线 SQL 诊断。

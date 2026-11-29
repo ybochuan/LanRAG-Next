@@ -21,7 +21,10 @@ type PDFPreflight struct {
 	ImageOnlyPages int `json:"image_only_pages"`
 }
 
-const preflightContentLimit = 4 << 20
+const (
+	preflightContentLimit = 4 << 20
+	preflightTokenLimit   = 500000
+)
 
 // PreflightPDF reads actual PDF objects/content with pure Go. It never calls
 // MinerU, renders images, loads OCR models or uses pdfcpu's filesystem config.
@@ -45,13 +48,30 @@ func PreflightPDF(parent context.Context, source []byte) (PDFPreflight, error) {
 	if err != nil {
 		return PDFPreflight{}, fmt.Errorf("read PDF preflight: %w", err)
 	}
+	compatibility := false
 	if err := api.ValidateContext(c, ctx); err != nil {
-		return PDFPreflight{}, fmt.Errorf("validate PDF preflight: %w", err)
+		var versionErr *model.VersionRequirementError
+		if !errors.As(err, &versionErr) || versionErr.ActualVersion != model.V13 || versionErr.RequiredVersion != model.V14 ||
+			(versionErr.Element != "dict=extGStateDict entry=ca" && versionErr.Element != "dict=extGStateDict entry=CA") {
+			return PDFPreflight{}, fmt.Errorf("validate PDF preflight: %w", err)
+		}
+		// Some generators write PDF 1.4 opacity entries with a 1.3 header.
+		// Revalidate a fresh context strictly at 1.4 without rewriting the input.
+		ctx, err = api.ReadContext(c, bytes.NewReader(source), conf)
+		if err != nil {
+			return PDFPreflight{}, fmt.Errorf("read PDF preflight: %w", err)
+		}
+		version := model.V14
+		ctx.HeaderVersion = &version
+		if err := api.ValidateContext(c, ctx); err != nil {
+			return PDFPreflight{}, fmt.Errorf("validate PDF preflight: %w", err)
+		}
+		compatibility = true
 	}
 	if ctx.PageCount <= 0 || ctx.PageCount > 1000 {
 		return PDFPreflight{}, errors.New("PDF preflight page limit")
 	}
-	probe := pdfProbe{ctx: ctx, remaining: 32 << 20, operations: 200000}
+	probe := pdfProbe{ctx: ctx, remaining: 32 << 20, operations: preflightTokenLimit}
 	// A structure tree may hold ActualText outside page streams. Until MCID
 	// mapping is supported, it cannot establish that a textless page is a scan.
 	hasStructure := ctx.RootDict["StructTreeRoot"] != nil
@@ -74,7 +94,7 @@ func PreflightPDF(parent context.Context, source []byte) (PDFPreflight, error) {
 		}
 		if marks.text {
 			result.TextLayerPages++
-		} else if marks.image && !marks.vector && !marks.textCandidate && !hasStructure {
+		} else if marks.image && !marks.vector && !marks.textCandidate && !hasStructure && !compatibility {
 			result.ImageOnlyPages++
 		}
 	}

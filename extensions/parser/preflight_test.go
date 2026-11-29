@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -86,6 +87,61 @@ func TestPreflightCountsMixedAndImageOnlyPages(t *testing.T) {
 	d, err = DecidePDF(r)
 	if err != nil || d.Tier != TierBasic || d.OCRMode != "ocr" {
 		t.Fatalf("scan policy=%+v err=%v", d, err)
+	}
+}
+
+func TestPreflightPDF13OpacityCompatibility(t *testing.T) {
+	for _, tc := range []struct {
+		name, graphics, stream string
+		wantText, wantRejected bool
+	}{
+		{"text", "/ca 0.5", "BT /F1 12 Tf (Text) Tj ET", true, false},
+		{"image requires review", "/CA 0.5", "/Im1 Do", false, false},
+		{"malformed opacity", "/ca /invalid", "BT /F1 12 Tf (Text) Tj ET", false, true},
+		{"unrelated version error", "/AIS true", "BT /F1 12 Tf (Text) Tj ET", false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stream := "/GS gs " + tc.stream
+			source := pdfObjects([]string{
+				"<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+				"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << /Font << /F1 5 0 R >> /XObject << /Im1 6 0 R >> /ExtGState << /GS << " + tc.graphics + " >> >> >> /Contents 4 0 R >>",
+				fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", len(stream), stream),
+				"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+				"<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8 /Length 1 >>\nstream\n\x00\nendstream",
+			})
+			source[7] = '3' // Keep all xref offsets while testing a 1.3 declaration.
+			report, err := PreflightPDF(context.Background(), source)
+			if tc.wantRejected {
+				if err == nil {
+					t.Fatalf("unexpectedly accepted %+v", report)
+				}
+				return
+			}
+			if err != nil || report.TotalPages != 1 || report.ImageOnlyPages != 0 || (report.TextLayerPages == 1) != tc.wantText {
+				t.Fatalf("unexpected report=%+v err=%v", report, err)
+			}
+			decision, err := DecidePDF(report)
+			if tc.wantText {
+				if err != nil || decision.Tier != TierFlash || decision.OCRMode != "txt" {
+					t.Fatalf("unexpected text decision=%+v err=%v", decision, err)
+				}
+			} else if err == nil {
+				t.Fatalf("compatibility validation enabled OCR: %+v", decision)
+			}
+		})
+	}
+}
+
+func TestPreflightDenseContentHasBoundedTokenBudget(t *testing.T) {
+	const drawing = "0 0 m 1 1 l S " // Seven tokens, including the operands.
+	const text = "BT /F1 12 Tf (Searchable) Tj ET"
+	r, err := PreflightPDF(context.Background(), pagePDF(strings.Repeat(drawing, 36000)+text))
+	if err != nil || r.TextLayerPages != 1 || r.ImageOnlyPages != 0 {
+		t.Fatalf("dense content report=%+v err=%v", r, err)
+	}
+	_, err = PreflightPDF(context.Background(), pagePDF(text+" "+strings.Repeat(drawing, preflightTokenLimit/7+1)))
+	if err == nil || !strings.Contains(err.Error(), "operation budget") {
+		t.Fatalf("expected token limit, got %v", err)
 	}
 }
 

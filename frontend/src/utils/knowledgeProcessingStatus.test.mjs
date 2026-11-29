@@ -2,10 +2,19 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 
 import {
+  isGenericDocReaderFailure,
   parseStatusToTimelineStatus,
   resolveTimelineHeaderStatus,
   shouldShowProcessingError,
 } from './knowledgeProcessingStatus.ts'
+
+test('only the generic Core wrapper is replaced by parser diagnostic guidance', () => {
+  const generic = 'Document parsing failed. Check the file format and the DocReader logs for this attempt.'
+  assert.equal(isGenericDocReaderFailure('DOCREADER_PARSE_FAILED', generic), true)
+  assert.equal(isGenericDocReaderFailure('DOCREADER_PARSE_FAILED'), true)
+  assert.equal(isGenericDocReaderFailure('DOCREADER_PARSE_FAILED', 'PDF upload rejected: pdf_preflight_failed'), false)
+  assert.equal(isGenericDocReaderFailure('DOCREADER_TIMEOUT', generic), false)
+})
 
 test('failed attempts expose their cause while awaiting an automatic retry', () => {
   assert.equal(shouldShowProcessingError(true, 'processing', 'failed'), true)
