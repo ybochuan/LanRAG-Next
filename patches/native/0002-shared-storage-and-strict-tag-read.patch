@@ -1,0 +1,922 @@
+From 5d79fdce1785402bc57d627078f0e08c4d17794c Mon Sep 17 00:00:00 2001
+From: ybochuan <yan.bai.chuan@live.cn>
+Date: Sun, 29 Nov 2026 08:01:45 +0800
+Subject: [PATCH] =?UTF-8?q?feat:=20=E8=90=BD=E5=9C=B0=E5=85=B1=E4=BA=AB?=
+ =?UTF-8?q?=E5=BA=93=E5=8E=9F=E5=9E=8B=E4=B8=8E=E6=A1=8C=E9=9D=A2=E5=AD=98?=
+ =?UTF-8?q?=E5=82=A8=E6=8B=86=E5=88=86?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- extensions/store 新增 shared 模式、桌面双库合并与相关测试，保留 separate 默认
+- 桌面启动器增加存储拆分路径与 Windows 测试，修正 Host 原生路径配置
+- Host 原生只读查询与表限定符适配 shared，收紧跨库访问边界
+- 标签严格读取链路修复与原生标签 ID 测试，治理事实不再依赖标签投影
+- 升级根模块 mattn/go-sqlite3 至 v1.14.50 并同步 go.sum
+- 新增 v2.1 实施冻结版方案、文档治理读模型与五份 P0 证据基线文档
+- 更新 BASELINE、PATCHES、STATUS、PROJECT_CONTEXT、TASK_BACKLOG 与运维文档
+
+diff --git a/cmd/desktop/agentrag/host.go b/cmd/desktop/agentrag/host.go
+index d2cf1302386c77f2b3daa7414fb14fde7f776821..f2f4c71928888d5c8508362bf236a2b2a40517fd 100644
+--- a/cmd/desktop/agentrag/host.go
++++ b/cmd/desktop/agentrag/host.go
+@@ -16,12 +16,13 @@ import (
+ type Host struct {
+ 	dir, binary string
+ 	current     state
++	dbMode      string
+ 	cancel      context.CancelFunc
+ 	done        chan struct{}
+ }
+ 
+ // New prepares persistent credentials before the native router starts.
+-func New(dir, binary string) (*Host, error) {
++func New(dir, binary string, sharedDB bool) (*Host, error) {
+ 	s, err := loadState(dir)
+ 	if err != nil {
+ 		return nil, err
+@@ -44,7 +45,11 @@ func New(dir, binary string) (*Host, error) {
+ 			return nil, err
+ 		}
+ 	}
+-	return &Host{dir: dir, binary: binary, current: s}, nil
++	mode := "separate"
++	if sharedDB {
++		mode = "shared"
++	}
++	return &Host{dir: dir, binary: binary, current: s, dbMode: mode}, nil
+ }
+ 
+ // Start waits for the signed-in local desktop account to have a knowledge base.
+@@ -130,8 +135,12 @@ func (h *Host) child(ctx context.Context, url, tenant, kbs string, ids []string,
+ 	cmd := exec.Command(h.binary, "-parent-stdin")
+ 	cmd.Dir = h.dir
+ 	cmd.Stdout, cmd.Stderr = log, log
++	extPath := ""
++	if h.dbMode != "shared" {
++		extPath = filepath.Join(h.dir, "agentrag_ext.db")
++	}
+ 	cmd.Env = append(os.Environ(),
+-		"AGENTRAG_MODE=worker", "AGENTRAG_EXT_DB="+filepath.Join(h.dir, "agentrag_ext.db"),
++		"AGENTRAG_MODE=worker", "AGENTRAG_DB_MODE="+h.dbMode, "AGENTRAG_EXT_DB="+extPath,
+ 		"AGENTRAG_WEKNORA_URL="+url, "AGENTRAG_WEKNORA_API_KEY="+h.current.APIKey,
+ 		"AGENTRAG_TENANT_ID="+tenant, "AGENTRAG_KB_IDS="+kbs,
+ 		"AGENTRAG_CORRECTION_DIR="+filepath.Join(h.dir, "corrections"))
+diff --git a/cmd/desktop/installed.go b/cmd/desktop/installed.go
+index 24310079178c624849ee144b2abc0eb3495b6142..d92746424b87cca4c601db60530294182cab1683 100644
+--- a/cmd/desktop/installed.go
++++ b/cmd/desktop/installed.go
+@@ -1,12 +1,17 @@
+ package main
+ 
+ import (
++	"errors"
+ 	"os"
+ 	"path/filepath"
+ 
+ 	"github.com/Tencent/WeKnora/cmd/desktop/agentrag"
+ )
+ 
++const unifyDatabaseFlag = "--unify-database"
++
++var errDesktopStoragePrepared = errors.New("desktop database migration completed")
++
+ type installedDesktop struct {
+ 	profile    string
+ 	host       *agentrag.Host
+diff --git a/cmd/desktop/installed_windows.go b/cmd/desktop/installed_windows.go
+index f8b43e1af473b07773da76e2bb9e224f94f24a84..ffb4bc519be56ead785ceffa901d075abd007a6c 100644
+--- a/cmd/desktop/installed_windows.go
++++ b/cmd/desktop/installed_windows.go
+@@ -51,11 +51,24 @@ func prepareInstalledDesktop(executable string) (*installedDesktop, error) {
+ 		return nil, errors.New("LanRAG Lite profile is already open or cannot be locked")
+ 	}
+ 	configFile := filepath.Join(profile, ".env.lite")
+-	if err := configureInstalledDesktop(profile, resources, configFile); err != nil {
++	hostBinary := filepath.Join(appDir, "extension-host.exe")
++	if len(os.Args) == 2 && os.Args[1] == unifyDatabaseFlag {
++		defer windows.CloseHandle(lock)
++		if err := mergeInstalledDatabase(profile, hostBinary); err != nil {
++			return nil, err
++		}
++		return nil, errDesktopStoragePrepared
++	}
++	dbPath, shared, err := installedDatabase(profile)
++	if err != nil {
++		windows.CloseHandle(lock)
++		return nil, err
++	}
++	if err := configureInstalledDesktop(profile, resources, configFile, dbPath); err != nil {
+ 		windows.CloseHandle(lock)
+ 		return nil, err
+ 	}
+-	host, err := agentrag.New(profile, filepath.Join(appDir, "extension-host.exe"))
++	host, err := agentrag.New(profile, hostBinary, shared)
+ 	if err != nil {
+ 		windows.CloseHandle(lock)
+ 		return nil, err
+@@ -67,7 +80,7 @@ func prepareInstalledDesktop(executable string) (*installedDesktop, error) {
+ 	}}, nil
+ }
+ 
+-func configureInstalledDesktop(profile, resources, configFile string) error {
++func configureInstalledDesktop(profile, resources, configFile, dbPath string) error {
+ 	if err := godotenv.Load(configFile); err != nil && !os.IsNotExist(err) {
+ 		return errors.New("cannot read the LanRAG Lite profile .env.lite")
+ 	}
+@@ -77,7 +90,7 @@ func configureInstalledDesktop(profile, resources, configFile string) error {
+ 	settings := map[string]string{
+ 		"AGENTRAG_BUILTIN_MCP":   "1",
+ 		"DB_DRIVER":              "sqlite",
+-		"DB_PATH":                filepath.ToSlash(filepath.Join(profile, "weknora.db")),
++		"DB_PATH":                filepath.ToSlash(dbPath),
+ 		"RETRIEVE_DRIVER":        "sqlite",
+ 		"STREAM_MANAGER_TYPE":    "memory",
+ 		"STORAGE_TYPE":           "local",
+diff --git a/cmd/desktop/main.go b/cmd/desktop/main.go
+index 6ff0ee89ad758c5c82f0822e11461375cce045ea..3a961a6d01fef647f714791b89fe0484395bb776 100644
+--- a/cmd/desktop/main.go
++++ b/cmd/desktop/main.go
+@@ -6,6 +6,7 @@ import (
+ 	"context"
+ 	"crypto/rand"
+ 	"encoding/base64"
++	"errors"
+ 	"fmt"
+ 	"net"
+ 	"net/http"
+@@ -196,6 +197,17 @@ func main() {
+ 	// We need to change the working directory to the Resources folder where our configs are.
+ 	execPath, errPath := os.Executable()
+ 	installed, err := prepareInstalledDesktop(execPath)
++	if len(os.Args) == 2 && os.Args[1] == unifyDatabaseFlag {
++		if errors.Is(err, errDesktopStoragePrepared) {
++			fmt.Fprintln(os.Stderr, err)
++			return
++		}
++		if err == nil {
++			err = errors.New("database migration requires the installed Windows desktop")
++		}
++		fmt.Fprintln(os.Stderr, err)
++		os.Exit(1)
++	}
+ 	if err != nil {
+ 		fmt.Fprintln(os.Stderr, err)
+ 		return
+diff --git a/cmd/desktop/storage_split_windows_test.go b/cmd/desktop/storage_split_windows_test.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..8b846bb284b7f0aa787b0e315879f8991802a734
+--- /dev/null
++++ b/cmd/desktop/storage_split_windows_test.go
+@@ -0,0 +1,126 @@
++//go:build windows && cgo && sqlite_fts5
++
++package main
++
++import (
++	"context"
++	"database/sql"
++	"errors"
++	"fmt"
++	"path/filepath"
++	"strings"
++	"testing"
++
++	"github.com/mattn/go-sqlite3"
++)
++
++// rehearseSharedSplit works only on test-owned copies. It leaves the shared
++// database active so both domains can be compared after building the two files.
++func rehearseSharedSplit(t *testing.T, ctx context.Context, shared *sql.DB, host string, nativeRows, extensionRows int) {
++	t.Helper()
++	dir := t.TempDir()
++	nativePath := filepath.Join(dir, "weknora.db")
++	extPath := filepath.Join(dir, "agentrag_ext.db")
++	native, err := sql.Open("sqlite3", filepath.ToSlash(nativePath)+"?_foreign_keys=off")
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer native.Close()
++	native.SetMaxOpenConns(1)
++	if err := backupCoreFixture(ctx, shared, native); err != nil {
++		t.Fatal(err)
++	}
++	cmd := sharedStoreCommand(ctx, host, nativePath, "export")
++	cmd.Env = append(cmd.Env, "AGENTRAG_TEST_SPLIT_EXT_PATH="+extPath)
++	if err := cmd.Run(); err != nil {
++		t.Fatalf("export extension data from the shared snapshot: %v", err)
++	}
++	ext, err := openDesktopReadOnly(extPath)
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer ext.Close()
++	var n, versions, foreignObjects int
++	err = ext.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM ext_review_subjects),
++		(SELECT count(*) FROM ext_schema_migrations WHERE length(checksum)=64),
++		(SELECT count(*) FROM sqlite_schema WHERE tbl_name NOT GLOB 'ext_*' AND tbl_name NOT GLOB 'sqlite_*')`).
++		Scan(&n, &versions, &foreignObjects)
++	if err != nil || n != extensionRows || versions != 41 || foreignObjects != 0 {
++		t.Fatalf("split extension rows=%d versions=%d native objects=%d: %v", n, versions, foreignObjects, err)
++	}
++	rows, err := ext.QueryContext(ctx, `SELECT type,name FROM sqlite_schema WHERE tbl_name GLOB 'ext_*' AND type IN ('table','view') ORDER BY type DESC,name`)
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer rows.Close()
++	tx, err := native.BeginTx(ctx, nil)
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer tx.Rollback()
++	// The extension export validated these objects against the published
++	// migration catalog. Dropping tables also removes their indexes and triggers.
++	for rows.Next() {
++		var kind, name string
++		if err := rows.Scan(&kind, &name); err != nil {
++			t.Fatal(err)
++		}
++		quoted := `"` + strings.ReplaceAll(name, `"`, `""`) + `"`
++		if _, err := tx.ExecContext(ctx, "DROP "+kind+" main."+quoted); err != nil {
++			t.Fatal(err)
++		}
++	}
++	if err := rows.Err(); err != nil {
++		t.Fatal(err)
++	}
++	if err := tx.Commit(); err != nil {
++		t.Fatal(err)
++	}
++	var docs, fts, vectors, extObjects int
++	err = native.QueryRowContext(ctx, `SELECT
++		(SELECT count(*) FROM knowledges),
++		(SELECT count(*) FROM fixture_fts WHERE fixture_fts MATCH 'marker'),
++		(SELECT count(*) FROM fixture_vec WHERE embedding MATCH '[1,0,0,0]' AND k=1),
++		(SELECT count(*) FROM sqlite_schema WHERE tbl_name GLOB 'ext_*')`).Scan(&docs, &fts, &vectors, &extObjects)
++	if err != nil || docs != nativeRows || fts != 1 || vectors != 1 || extObjects != 0 {
++		t.Fatalf("split Core rows=%d FTS=%d vec0=%d extension objects=%d: %v", docs, fts, vectors, extObjects, err)
++	}
++	if err := verifyDesktopCandidate(nativePath); err != nil {
++		t.Fatal(err)
++	}
++	if err := verifyDesktopCandidate(extPath); err != nil {
++		t.Fatal(err)
++	}
++	err = shared.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM knowledges), (SELECT count(*) FROM ext_review_subjects)`).Scan(&docs, &n)
++	if err != nil || docs != nativeRows || n != extensionRows {
++		t.Fatalf("shared source altered during rehearsal: %d/%d %v", docs, n, err)
++	}
++	t.Logf("Split rehearsal preserved %d Core and %d Host rows, migration history, FTS5 and vec0", docs, n)
++}
++
++func backupCoreFixture(ctx context.Context, source, destination *sql.DB) error {
++	from, err := source.Conn(ctx)
++	if err != nil {
++		return err
++	}
++	defer from.Close()
++	to, err := destination.Conn(ctx)
++	if err != nil {
++		return err
++	}
++	defer to.Close()
++	return from.Raw(func(src any) error {
++		return to.Raw(func(dst any) (err error) {
++			backup, err := dst.(*sqlite3.SQLiteConn).Backup("main", src.(*sqlite3.SQLiteConn), "main")
++			if err != nil {
++				return err
++			}
++			defer func() { err = errors.Join(err, backup.Finish()) }()
++			done, err := backup.Step(-1)
++			if err == nil && !done {
++				return fmt.Errorf("Core fixture backup did not complete")
++			}
++			return err
++		})
++	})
++}
+diff --git a/cmd/desktop/storage_windows.go b/cmd/desktop/storage_windows.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..eb7900596646846134ddd73282b93bcd891c5f80
+--- /dev/null
++++ b/cmd/desktop/storage_windows.go
+@@ -0,0 +1,172 @@
++package main
++
++import (
++	"context"
++	"database/sql"
++	"errors"
++	"fmt"
++	"net/url"
++	"os"
++	"os/exec"
++	"path/filepath"
++	"strings"
++	"time"
++
++	sqlitevec "github.com/asg017/sqlite-vec-go-bindings/cgo"
++	"github.com/mattn/go-sqlite3"
++	"golang.org/x/sys/windows"
++)
++
++const sharedStorageDir = "shared-storage"
++
++func installedDatabase(profile string) (path string, shared bool, err error) {
++	active := filepath.Join(profile, sharedStorageDir)
++	if info, err := os.Lstat(active); err == nil {
++		path := filepath.Join(active, "weknora.db")
++		file, fileErr := os.Lstat(path)
++		if !info.IsDir() || fileErr != nil || !file.Mode().IsRegular() || file.Size() == 0 {
++			return "", false, errors.New("activated shared desktop database is missing or invalid")
++		}
++		return path, true, checkDesktopSQLite(profile)
++	} else if !errors.Is(err, os.ErrNotExist) {
++		return "", false, err
++	}
++	corePath := filepath.Join(profile, "weknora.db")
++	legacyPath := filepath.Join(profile, "agentrag_ext.db")
++	if info, err := os.Lstat(legacyPath); err == nil {
++		if !info.Mode().IsRegular() {
++			return "", false, errors.New("legacy extension database is not a regular file")
++		}
++		// A new profile that already used shared storage cannot silently
++		// become separate if an older build created a legacy file beside it.
++		if err := rejectAmbiguousDatabase(corePath); err != nil {
++			return "", false, err
++		}
++		return corePath, false, nil
++	} else if !errors.Is(err, os.ErrNotExist) {
++		return "", false, err
++	}
++	for _, suffix := range []string{"-wal", "-shm", "-journal"} {
++		if _, err := os.Lstat(legacyPath + suffix); !errors.Is(err, os.ErrNotExist) {
++			return "", false, errors.New("legacy extension database has sidecars but no main file")
++		}
++	}
++	return corePath, true, checkDesktopSQLite(profile)
++}
++
++func checkDesktopSQLite(profile string) error {
++	version, number, source := sqlite3.Version()
++	if number < 3051003 || source == "" {
++		return fmt.Errorf("shared desktop storage requires a WAL-reset-fixed SQLite build; Core links %s", version)
++	}
++	resolved, err := filepath.EvalSymlinks(profile)
++	if err != nil {
++		return err
++	}
++	volume := filepath.VolumeName(resolved)
++	if len(volume) != 2 || volume[1] != ':' || windows.GetDriveType(windows.StringToUTF16Ptr(volume+`\`)) != windows.DRIVE_FIXED {
++		return errors.New("shared desktop storage requires a local fixed Windows drive")
++	}
++	return nil
++}
++
++func openDesktopReadOnly(path string) (*sql.DB, error) {
++	uriPath := filepath.ToSlash(path)
++	if !strings.HasPrefix(uriPath, "/") {
++		uriPath = "/" + uriPath
++	}
++	u := url.URL{Scheme: "file", Path: uriPath, RawQuery: "mode=ro&_busy_timeout=5000&_query_only=on"}
++	sqlitevec.Auto()
++	return sql.Open("sqlite3", u.String())
++}
++
++func rejectAmbiguousDatabase(path string) error {
++	_, err := os.Stat(path)
++	if errors.Is(err, os.ErrNotExist) {
++		return nil
++	}
++	if err != nil {
++		return err
++	}
++	db, err := openDesktopReadOnly(path)
++	if err != nil {
++		return err
++	}
++	defer db.Close()
++	var n int
++	if err := db.QueryRow("SELECT count(*) FROM sqlite_schema WHERE type='table' AND name='ext_schema_migrations'").Scan(&n); err != nil {
++		return err
++	}
++	if n != 0 {
++		return errors.New("both a shared extension migration history and a separate extension database exist; desktop storage choice is ambiguous")
++	}
++	return nil
++}
++
++// The caller holds the same exclusive profile lock as a normally running
++// desktop. Publication of the candidate directory changes the next startup.
++func mergeInstalledDatabase(profile, hostBinary string) error {
++	path, shared, err := installedDatabase(profile)
++	if err != nil {
++		return err
++	}
++	if shared {
++		if filepath.Dir(path) == filepath.Join(profile, sharedStorageDir) {
++			return nil
++		}
++		return errors.New("desktop profile has no separate extension database to merge")
++	}
++	if err := checkDesktopSQLite(profile); err != nil {
++		return err
++	}
++	staging, err := os.MkdirTemp(profile, ".shared-storage-")
++	if err != nil {
++		return err
++	}
++	defer os.RemoveAll(staging)
++	log, err := os.OpenFile(filepath.Join(profile, "storage-migration.log"), os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0600)
++	if err != nil {
++		return err
++	}
++	defer log.Close()
++	fmt.Fprintln(log, time.Now().UTC().Format(time.RFC3339), "building shared database candidate")
++	cmd := exec.Command(hostBinary, "-desktop-merge-profile", profile, "-desktop-merge-staging", staging)
++	cmd.Stdout, cmd.Stderr = log, log
++	if err := cmd.Run(); err != nil {
++		return errors.New("desktop database merge failed; see storage-migration.log")
++	}
++	if err := verifyDesktopCandidate(filepath.Join(staging, "weknora.db")); err != nil {
++		fmt.Fprintln(log, err)
++		return errors.New("desktop database verification failed; see storage-migration.log")
++	}
++	if err := os.Rename(staging, filepath.Join(profile, sharedStorageDir)); err != nil {
++		return err
++	}
++	fmt.Fprintln(log, time.Now().UTC().Format(time.RFC3339), "shared database activated")
++	return nil
++}
++
++func verifyDesktopCandidate(path string) error {
++	db, err := openDesktopReadOnly(path)
++	if err != nil {
++		return err
++	}
++	defer db.Close()
++	ctx := context.Background()
++	var integrity string
++	if err := db.QueryRowContext(ctx, "PRAGMA integrity_check").Scan(&integrity); err != nil {
++		return fmt.Errorf("Core integrity check failed: %w", err)
++	}
++	if integrity != "ok" {
++		return errors.New("Core integrity check reported database errors")
++	}
++	rows, err := db.QueryContext(ctx, "PRAGMA foreign_key_check")
++	if err != nil {
++		return err
++	}
++	if rows.Next() {
++		rows.Close()
++		return errors.New("candidate contains foreign key violations")
++	}
++	return errors.Join(rows.Err(), rows.Close())
++}
+diff --git a/cmd/desktop/storage_windows_test.go b/cmd/desktop/storage_windows_test.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..9f8af57d92234e1a15382d354d5eff699f3619a9
+--- /dev/null
++++ b/cmd/desktop/storage_windows_test.go
+@@ -0,0 +1,304 @@
++//go:build windows && cgo && sqlite_fts5
++
++package main
++
++import (
++	"bufio"
++	"context"
++	"database/sql"
++	"errors"
++	"fmt"
++	"io"
++	"os"
++	"os/exec"
++	"path/filepath"
++	"slices"
++	"strings"
++	"testing"
++	"time"
++
++	sqlitevec "github.com/asg017/sqlite-vec-go-bindings/cgo"
++	"golang.org/x/sys/windows"
++)
++
++func TestDesktopSharedWAL(t *testing.T) {
++	host := os.Getenv("LANRAG_TEST_SHARED_STORE_EXE")
++	hostBinary := os.Getenv("LANRAG_TEST_SHARED_HOST_EXE")
++	if host == "" || hostBinary == "" {
++		t.Skip("set LANRAG_TEST_SHARED_STORE_EXE and LANRAG_TEST_SHARED_HOST_EXE")
++	}
++	writes, interval := 40, time.Duration(0)
++	timeout := time.Minute
++	if os.Getenv("LANRAG_TEST_SHARED_SOAK") == "1" {
++		writes, interval = 1200, 150*time.Millisecond
++		timeout = 5 * time.Minute
++	}
++	ctx, cancel := context.WithTimeout(t.Context(), timeout)
++	defer cancel()
++	cache := t.TempDir()
++	t.Setenv("LOCALAPPDATA", cache)
++	profile := filepath.Join(cache, "LanRAG Lite")
++	if err := os.MkdirAll(profile, 0700); err != nil {
++		t.Fatal(err)
++	}
++	path := filepath.Join(profile, "weknora.db")
++	sqlitevec.Auto()
++	core, err := sql.Open("sqlite3", filepath.ToSlash(path)+"?_journal_mode=WAL&_busy_timeout=5000&_foreign_keys=on")
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer core.Close()
++	core.SetMaxOpenConns(1)
++	_, err = core.ExecContext(ctx, `
++		CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY,dirty INTEGER);
++		INSERT INTO schema_migrations VALUES(51,0);
++		CREATE TABLE knowledge_bases(id TEXT PRIMARY KEY);
++		CREATE TABLE knowledges(id INTEGER PRIMARY KEY, title TEXT);
++		CREATE TABLE chunks(id TEXT PRIMARY KEY);
++		CREATE VIRTUAL TABLE fixture_fts USING fts5(content);
++		CREATE VIRTUAL TABLE fixture_vec USING vec0(embedding float[4]);
++		INSERT INTO fixture_fts VALUES('native index marker');
++		INSERT INTO fixture_vec(rowid,embedding) VALUES(1,'[1,0,0,0]');`)
++	if err != nil {
++		t.Fatal(err)
++	}
++	var version, source, journal string
++	var sync, busy, fk, checkpoint int
++	err = core.QueryRowContext(ctx, `SELECT sqlite_version(),sqlite_source_id(),
++		(SELECT journal_mode FROM pragma_journal_mode),
++		(SELECT synchronous FROM pragma_synchronous),
++		(SELECT timeout FROM pragma_busy_timeout),
++		(SELECT foreign_keys FROM pragma_foreign_keys)`).Scan(&version, &source, &journal, &sync, &busy, &fk)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if err := core.QueryRowContext(ctx, "PRAGMA wal_autocheckpoint").Scan(&checkpoint); err != nil {
++		t.Fatal(err)
++	}
++	t.Logf("Core SQLite %s (%s), journal=%s sync=%d busy=%d fk=%d autocheckpoint=%d", version, source, journal, sync, busy, fk, checkpoint)
++	if journal != "wal" || sync != 1 || busy != 5000 || fk != 1 || checkpoint != 1000 {
++		t.Fatal("unexpected Core connection settings")
++	}
++	if err := checkDesktopSQLite(profile); err != nil {
++		t.Fatal(err)
++	}
++	legacyPath := filepath.Join(profile, "agentrag_ext.db")
++	if err := sharedStoreCommand(ctx, host, legacyPath, "legacy").Run(); err != nil {
++		t.Fatal(err)
++	}
++	if err := core.Close(); err != nil {
++		t.Fatal(err)
++	}
++	originalPath := path
++	selected, shared, err := installedDatabase(profile)
++	if err != nil || shared || selected != originalPath {
++		t.Fatalf("legacy profile selected %q shared=%t: %v", selected, shared, err)
++	}
++	installed := prepareMigrationFixture(t, hostBinary)
++	lockPath, err := windows.UTF16PtrFromString(filepath.Join(profile, "desktop.lock"))
++	if err != nil {
++		t.Fatal(err)
++	}
++	lock, err := windows.CreateFile(lockPath, windows.GENERIC_READ, 0, nil, windows.OPEN_ALWAYS, windows.FILE_ATTRIBUTE_NORMAL, 0)
++	if err != nil {
++		t.Fatal(err)
++	}
++	_, lockedErr := prepareInstalledDesktop(installed)
++	closeErr := windows.CloseHandle(lock)
++	if lockedErr == nil || errors.Is(lockedErr, errDesktopStoragePrepared) || closeErr != nil {
++		t.Fatalf("maintenance did not respect the desktop profile lock: %v / %v", lockedErr, closeErr)
++	}
++	if _, err := prepareInstalledDesktop(installed); !errors.Is(err, errDesktopStoragePrepared) {
++		log, _ := os.ReadFile(filepath.Join(profile, "storage-migration.log"))
++		t.Log(string(log))
++		t.Fatalf("installed desktop maintenance did not complete: %v", err)
++	}
++	path, shared, err = installedDatabase(profile)
++	if err != nil || !shared || path != filepath.Join(profile, sharedStorageDir, "weknora.db") {
++		t.Fatalf("migrated profile selected %q shared=%t: %v", path, shared, err)
++	}
++	if _, err := prepareInstalledDesktop(installed); !errors.Is(err, errDesktopStoragePrepared) {
++		t.Fatalf("retrying an activated migration: %v", err)
++	}
++	for _, original := range []string{originalPath, legacyPath} {
++		if _, err := os.Stat(original); err != nil {
++			t.Fatalf("migration removed original database: %v", err)
++		}
++	}
++	core, err = sql.Open("sqlite3", filepath.ToSlash(path)+"?_journal_mode=WAL&_busy_timeout=5000&_foreign_keys=on")
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer core.Close()
++	core.SetMaxOpenConns(1)
++	var fts, vec int
++	if err := core.QueryRowContext(ctx, `SELECT
++		(SELECT count(*) FROM fixture_fts WHERE fixture_fts MATCH 'marker'),
++		(SELECT count(*) FROM fixture_vec WHERE embedding MATCH '[1,0,0,0]' AND k=1)`).Scan(&fts, &vec); err != nil || fts != 1 || vec != 1 {
++		t.Fatalf("FTS5/vec0 on merged database: %d/%d, %v", fts, vec, err)
++	}
++
++	writer, input, output := startSharedStoreProcess(t, ctx, host, path, "write")
++	waitSharedStoreLine(t, output, "shared-writer-ready")
++	hold, err := core.BeginTx(ctx, nil)
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer hold.Rollback()
++	if _, err := hold.Exec("INSERT INTO knowledges VALUES(0,'holds writer lock')"); err != nil {
++		t.Fatal(err)
++	}
++	if _, err := fmt.Fprintln(input, writes, interval); err != nil {
++		t.Fatal(err)
++	}
++	waitSharedStoreLine(t, output, "shared-writer-starting")
++	time.Sleep(200 * time.Millisecond)
++	if err := hold.Commit(); err != nil {
++		t.Fatal(err)
++	}
++	workloadStart := time.Now()
++	latencies := make([]time.Duration, 0, writes)
++	var peakWAL int64
++	busyCheckpoints := 0
++	for i := 1; i <= writes; i++ {
++		if interval > 0 {
++			time.Sleep(interval)
++		}
++		start := time.Now()
++		if _, err := core.ExecContext(ctx, "INSERT INTO knowledges VALUES(?,'core write')", i); err != nil {
++			t.Fatal(err)
++		}
++		latencies = append(latencies, time.Since(start))
++		if i%4 == 0 {
++			wal, err := os.Stat(path + "-wal")
++			if err == nil {
++				peakWAL = max(peakWAL, wal.Size())
++			} else if !errors.Is(err, os.ErrNotExist) {
++				t.Fatal(err)
++			}
++			var busy, frames, flushed int
++			if err := core.QueryRowContext(ctx, "PRAGMA wal_checkpoint(PASSIVE)").Scan(&busy, &frames, &flushed); err != nil {
++				t.Fatal(err)
++			}
++			busyCheckpoints += busy
++		}
++	}
++	for output.Scan() {
++		t.Log(output.Text())
++	}
++	if err := output.Err(); err != nil {
++		t.Fatal(err)
++	}
++	if err := writer.Wait(); err != nil {
++		t.Fatal(err)
++	}
++	slices.Sort(latencies)
++	t.Logf("Two-process workload %v, %d writes per process, Core P95 %v, P99 %v, sampled WAL peak %d bytes, PASSIVE busy reports %d",
++		time.Since(workloadStart).Round(time.Millisecond), writes, latencies[len(latencies)*95/100-1],
++		latencies[len(latencies)*99/100-1], peakWAL, busyCheckpoints)
++	crash, crashInput, crashOutput := startSharedStoreProcess(t, ctx, host, path, "crash")
++	waitSharedStoreLine(t, crashOutput, "shared-writer-ready")
++	if _, err := fmt.Fprintln(crashInput, 1, time.Duration(0)); err != nil {
++		t.Fatal(err)
++	}
++	waitSharedStoreLine(t, crashOutput, "shared-write-uncommitted")
++	if err := crash.Process.Kill(); err != nil {
++		t.Fatal(err)
++	}
++	if err := crash.Wait(); err == nil {
++		t.Fatal("crash fixture exited successfully")
++	}
++	var nativeRows, extensionRows, interrupted int
++	err = core.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM knowledges),
++		(SELECT count(*) FROM ext_review_subjects),
++		(SELECT count(*) FROM ext_review_subjects WHERE document_id='uncommitted')`).Scan(&nativeRows, &extensionRows, &interrupted)
++	if err != nil || nativeRows != writes+1 || extensionRows != writes || interrupted != 0 {
++		t.Fatalf("after Host crash, Core=%d Host=%d uncommitted=%d: %v", nativeRows, extensionRows, interrupted, err)
++	}
++	var checkpointBusy, frames, flushed int
++	if err := core.QueryRowContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)").Scan(&checkpointBusy, &frames, &flushed); err != nil || checkpointBusy != 0 || frames != 0 {
++		t.Fatalf("checkpoint after process crash: %d/%d/%d %v", checkpointBusy, frames, flushed, err)
++	}
++	if err := verifyDesktopCandidate(path); err != nil {
++		t.Fatal(err)
++	}
++	rehearseSharedSplit(t, ctx, core, host, nativeRows, extensionRows)
++}
++
++func prepareMigrationFixture(t *testing.T, hostBinary string) string {
++	t.Helper()
++	app := t.TempDir()
++	files := []string{
++		"model-supervisor.exe",
++		"resources/REVISION",
++		"resources/llama-runtime/llama-server.exe",
++		"resources/config/config.yaml",
++		"resources/web/index.html",
++	}
++	for _, file := range files {
++		path := filepath.Join(app, file)
++		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
++			t.Fatal(err)
++		}
++		if err := os.WriteFile(path, []byte("offline migration fixture"), 0600); err != nil {
++			t.Fatal(err)
++		}
++	}
++	if err := os.MkdirAll(filepath.Join(app, "resources", "migrations", "sqlite"), 0700); err != nil {
++		t.Fatal(err)
++	}
++	host, err := os.ReadFile(hostBinary)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if err := os.WriteFile(filepath.Join(app, "extension-host.exe"), host, 0700); err != nil {
++		t.Fatal(err)
++	}
++	executable := filepath.Join(app, "LanRAG Desktop.exe")
++	originalArgs := os.Args
++	os.Args = []string{executable, unifyDatabaseFlag}
++	t.Cleanup(func() { os.Args = originalArgs })
++	return executable
++}
++
++func sharedStoreCommand(ctx context.Context, host, path, role string) *exec.Cmd {
++	cmd := exec.CommandContext(ctx, host, "-test.run=^TestSharedStoreProcess$")
++	cmd.Env = append(os.Environ(), "AGENTRAG_TEST_SHARED_ROLE="+role, "AGENTRAG_TEST_SHARED_PATH="+path)
++	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
++	return cmd
++}
++
++func startSharedStoreProcess(t *testing.T, ctx context.Context, host, path, role string) (*exec.Cmd, io.WriteCloser, *bufio.Scanner) {
++	t.Helper()
++	cmd := sharedStoreCommand(ctx, host, path, role)
++	cmd.Stdout = nil
++	output, err := cmd.StdoutPipe()
++	if err != nil {
++		t.Fatal(err)
++	}
++	input, err := cmd.StdinPipe()
++	if err != nil {
++		t.Fatal(err)
++	}
++	if err := cmd.Start(); err != nil {
++		t.Fatal(err)
++	}
++	t.Cleanup(func() {
++		input.Close()
++		_ = cmd.Process.Kill()
++		_ = cmd.Wait()
++	})
++	return cmd, input, bufio.NewScanner(output)
++}
++
++func waitSharedStoreLine(t *testing.T, output *bufio.Scanner, expected string) {
++	t.Helper()
++	for output.Scan() {
++		line := strings.TrimSpace(output.Text())
++		if line == expected {
++			return
++		}
++		t.Log(line)
++	}
++	t.Fatalf("Host SQLite process ended before %q: %v", expected, output.Err())
++}
+diff --git a/go.mod b/go.mod
+index d1d2b0d1fc38d3f5353d495c741b19488bb5924d..403790c8ecac41e0f8e15318112eec411504419f 100644
+--- a/go.mod
++++ b/go.mod
+@@ -243,7 +243,7 @@ require (
+ 	github.com/mailru/easyjson v0.9.0 // indirect
+ 	github.com/mattn/go-colorable v0.1.13 // indirect
+ 	github.com/mattn/go-isatty v0.0.22 // indirect
+-	github.com/mattn/go-sqlite3 v1.14.24 // indirect
++	github.com/mattn/go-sqlite3 v1.14.50
+ 	github.com/milvus-io/milvus-proto/go-api/v2 v2.6.15
+ 	github.com/milvus-io/milvus/pkg/v2 v2.6.7-0.20251201120310-af64f2acba38 // indirect
+ 	github.com/minio/crc64nvme v1.1.1 // indirect
+diff --git a/go.sum b/go.sum
+index 56b6ac4860fdbd6876a4ff2a932a1f48c6f334b3..4edc4542c58abf7a656e37073761fcd0b028676d 100644
+--- a/go.sum
++++ b/go.sum
+@@ -3127,6 +3127,8 @@ github.com/mattn/go-sqlite3 v1.14.15/go.mod h1:2eHXhiwb8IkHr+BDWZGa96P6+rkvnG63S
+ github.com/mattn/go-sqlite3 v1.14.16/go.mod h1:2eHXhiwb8IkHr+BDWZGa96P6+rkvnG63S2DGjv9HUNg=
+ github.com/mattn/go-sqlite3 v1.14.24 h1:tpSp2G2KyMnnQu99ngJ47EIkWVmliIizyZBfPrBWDRM=
+ github.com/mattn/go-sqlite3 v1.14.24/go.mod h1:Uh1q+B4BYcTPb+yiD3kU8Ct7aC0hY9fxUwlHK0RXw+Y=
++github.com/mattn/go-sqlite3 v1.14.50 h1:dmdFvo1XG4MPzA4IkAmE9upVz/Nj31uRoM5+jC8hYbY=
++github.com/mattn/go-sqlite3 v1.14.50/go.mod h1:6JTjA44L93a0QCyJef5YvlPoKXntQPjzWv5gtm9sB6w=
+ github.com/mattn/goveralls v0.0.2 h1:7eJB6EqsPhRVxvwEXGnqdO2sJI0PTsrWoTMXEk9/OQc=
+ github.com/mattn/goveralls v0.0.2/go.mod h1:8d1ZMHsd7fW6IRPKQh46F2WRpyib5/X4FOpevwGNQEw=
+ github.com/matttproud/golang_protobuf_extensions v1.0.1 h1:4hp9jkHxhMHkqkrB3Ix0jegS5sx/RkqARlsWZ6pIwiU=
+diff --git a/internal/handler/knowledge.go b/internal/handler/knowledge.go
+index a5ff0c319e0c4b270f3235af8832691d26aaeddd..9a0b51e17fe6eb1d3101d58c5d74a8632efa7ecf 100644
+--- a/internal/handler/knowledge.go
++++ b/internal/handler/knowledge.go
+@@ -696,17 +696,24 @@ func (h *KnowledgeHandler) GetKnowledgeTagIDs(c *gin.Context) {
+ 		c.Error(err)
+ 		return
+ 	}
+-	if knowledge, err = h.kgService.GetKnowledgeByID(effCtx, id); err != nil {
+-		c.Error(errors.NewNotFoundError("Knowledge not found"))
++	tagMap, err := h.kgService.GetKnowledgeTags(effCtx, []string{knowledge.ID})
++	if err != nil {
++		c.Error(errors.NewInternalServerError("Failed to read knowledge tags"))
+ 		return
+ 	}
+-	tags := make([]gin.H, 0, len(knowledge.Tags))
+-	for _, tag := range knowledge.Tags {
+-		if tag != nil && tag.ID != "" {
+-			tags = append(tags, gin.H{"id": tag.ID, "name": tag.Name, "tenant_id": tag.TenantID, "knowledge_base_id": tag.KnowledgeBaseID})
++	nativeTags := tagMap[knowledge.ID]
++	tags := make([]gin.H, 0, len(nativeTags))
++	for _, tag := range nativeTags {
++		if tag == nil || tag.ID == "" || tag.TenantID != knowledge.TenantID || tag.KnowledgeBaseID != knowledge.KnowledgeBaseID {
++			c.Error(errors.NewInternalServerError("Invalid knowledge tag scope"))
++			return
+ 		}
++		tags = append(tags, gin.H{"id": tag.ID, "name": tag.Name, "tenant_id": tag.TenantID, "knowledge_base_id": tag.KnowledgeBaseID})
+ 	}
+-	c.JSON(http.StatusOK, gin.H{"success": true, "data": gin.H{"knowledge_id": knowledge.ID, "tenant_id": knowledge.TenantID, "knowledge_base_id": knowledge.KnowledgeBaseID, "tags": tags}})
++	c.JSON(http.StatusOK, gin.H{"success": true, "data": gin.H{
++		"knowledge_id": knowledge.ID, "tenant_id": knowledge.TenantID, "knowledge_base_id": knowledge.KnowledgeBaseID,
++		"tags": tags, "tags_verified": true,
++	}})
+ }
+ 
+ // GetKnowledgeSpans godoc
+diff --git a/internal/handler/knowledge_tag_ids_test.go b/internal/handler/knowledge_tag_ids_test.go
+index f23bda9916424896fa094f7387efad4ebd4ddbdf..78740577288dd853aff6831481efbbf99bf5267b 100644
+--- a/internal/handler/knowledge_tag_ids_test.go
++++ b/internal/handler/knowledge_tag_ids_test.go
+@@ -1,9 +1,22 @@
+ package handler
+ 
+ import (
++	"context"
++	"fmt"
++	"net/http"
++	"net/http/httptest"
++	"path/filepath"
+ 	"testing"
+ 
++	"github.com/Tencent/WeKnora/internal/application/repository"
++	"github.com/Tencent/WeKnora/internal/application/service"
++	"github.com/Tencent/WeKnora/internal/middleware"
++	"github.com/Tencent/WeKnora/internal/types"
++	"github.com/gin-gonic/gin"
+ 	"github.com/stretchr/testify/assert"
++	"github.com/stretchr/testify/require"
++	"gorm.io/driver/sqlite"
++	"gorm.io/gorm"
+ )
+ 
+ func TestParseCommaSeparatedTagIDs(t *testing.T) {
+@@ -12,3 +25,47 @@ func TestParseCommaSeparatedTagIDs(t *testing.T) {
+ 	assert.Equal(t, []string{"a", "b"}, parseCommaSeparatedTagIDs(" a , b "))
+ 	assert.Equal(t, []string{"a"}, parseCommaSeparatedTagIDs("a,__untagged__,,"))
+ }
++
++func TestGetKnowledgeTagIDsReturnsErrorOnRepositoryFailure(t *testing.T) {
++	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "tags.db")), &gorm.Config{})
++	require.NoError(t, err)
++	sqlDB, err := db.DB()
++	require.NoError(t, err)
++	t.Cleanup(func() { assert.NoError(t, sqlDB.Close()) })
++	require.NoError(t, db.Exec(`CREATE TABLE knowledges (id TEXT PRIMARY KEY, tenant_id INTEGER, knowledge_base_id TEXT, deleted_at DATETIME)`).Error)
++	require.NoError(t, db.Exec(`INSERT INTO knowledges (id, tenant_id, knowledge_base_id) VALUES ('doc-a', 7, 'kb-a'), ('doc-other', 8, 'kb-other')`).Error)
++	require.NoError(t, db.AutoMigrate(&types.KnowledgeTag{}, &types.KnowledgeTagRelation{}))
++	kg, err := service.NewKnowledgeService(nil, repository.NewKnowledgeRepository(db),
++		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
++		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
++	require.NoError(t, err)
++	h := &KnowledgeHandler{kgService: kg}
++	router := gin.New()
++	router.Use(middleware.ErrorHandler(), func(c *gin.Context) {
++		ctx := context.WithValue(c.Request.Context(), types.TenantIDContextKey, uint64(7))
++		c.Request = c.Request.WithContext(types.WithCaller(ctx, types.Caller{TenantID: 7, UserID: "viewer", Role: types.TenantRoleViewer}))
++	})
++	router.GET("/api/v1/knowledge/:id/tags/ids", h.GetKnowledgeTagIDs)
++	get := func(docID string) *httptest.ResponseRecorder {
++		w := httptest.NewRecorder()
++		router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, fmt.Sprintf("/api/v1/knowledge/%s/tags/ids", docID), nil))
++		return w
++	}
++
++	empty := get("doc-a")
++	require.Equal(t, http.StatusOK, empty.Code, empty.Body.String())
++	assert.JSONEq(t, `{"success":true,"data":{"knowledge_id":"doc-a","tenant_id":7,"knowledge_base_id":"kb-a","tags":[],"tags_verified":true}}`, empty.Body.String())
++	require.NoError(t, db.Exec(`INSERT INTO knowledge_tags (id, seq_id, tenant_id, knowledge_base_id, name) VALUES ('tag-a', 1, 7, 'kb-a', 'Business')`).Error)
++	require.NoError(t, db.Exec(`INSERT INTO knowledge_tag_relations (knowledge_id, tag_id) VALUES ('doc-a', 'tag-a')`).Error)
++	tagged := get("doc-a")
++	require.Equal(t, http.StatusOK, tagged.Code, tagged.Body.String())
++	assert.JSONEq(t, `{"success":true,"data":{"knowledge_id":"doc-a","tenant_id":7,"knowledge_base_id":"kb-a","tags":[{"id":"tag-a","tenant_id":7,"knowledge_base_id":"kb-a","name":"Business"}],"tags_verified":true}}`, tagged.Body.String())
++
++	// Break the repository query on the fixture while document authorization still works.
++	require.NoError(t, db.Migrator().DropTable(&types.KnowledgeTagRelation{}))
++	failed := get("doc-a")
++	require.Equal(t, http.StatusInternalServerError, failed.Code, failed.Body.String())
++	assert.JSONEq(t, `{"success":false,"error":{"code":1007,"message":"Failed to read knowledge tags","details":null}}`, failed.Body.String())
++	assert.Equal(t, http.StatusNotFound, get("missing").Code)
++	assert.Equal(t, http.StatusForbidden, get("doc-other").Code)
++}

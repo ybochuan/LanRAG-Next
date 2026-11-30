@@ -26,9 +26,10 @@ var (
 	// ErrConflict means the task revision or native deletion evidence changed.
 	ErrConflict = errors.New("cleanup task conflict")
 	// ErrUnavailable means the cleanup service is not configured.
-	ErrUnavailable     = errors.New("cleanup service unavailable")
-	errFamilyReference = fmt.Errorf("business family still references document: %w", ErrConflict)
-	errRetentionActive = fmt.Errorf("cleanup retention deadline has not been reached: %w", ErrConflict)
+	ErrUnavailable         = errors.New("cleanup service unavailable")
+	errFamilyReference     = fmt.Errorf("business family still references document: %w", ErrConflict)
+	errDependencyReference = fmt.Errorf("governance workflow still references document: %w", ErrConflict)
+	errRetentionActive     = fmt.Errorf("cleanup retention deadline has not been reached: %w", ErrConflict)
 )
 
 // Status values for one cleanup task.
@@ -109,7 +110,7 @@ func (s *Service) projectTask(t *Task, now time.Time) (time.Time, bool) {
 		t.RetainedUntil = deadline.UTC().Format(time.RFC3339Nano)
 		t.CanConfirm = t.confirmableStatus() && !now.Before(deadline)
 	}
-	t.CanCleanupNow = t.confirmableStatus()
+	t.CanCleanupNow = t.CanConfirm // Compatibility field for older clients.
 	if t.Status == StatusPending || t.Status == StatusAwaiting {
 		t.EffectiveStatus = StatusPending
 		if t.CanConfirm {
@@ -453,7 +454,7 @@ func (s *Service) promoteDue(ctx context.Context, now time.Time) error {
 	if s.autoConfirm {
 		for _, t := range due {
 			scope := Scope{TenantID: t.TenantID, KnowledgeBaseID: t.KnowledgeBaseID}
-			if err := s.cleanTask(ctx, scope, t, "", "", false); err != nil {
+			if err := s.cleanTask(ctx, scope, t, "", ""); err != nil {
 				_ = s.markFailed(ctx, scope, t, err)
 			}
 		}
@@ -631,58 +632,45 @@ func (s *Service) Confirm(ctx context.Context, scope Scope, id, actor, operation
 	if t.Revision != expected || !t.confirmableStatus() {
 		return Task{}, ErrConflict
 	}
-	if err := s.cleanTask(ctx, scope, t, actor, operation, false); err != nil {
+	if err := s.cleanTask(ctx, scope, t, actor, operation); err != nil {
 		_ = s.markFailed(ctx, scope, t, err)
 		return Task{}, err
 	}
 	return s.taskResult(ctx, scope, id)
 }
 
-// ConfirmNow removes extension projections before the retention deadline when the
-// operator explicitly requests immediate cleanup. The native deletion evidence
-// and family-reference guard are still verified by cleanTask.
+// ConfirmNow keeps the legacy action subject to the same deadline as Confirm.
 func (s *Service) ConfirmNow(ctx context.Context, scope Scope, id, actor, operation string, expected int64) (Task, error) {
-	if !s.validScope(scope) || !weknora.ValidID(id) || strings.TrimSpace(operation) == "" {
-		return Task{}, ErrScope
-	}
-	t, err := s.task(ctx, scope, id)
-	if err != nil {
-		return Task{}, err
-	}
-	if t.Revision != expected || !t.confirmableStatus() {
-		return Task{}, ErrConflict
-	}
-	if err := s.cleanTask(ctx, scope, t, actor, operation, true); err != nil {
-		_ = s.markFailed(ctx, scope, t, err)
-		return Task{}, err
-	}
-	return s.taskResult(ctx, scope, id)
+	return s.Confirm(ctx, scope, id, actor, operation, expected)
 }
 
-func (s *Service) cleanTask(ctx context.Context, scope Scope, task Task, actor, operation string, allowEarly bool) error {
+func (s *Service) cleanTask(ctx context.Context, scope Scope, task Task, actor, operation string) error {
 	now := s.now().UTC()
 	deadline, hasDeadline := s.retentionDeadline(task)
-	if !hasDeadline || (!allowEarly && now.Before(deadline)) {
+	if !hasDeadline || now.Before(deadline) {
 		return errRetentionActive
 	}
 	id := task.DocumentID
-	var deletedAt string
-	err := s.db.ViewNative(ctx, s.nativePath, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, `SELECT COALESCE(deleted_at,'') FROM `+s.db.NativeSchema()+`.knowledges WHERE tenant_id=? AND knowledge_base_id=? AND id=?`, strconv.FormatUint(scope.TenantID, 10), scope.KnowledgeBaseID, id).Scan(&deletedAt)
-	})
-	if err != nil {
-		return err
-	}
-	if deletedAt == "" {
-		if err := s.markCancelled(ctx, scope, task); err != nil {
+	tenant := strconv.FormatUint(scope.TenantID, 10)
+	restored := false
+	err := s.db.Write(ctx, func(tx *sql.Tx) error {
+		// Read the native row after obtaining the extension writer slot. In
+		// Shared mode BEGIN IMMEDIATE also fences concurrent native writes.
+		var deletedAt string
+		err := s.db.ViewNative(ctx, s.nativePath, func(read *sql.Tx) error {
+			return read.QueryRowContext(ctx, `SELECT COALESCE(deleted_at,'') FROM `+s.db.NativeSchema()+`.knowledges WHERE tenant_id=? AND knowledge_base_id=? AND id=?`, tenant, scope.KnowledgeBaseID, id).Scan(&deletedAt)
+		})
+		if err != nil {
 			return err
 		}
-		return ErrConflict
-	}
-	if deletedAt != task.NativeDeletedAt {
-		return ErrConflict
-	}
-	return s.db.Write(ctx, func(tx *sql.Tx) error {
+		if deletedAt == "" {
+			restored = true
+			_, err := tx.ExecContext(ctx, `UPDATE ext_cleanup_tasks SET status=?,last_error=?,revision=revision+1,updated_at=? WHERE tenant_id=? AND knowledge_base_id=? AND document_id=? AND revision=? AND status=? AND native_deleted_at=?`, StatusCancelled, "document_restored", now.Format(time.RFC3339Nano), tenant, scope.KnowledgeBaseID, id, task.Revision, task.Status, task.NativeDeletedAt)
+			return err
+		}
+		if deletedAt != task.NativeDeletedAt {
+			return ErrConflict
+		}
 		res, err := tx.ExecContext(ctx, `UPDATE ext_cleanup_tasks SET status=?,cleaned_at=?,last_error='',revision=revision+1,updated_at=? WHERE tenant_id=? AND knowledge_base_id=? AND document_id=? AND revision=? AND status=? AND native_deleted_at=?`, StatusCleaned, now.Format(time.RFC3339Nano), now.Format(time.RFC3339Nano), strconv.FormatUint(scope.TenantID, 10), scope.KnowledgeBaseID, id, task.Revision, task.Status, deletedAt)
 		if err != nil {
 			return err
@@ -701,7 +689,43 @@ func (s *Service) cleanTask(ctx context.Context, scope Scope, task Task, actor, 
 		if family > 0 {
 			return errFamilyReference
 		}
-		tenant := strconv.FormatUint(scope.TenantID, 10)
+		// Keep governed relationships and publication history intact. A version
+		// family can own a proposal whose published target is another document.
+		var referenced bool
+		err = tx.QueryRowContext(ctx, `
+			WITH target(tenant, kb, doc) AS (VALUES (?, ?, ?)),
+			events AS (
+				SELECT e.event_id FROM ext_lifecycle_events e, target t
+				WHERE e.tenant_id=t.tenant AND e.knowledge_base_id=t.kb AND e.document_id=t.doc
+			)
+			SELECT EXISTS(
+				SELECT 1 FROM ext_revision_proposals r, target t
+				WHERE r.tenant_id=t.tenant AND r.knowledge_base_id=t.kb
+				AND (r.source_document_id=t.doc OR r.target_document_id=t.doc OR r.family_id IN (
+					SELECT f.family_id FROM ext_document_version_family f
+					WHERE f.tenant_id=t.tenant AND f.knowledge_base_id=t.kb AND f.document_id=t.doc
+				))
+				UNION ALL
+				SELECT 1 FROM ext_family_replacements r, target t
+				WHERE r.tenant_id=t.tenant AND r.knowledge_base_id=t.kb
+				AND (r.old_document_id=t.doc OR r.new_document_id=t.doc OR r.applied_event_id IN events)
+				UNION ALL
+				SELECT 1 FROM ext_repeal_notices r, target t
+				WHERE r.tenant_id=t.tenant AND r.knowledge_base_id=t.kb
+				AND (r.document_id=t.doc OR r.target_document_id=t.doc OR r.applied_event_id IN events)
+				UNION ALL
+				SELECT 1 FROM ext_supplement_parents p, target t
+				WHERE p.tenant_id=t.tenant AND p.knowledge_base_id=t.kb AND p.parent_document_id=t.doc
+				UNION ALL
+				SELECT 1 FROM ext_supplement_cross_parents p, target t
+				WHERE p.tenant_id=t.tenant AND p.parent_knowledge_base_id=t.kb AND p.parent_document_id=t.doc
+			)`, tenant, scope.KnowledgeBaseID, id).Scan(&referenced)
+		if err != nil {
+			return err
+		}
+		if referenced {
+			return errDependencyReference
+		}
 		execDep := func(name, stmt string, args ...any) error {
 			if _, err := tx.ExecContext(ctx, stmt, args...); err != nil {
 				return fmt.Errorf("cleanup %s: %w", name, err)
@@ -715,17 +739,12 @@ func (s *Service) cleanTask(ctx context.Context, scope Scope, task Task, actor, 
 			args       []any
 		}{
 			{"supplement cross-parents (child)", "DELETE FROM ext_supplement_cross_parents WHERE tenant_id=? AND knowledge_base_id=? AND document_id=?", []any{tenant, scope.KnowledgeBaseID, id}},
-			{"supplement cross-parents (parent)", "DELETE FROM ext_supplement_cross_parents WHERE tenant_id=? AND parent_knowledge_base_id=? AND parent_document_id=?", []any{tenant, scope.KnowledgeBaseID, id}},
 			{"supplement parents (child)", "DELETE FROM ext_supplement_parents WHERE tenant_id=? AND knowledge_base_id=? AND document_id=?", []any{tenant, scope.KnowledgeBaseID, id}},
-			{"supplement parents (parent)", "DELETE FROM ext_supplement_parents WHERE tenant_id=? AND knowledge_base_id=? AND parent_document_id=?", []any{tenant, scope.KnowledgeBaseID, id}},
 			{"supplement declarations", "DELETE FROM ext_supplement_declarations WHERE tenant_id=? AND knowledge_base_id=? AND document_id=?", []any{tenant, scope.KnowledgeBaseID, id}},
 			{"business family heads", "DELETE FROM ext_business_document_family_heads WHERE tenant_id=? AND knowledge_base_id=? AND document_id=?", []any{tenant, scope.KnowledgeBaseID, id}},
 			{"business family legacy mappings (head)", "DELETE FROM ext_business_family_legacy_mappings WHERE tenant_id=? AND knowledge_base_id=? AND head_document_id=?", []any{tenant, scope.KnowledgeBaseID, id}},
 			{"business family legacy mappings (family)", "DELETE FROM ext_business_family_legacy_mappings WHERE tenant_id=? AND knowledge_base_id=? AND legacy_family_id IN (SELECT family_id FROM ext_document_version_family WHERE tenant_id=? AND knowledge_base_id=? AND document_id=?)", []any{tenant, scope.KnowledgeBaseID, tenant, scope.KnowledgeBaseID, id}},
 			{"business family member history", "DELETE FROM ext_business_family_member_history WHERE tenant_id=? AND knowledge_base_id=? AND document_id=?", []any{tenant, scope.KnowledgeBaseID, id}},
-			{"family replacements", "DELETE FROM ext_family_replacements WHERE tenant_id=? AND knowledge_base_id=? AND (old_document_id=? OR new_document_id=? OR applied_event_id IN (SELECT event_id FROM ext_lifecycle_events WHERE tenant_id=? AND knowledge_base_id=? AND document_id=?))", []any{tenant, scope.KnowledgeBaseID, id, id, tenant, scope.KnowledgeBaseID, id}},
-			{"repeal notices", "DELETE FROM ext_repeal_notices WHERE tenant_id=? AND knowledge_base_id=? AND applied_event_id IN (SELECT event_id FROM ext_lifecycle_events WHERE tenant_id=? AND knowledge_base_id=? AND document_id=?)", []any{tenant, scope.KnowledgeBaseID, tenant, scope.KnowledgeBaseID, id}},
-			{"revision proposals", "DELETE FROM ext_revision_proposals WHERE tenant_id=? AND knowledge_base_id=? AND family_id IN (SELECT family_id FROM ext_document_version_family WHERE tenant_id=? AND knowledge_base_id=? AND document_id=?)", []any{tenant, scope.KnowledgeBaseID, tenant, scope.KnowledgeBaseID, id}},
 			{"lineage audit", "DELETE FROM ext_lineage_audit WHERE tenant_id=? AND knowledge_base_id=? AND version_node_id IN (SELECT version_node_id FROM ext_document_version WHERE tenant_id=? AND knowledge_base_id=? AND document_id=?)", []any{tenant, scope.KnowledgeBaseID, tenant, scope.KnowledgeBaseID, id}},
 			{"source snapshot evidence", "DELETE FROM ext_source_snapshot_evidence WHERE tenant_id=? AND knowledge_base_id=? AND version_node_id IN (SELECT version_node_id FROM ext_document_version WHERE tenant_id=? AND knowledge_base_id=? AND document_id=?)", []any{tenant, scope.KnowledgeBaseID, tenant, scope.KnowledgeBaseID, id}},
 			{"lifecycle decisions", "DELETE FROM ext_lifecycle_decisions WHERE tenant_id=? AND knowledge_base_id=? AND document_id=?", []any{tenant, scope.KnowledgeBaseID, id}},
@@ -743,12 +762,12 @@ func (s *Service) cleanTask(ctx context.Context, scope Scope, task Task, actor, 
 				return err
 			}
 		}
-		auditAction := "cleaned"
-		if allowEarly {
-			auditAction = "cleaned_early"
-		}
-		return s.auditTx(ctx, tx, scope, id, auditAction, actor, map[string]any{"cleaned_at": now, "operation_id": operation, "early": allowEarly})
+		return s.auditTx(ctx, tx, scope, id, "cleaned", actor, map[string]any{"cleaned_at": now, "operation_id": operation})
 	})
+	if err == nil && restored {
+		return ErrConflict
+	}
+	return err
 }
 
 func (s *Service) markFailed(ctx context.Context, scope Scope, task Task, cause error) error {
@@ -757,13 +776,6 @@ func (s *Service) markFailed(ctx context.Context, scope Scope, task Task, cause 
 	}
 	return s.db.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `UPDATE ext_cleanup_tasks SET status=?,last_error=?,attempts=attempts+1,revision=revision+1,updated_at=? WHERE tenant_id=? AND knowledge_base_id=? AND document_id=? AND revision=? AND status=? AND native_deleted_at=?`, StatusFailed, cause.Error(), s.now().UTC().Format(time.RFC3339Nano), strconv.FormatUint(scope.TenantID, 10), scope.KnowledgeBaseID, task.DocumentID, task.Revision, task.Status, task.NativeDeletedAt)
-		return err
-	})
-}
-
-func (s *Service) markCancelled(ctx context.Context, scope Scope, task Task) error {
-	return s.db.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `UPDATE ext_cleanup_tasks SET status=?,last_error=?,revision=revision+1,updated_at=? WHERE tenant_id=? AND knowledge_base_id=? AND document_id=? AND revision=? AND status=? AND native_deleted_at=?`, StatusCancelled, "document_restored", s.now().UTC().Format(time.RFC3339Nano), strconv.FormatUint(scope.TenantID, 10), scope.KnowledgeBaseID, task.DocumentID, task.Revision, task.Status, task.NativeDeletedAt)
 		return err
 	})
 }

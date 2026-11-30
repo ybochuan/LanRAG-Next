@@ -50,6 +50,7 @@ func TestAskAgentParsesFramesAndToolSequence(t *testing.T) {
 		`{"response_type":"answer","content":"A","done":false,"data":{}}`,
 		`{"response_type":"tool_call","content":"Calling tool: search_knowledge","done":false,"data":{"tool_name":"search_knowledge","tool_call_id":"c1","iteration":0,"round":1}}`,
 		`{"response_type":"tool_call","content":"Calling tool: read_document","done":false,"data":{"tool_name":"read_document","tool_call_id":"c2","iteration":1,"round":2}}`,
+		`{"response_type":"references","content":"","done":false,"data":{"references":[{"id":"chunk-1","knowledge_id":"doc-1","knowledge_title":"Doc","chunk_type":"text"}]}}`,
 		`{"response_type":"answer","content":"B","done":false,"data":{}}`,
 	}
 	var body strings.Builder
@@ -63,7 +64,7 @@ func TestAskAgentParsesFramesAndToolSequence(t *testing.T) {
 	defer server.Close()
 
 	manifest := Manifest{KnowledgeBaseID: "kb-1", AgentID: "agent-1"}
-	answer, calls, err := askAgent(context.Background(), server.Client(), server.URL, "token", manifest, "sess-1", "q", 10*time.Second)
+	answer, calls, refs, err := askAgent(context.Background(), server.Client(), server.URL, "token", manifest, "sess-1", "q", 10*time.Second)
 	if err != nil {
 		t.Fatalf("askAgent returned error: %v", err)
 	}
@@ -79,6 +80,9 @@ func TestAskAgentParsesFramesAndToolSequence(t *testing.T) {
 	if calls[1].Iteration != 1 || calls[1].Round != 2 {
 		t.Fatalf("second call = %+v, want iteration 1 round 2", calls[1])
 	}
+	if len(refs) != 1 || refs[0].ID != "chunk-1" || refs[0].KnowledgeID != "doc-1" {
+		t.Fatalf("refs = %+v, want one document reference", refs)
+	}
 }
 
 func TestAskAgentReportsErrorFrame(t *testing.T) {
@@ -89,7 +93,7 @@ func TestAskAgentReportsErrorFrame(t *testing.T) {
 	defer server.Close()
 
 	manifest := Manifest{KnowledgeBaseID: "kb-1", AgentID: "agent-1"}
-	_, _, err := askAgent(context.Background(), server.Client(), server.URL, "token", manifest, "sess-1", "q", 10*time.Second)
+	_, _, _, err := askAgent(context.Background(), server.Client(), server.URL, "token", manifest, "sess-1", "q", 10*time.Second)
 	if err == nil || !strings.Contains(err.Error(), "error frame") {
 		t.Fatalf("err = %v, want an error frame failure", err)
 	}
@@ -102,9 +106,91 @@ func TestAskAgentRejectsNonOKStatus(t *testing.T) {
 	defer server.Close()
 
 	manifest := Manifest{KnowledgeBaseID: "kb-1", AgentID: "agent-1"}
-	_, _, err := askAgent(context.Background(), server.Client(), server.URL, "token", manifest, "sess-1", "q", 10*time.Second)
+	_, _, _, err := askAgent(context.Background(), server.Client(), server.URL, "token", manifest, "sess-1", "q", 10*time.Second)
 	if err == nil || !strings.Contains(err.Error(), "401") {
 		t.Fatalf("err = %v, want an HTTP status failure", err)
+	}
+}
+
+func TestEvaluateRunsFollowUpsInSameSessionAndCollectsReferences(t *testing.T) {
+	var queries []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/sessions") {
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"id": "sess-1"}})
+			return
+		}
+		var body struct {
+			Query string `json:"query"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Fatalf("cannot decode chat request: %v", err)
+		}
+		queries = append(queries, body.Query)
+		w.Header().Set("Content-Type", "text/event-stream")
+		if body.Query == "first" {
+			_, _ = w.Write([]byte(`event:message
+data:{"response_type":"answer","content":"A1"}
+
+event:message
+data:{"response_type":"references","data":{"references":[{"id":"chunk-1","knowledge_id":"doc-1"}]}}
+
+`))
+			return
+		}
+		_, _ = w.Write([]byte(`event:message
+data:{"response_type":"answer","content":"A2"}
+
+event:message
+data:{"response_type":"references","data":[{"id":"chunk-2","knowledge_id":"doc-2"}]}
+
+`))
+	}))
+	defer server.Close()
+
+	manifest := Manifest{KnowledgeBaseID: "kb-1", AgentID: "agent-1"}
+	result := evaluate(context.Background(), server.Client(), server.URL, "token", manifest, Question{
+		ID: "Q1", Question: "first", FollowUps: []string{"follow"},
+	}, 4, 10*time.Second)
+	if result.Error != "" {
+		t.Fatalf("evaluate returned error: %s", result.Error)
+	}
+	if result.SessionID != "sess-1" {
+		t.Fatalf("session = %q, want sess-1", result.SessionID)
+	}
+	if result.Answer != "A2" {
+		t.Fatalf("final answer = %q, want A2", result.Answer)
+	}
+	if strings.Join(queries, ",") != "first,follow" {
+		t.Fatalf("queries = %v, want first then follow", queries)
+	}
+	if len(result.Conversation) != 2 {
+		t.Fatalf("conversation turns = %d, want 2", len(result.Conversation))
+	}
+	if len(result.References) != 2 || result.References[0].KnowledgeID != "doc-1" || result.References[1].KnowledgeID != "doc-2" {
+		t.Fatalf("references = %+v, want doc-1 and doc-2", result.References)
+	}
+}
+
+func TestAskAgentParsesBareReferenceArray(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = w.Write([]byte(`event:message
+data:{"response_type":"answer","content":"A"}
+
+event:message
+data:{"response_type":"references","data":[{"id":"chunk-9","knowledge_id":"doc-9"}]}
+
+`))
+	}))
+	defer server.Close()
+	manifest := Manifest{KnowledgeBaseID: "kb-1", AgentID: "agent-1"}
+	_, _, refs, err := askAgent(context.Background(), server.Client(), server.URL, "token", manifest, "sess-1", "q", 10*time.Second)
+	if err != nil {
+		t.Fatalf("askAgent returned error: %v", err)
+	}
+	if len(refs) != 1 || refs[0].KnowledgeID != "doc-9" {
+		t.Fatalf("refs = %+v, want doc-9", refs)
 	}
 }
 

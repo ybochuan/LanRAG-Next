@@ -2,6 +2,39 @@
 
 > 状态汇总由 [STATUS.md](STATUS.md) 生成；本文件保留任务条目与验收事实，条目状态以本文件为准。
 
+## 联合路线图：工作台 v1.1 与架构治理 v3.1（2026-11-30）
+
+用户已确认按联合审查建议实施。任务以本节记录实际状态，源码、隔离验证与部署验收分别记录。基线为 `sync/v0.9.1` 的 `05d50e66c3014605a1cca113c110038be6d5cfc3`。后续新增项目文档放在 `docs/`。[统一路线图](docs/design/LanRAG-Next-Unified-Roadmap.md)
+
+| 任务／状态 | 范围和当前结果 | 验收证据或下一道门槛 |
+| --- | --- | --- |
+| B-00／源码与磁盘基线已核实（2026-11-30） | P0。审查复现提前清理与主附件跨页。安装版 Shared 扩展账本 41，源码已有 42。 | 本轮以相同 HEAD 的工作树构建隔离产物，正式候选版本及安装态仍待核对。 |
+| S-01／源码完成，隔离回归通过（2026-11-30） | P1。旧确认动作复用保留期与 Hold 门禁，Native 删除证据在获得写事务后读取，阻止连带清理正式修订、替代、废止及补充引用。前端行操作、批量确认忽略提前标记。 | 到期边界、并发 Hold、正式修订与跨库补充夹具通过。Shared 写锁同时隔离 Native 并发写入；Separate 的两个文件之间仍无原子事务。桌面待验收，影响预览按需。 |
+| S-02／权限与模型输入隔离通过（2026-11-30） | P1。沿用 Core 权威范围和 Host 治理限制。 | Host 与 Core 定向回归通过。真实两进程配本地模型夹具，验证 active 来源进入检索、stale 来源未进入问答或 Agent 模型请求、停 Host 后生成次数为 0。 |
+| M-01／源码完成，Windows 子进程和定向 race 通过（2026-11-30） | P1。旧探测覆盖和预启动取消两项回归先复现，再修复。实例引用绑定进程、等待、停止与探活，停止超时保留实例占用直到退出。 | Windows 模型监督器测试及三轮定向 `-race` 退出 0。安装版监督器与 Windows Job 待复验。 |
+| Q-01／源码完成，Shared 和 Separate 接口验收通过（2026-11-30） | P2。用户授权两个 Core 管理文件薄透传。现有 Overview 新模式在授权主件集合上排序分页，附件按需分页，原生标题、原文件名和语义显示名可回溯。 | 两种隔离模式的真实 Core/Host 均验证 JWT、主件排序分页、旧入口、无效排序和越库父件拒绝。附件名称回溯、真实孤立和展开分页由 Host/前端夹具验证。无 schema 或索引变更，10,000 文档性能和桌面 UI 待验。 |
+| O-01／已有实现，基线复现事件验收波动（2026-11-30） | P2。继续使用终态事件、周期对账、Worker 与扩展账本 42。 | 工作树和未改动的 `05d50e66c` 分别三次串行运行 `TestWorkerIngestEventWakesVerifiedReconciliation`，结果均为两次通过、一次 EOF。全量并行另出现一次 503。两种模式的新建隔离库均读取到扩展账本 42，终态事件稳定性与实际负载待验。 |
+| M-02／有条件 | P2。M-01 后按并发资源实测决定是否补预留。 | 先复现真实并发不足。 |
+| U-01／查询已接入，前端回归和构建通过（2026-11-30） | P3。保留旧路由、筛选和返回状态，分页和附件展开接入 Q-01。 | 六语审计、类型检查通过；工作台组件 34 项通过；前端全量复测 2662 通过、2 跳过、0 失败。Lite Web 构建通过，桌面 zh-CN/en-US 待确认。 |
+| U-02／任务中心已接入，前端回归和构建通过（2026-11-30） | P3。任务页签复用现有复核提醒、附件待办、清理记录、反馈审核和版本提案入口；按来源分组卡片展示状态、现有 ID、时间与 persona 允许动作，独立分页和失败重试；旧 `tab=reviews` 深链继续进入任务页。 | 六语审计、类型检查、Lite Web 构建通过；lifecycle 定向组件测试覆盖 cleanup 首次失败后重试成功、反馈/版本加载和反馈/版本记录深链。前端全量 2661 通过、3 项 Git Bash 环境失败、2 跳过。桌面 zh-CN/en-US 待确认。 |
+| U-03／版本与阅读联动核验通过（2026-11-30） | P3。核对版本与阅读定位，解析或证据展示按实际用例推进；发布主件阅读历史固定到当前发布版本，版本历史定位发布版本节点，阅读返回恢复滚动与来源焦点；无新增界面。 | 六语审计、类型检查、Lite Web 构建通过；family 定向组件 11 项通过（pinned original、版本谱系查询、滚动/焦点恢复），reader evidence 19 项通过（固定版本直接读取、root 不符返回 stale）；前端全量 2665 通过、3 项 Git Bash 环境失败、2 跳过。桌面 zh-CN/en-US 待确认。 |
+| E-01／Gold Set 工具链完成，真实评估待隔离环境（2026-11-30） | P4。新增 `extensions/eval/goldset/v1/gold-set.json`（11 个脱敏 case，覆盖 active、stale、replacement、attachment、weak_evidence、conflict、multi_turn_old、scope、unanswerable）和 `extensions/scripts/gold_set_eval.py`（validate/prepare/score），runtime map 与 run metadata 不提交；`extensions/cmd/agentic-eval` 已捕获 SSE references 并支持同一 session 追问。 | `validate` 退出 0 且 case_count=11；14 项 Gold Set unittest 通过；agentic-eval 包测试通过。真实 Core/Host 评估、重复轮次、模型/解析/索引参数记录、标注质量复核与桌面展示待隔离语料验收；安全漏放必须为零。证据见 `docs/evidence/e1-gold-set-2026-11-30.md`。 |
+| E-02／离线索引身份盘点完成（2026-11-30） | P4。只读读取 Native model/KB/chunks/Embedding 列与 parser 配置，识别同维度不同向量空间、同 ID 模型替换、维度不一致和未知模型/维度；未知情况只报告，不触发自动操作。 | `extensions/scripts/index_inventory.py` 支持 `--previous` 对比，默认掩码标识；10 项单元测试通过。真实快照报告 `docs/evidence/e2-index-inventory-2026-11-30.json` 显示 3 个模型、1 个活动 KB、70 个活动文档、6501 个 chunk、6095 行向量，声明/存储维度均为 2560，风险为空且按规则 `native_rebuild.eligible=true`；parser 无原生版本列，扩展表为空。证据说明见 `docs/evidence/e2-index-inventory-2026-11-30.md`。 |
+| E-03／反馈闭环隔离验收通过，M5-FAMILY-TAG 为既有基线不匹配（2026-11-30） | P4。真实隔离问答的反馈引用绑定精确分块，重试只生成一条待审核记录；审核批准后冷静期结束可激活。manual/binary 两种正式修订发布均完成 active correction -> formal revision -> native indexing -> new version evidence，原字节不变且旧 correction 归档；ACL、多轮 Agent 引用、旧格式 sidecar reconcile 通过。 | 隔离 Core/Host 的 7 项功能链 PASS；business E2E 的 M5-FEEDBACK、M5-PUBLISH-GATE、M5-PUBLISH、M5-PUBLISH-LEGACY、M5-PUBLISH-DEPENDENCY 通过，唯一 M5-FAMILY-TAG 失败源于 `b09461e96` 改变 `publishedFamily` 语义后测试未建立业务族成员，非发布链缺口。修订前后答案文本差异未单独度量。证据见 `docs/evidence/e3-feedback-closure-2026-11-30.md`。 |
+| R-01／隔离产物与资源冒烟通过，正式候选待验收（2026-11-30） | P5。Core、Host、模型监督器与 Lite Web 已构建，两个运行形态均从 `WEKNORA_WEB_DIR` 返回本轮资源。 | 新建夹具的账本为 42。已有 41→42 升级、配对恢复、桌面中英文硬刷新、原生补丁重放及性能验证仍待候选放行。 |
+
+本轮验证命令及结果
+
+- 扩展 `gofmt -l .` 无输出。 `go build -mod=readonly ./...`、`go vet -mod=readonly ./...`、`python scripts/check_module_boundary.py` 和脚本 unittest 均退出 0，脚本测试 60 项中跳过 4 项。
+- 扩展 `go test -mod=readonly ./cleanup ./management ./modelsupervisor ./retrieval ./taggov ./host -count=1` 退出 0。全量 `go test -mod=readonly ./... -count=1` 退出 1，两项勘误文件重命名测试沙箱外复测通过，Host 终态唤醒波动见 O-01。
+- 根模块 `go build -mod=readonly -tags sqlite_fts5 ./cmd/server` 使用仓库 Windows 构建流程的 SQLite 头文件后退出 0。相同构建标签下，Core handler、extensionbridge、chat pipeline 和 Agent 工具定向 `go test` 退出 0。
+- 前端 `npm run check-i18n`、`npm run type-check`、`npm run build` 退出 0。沙箱内 `npm test` 有三项 Git Bash 启动失败，沙箱外重跑退出 0。
+- U-02 前端：`npm run check-i18n` exit 0（16 项通过）；`npm run type-check` exit 0；`npm run build` exit 0（Lite Web 已部署到 `web/`）。`npm test` exit 1，2661 通过、3 失败、2 跳过，失败均为缺少 Git for Windows `usr/bin` shell 的环境基线（`posixShell.test.ts`、`SandboxTerminal.test.mjs`、`cliIntegration.test.ts`）；新增 lifecycle 任务中心测试通过。
+- Windows 隔离的 Shared/Separate 工作台冒烟与治理问答 E2E 均退出 0。反馈扩展用例退出 1，见 E-03。Windows 模型监督器定向 `-race -count=3` 退出 0，Linux 全量 race 待验。
+- E-01：`python extensions/scripts/gold_set_eval.py validate --gold-set extensions/eval/goldset/v1/gold-set.json --json` 退出 0（case_count=11）；`python -m unittest extensions.scripts.gold_set_eval_test -v` 14/14 通过；`go test -mod=readonly ./cmd/agentic-eval -count=1` 通过。真实 Core/Host 评估未执行。
+- E-02：`python -m unittest scripts.index_inventory_test -v` 10/10 通过；`python -m unittest discover -s scripts -p '*_test.py'` 84 项通过（4 跳过）；真实快照 `python extensions/scripts/index_inventory.py data/weknora.db --output docs/evidence/e2-index-inventory-2026-11-30.json --generated-at 2026-11-30T22:32:00+00:00` 退出 0，报告 `native_rebuild.eligible=true` 且 `actions=[]`。
+- E-03：`governance_e2e.py` 在隔离 Core/Host 上以 manual 和 binary 两种发布模式各跑一遍，均退出 0，7 项 PASS（QA 反馈绑定、文档反馈、ACL、多轮纠错引用、正式修订发布等）；business E2E 退出 1，M5-FEEDBACK、M5-PUBLISH-GATE、M5-PUBLISH、M5-PUBLISH-LEGACY、M5-PUBLISH-DEPENDENCY 等通过，仅 M5-FAMILY-TAG 因既有族投影语义与测试夹具不匹配失败。详见 `docs/evidence/e3-feedback-closure-2026-11-30.md`。
+
 ## 统一数据架构与信息治理专项 v2.1（2026-11-28）
 
 | 任务／状态 | 范围和当前结果 | 依据及放行条件 |
@@ -37,6 +70,12 @@
 | 任务／状态 | 范围和当前结果 | 依据及放行条件 |
 | --- | --- | --- |
 | EXTENSION-DEPENDENCY-BOUNDARIES／首批拆分及源码验收完成（2026-11-30） | 拆出关系只读核验，仓储集中关系及文档族查询，管理端按生命周期、业务、附件和反馈组织。扩展 CI 限制 `store` 直接调用数量和原生 API 客户端引用范围。 | [验收记录](docs/evidence/extension-dependency-boundaries-2026-11-30.md)。文档族、反馈、废止等写入领域仍待进一步分包。 |
+
+## 原生补丁重放（2026-11-30）
+
+| 任务／状态 | 范围和当前结果 | 依据及放行条件 |
+| --- | --- | --- |
+| NATIVE-PATCH-REPLAY／首批重放与本地构建通过（2026-11-30） | 登记上游 `v0.9.0` 的 M0 桥接及 `c05942701` 后三个受管原生提交。CI 重放核对树摘要及 `HEAD` 漂移。两套重放树的 Core 均在本地 Windows 构建通过。 | [验收记录](docs/evidence/native-patch-replay-2026-11-30.md)。检查点之前的其他历史补丁保留在 Git 提交和 `PATCHES.md`，远程 CI 待首次运行。 |
 
 ## DOC-VIEWER 多格式阅读引擎升级（2026-11-25）
 

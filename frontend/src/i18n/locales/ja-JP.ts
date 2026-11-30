@@ -9946,6 +9946,34 @@ pendingDraft: "リーダーを開く前に、現在の編集を完了するか�
       "notReady": "ローカルモデルマネージャーはまだ準備できていません。再試行するか model-supervisor.log を確認してください。",
       "filePickUnavailable": "LanRAG Lite のデスクトップウィンドウで GGUF ファイルを選択してください。",
     },
+    "tasks": {
+    "title": "タスクセンター",
+    "desc": "ドキュメントレビュー、添付ファイルの確認、クリーンアップ、フィードバック審査、バージョン公開の待ち項目をまとめて確認します。処理は元のキューで行います。",
+    "id": "ID",
+    "time": "日時",
+    "actions": "許可されている操作",
+    "noActions": "閲覧のみ",
+    "open": "処理へ",
+    "retry": "再試行",
+    "loading": "読み込み中…",
+    "empty": "現在 {source} はありません。",
+    "page": "{page} ページ",
+    "prev": "前へ",
+    "next": "次へ",
+    "groups": {
+      "cleanup": "クリーンアップ記録",
+      "feedback": "フィードバック審査",
+      "revisions": "バージョン公開"
+    },
+    "cleanupDesc": "クリーンアップ記録はガバナンスデータから取得します。延期とクリーンアップは元のキューで実行します。",
+    "feedbackDesc": "フィードバック審査では元のキューの承認、却下、隔離操作を使用します。",
+    "revisionsDesc": "バージョン提案と公開はリビジョン公開キューを使用します。",
+    "cleanupError": "クリーンアップ記録を読み込めません。",
+    "feedbackError": "フィードバック審査キューを読み込めません。",
+    "revisionsError": "バージョン公開キューを読み込めません。",
+    "actionReview": "レビュー日を調整",
+    "actionAttachment": "添付を確認"
+  },
     "reviews": {
       "title": "対応待ち",
       "desc": "添付ファイルの名称と本文参照の確認、および期限到来したドキュメントレビューをまとめて処理します。",
@@ -10015,7 +10043,7 @@ pendingDraft: "リーダーを開く前に、現在の編集を完了するか�
     "tabs": {
       "documents": "すべてのドキュメント",
       "cleanup": "整理待ち",
-      "reviews": "対応待ち",
+      "reviews": "タスク",
       "rules": "ナレッジベース規則"
     },
     "workspace": {

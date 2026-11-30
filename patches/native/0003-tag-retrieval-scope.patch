@@ -1,0 +1,435 @@
+From 16601c14c94ce0b688be7f72ef1fb626af442c49 Mon Sep 17 00:00:00 2001
+From: ybochuan <yan.bai.chuan@live.cn>
+Date: Sun, 29 Nov 2026 15:55:41 +0800
+Subject: [PATCH] =?UTF-8?q?feat:=20=E5=AE=8C=E6=88=90=20P5-2=20=E6=A0=87?=
+ =?UTF-8?q?=E7=AD=BE=E8=8C=83=E5=9B=B4=E6=A3=80=E7=B4=A2=E5=85=BC=E5=AE=B9?=
+ =?UTF-8?q?=E4=B8=8E=E6=B2=BB=E7=90=86=E6=A0=87=E7=AD=BE=E4=B8=AD=E6=96=87?=
+ =?UTF-8?q?=E6=98=BE=E7=A4=BA?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- 问答与 Agent 共用 Host 标签范围解析，人工标签 OR、生命周期/业务族/关系事实过滤
+
+- 未知、跨租户、跨库、空范围与 Host 不可用均 fail-closed
+
+- 治理标签/生命周期/关系中文显示与六语 i18n，保留原生标签 ID 与名称
+
+- 补充 Host/Core 定向测试、E2E 证据、候选 manifest 与 RC 文档
+
+diff --git a/internal/application/service/chat_pipeline/search_parallel.go b/internal/application/service/chat_pipeline/search_parallel.go
+index b8c8606509e161508a0b0fd001c3d6cebfdbd648..b5f6d3e63a002ab67dbdd070e5cb62ee2bde97ce 100644
+--- a/internal/application/service/chat_pipeline/search_parallel.go
++++ b/internal/application/service/chat_pipeline/search_parallel.go
+@@ -108,10 +108,15 @@ func (p *PluginSearchParallel) OnEvent(ctx context.Context,
+ 	// documents here so the policy can subtract non-active ones instead of
+ 	// refusing the whole request.
+ 	candidates := chatManage.KnowledgeIDs
++	knowledgeBaseIDs := chatManage.KnowledgeBaseIDs
++	resolvedTags := hasResolvedTagTargets(chatManage.SearchTargets)
+ 	var scopeErr error
+-	if len(candidates) == 0 {
++	if len(candidates) == 0 || resolvedTags {
+ 		candidates, scopeErr = p.enumerateAuthorizedDocuments(ctx, chatManage)
+ 	}
++	if resolvedTags {
++		knowledgeBaseIDs = chatManage.SearchTargets.GetAllKnowledgeBaseIDs()
++	}
+ 	if len(candidates) > extensionbridge.MaxRetrieveDocuments {
+ 		scopeErr = extensionbridge.ErrRetrieveScopeTooLarge
+ 	}
+@@ -123,7 +128,7 @@ func (p *PluginSearchParallel) OnEvent(ctx context.Context,
+ 		"session_id":         chatManage.SessionID,
+ 		"mode":               "rag",
+ 		"tenant_id":          chatManage.TenantID,
+-		"knowledge_base_ids": chatManage.KnowledgeBaseIDs,
++		"knowledge_base_ids": knowledgeBaseIDs,
+ 		"knowledge_ids":      candidates,
+ 		"original_query":     chatManage.Query,
+ 		"rewritten_query":    chatManage.RewriteQuery,
+@@ -223,17 +228,35 @@ func (p *PluginSearchParallel) OnEvent(ctx context.Context,
+ 	return next()
+ }
+ 
+-// enumerateAuthorizedDocuments expands plain whole-KB targets into the
+-// explicit document IDs the Bridge policy takes as its candidate set. Targets
+-// with an unresolved document or tag scope cannot be expanded to whole KBs.
++func hasResolvedTagTargets(targets types.SearchTargets) bool {
++	for _, target := range targets {
++		if target != nil && target.Type == types.SearchTargetTypeKnowledge &&
++			len(target.KnowledgeIDs) > 0 && len(target.ScopeTagIDs) > 0 && len(target.TagIDs) == 0 {
++			return true
++		}
++	}
++	return false
++}
++
++// enumerateAuthorizedDocuments converts the authorized native targets to
++// explicit candidates. Unresolved tag targets cannot be expanded to whole KBs.
+ func (p *PluginSearchParallel) enumerateAuthorizedDocuments(ctx context.Context, cm *types.ChatManage) ([]string, error) {
+-	if p.knowledgeService == nil || len(cm.SearchTargets) == 0 {
++	if len(cm.SearchTargets) == 0 {
+ 		return nil, errors.New("no authorized retrieval scope")
+ 	}
+ 	seen := map[string]bool{}
+ 	ids := []string{}
+ 	for _, target := range cm.SearchTargets {
+-		if target == nil || target.Type != types.SearchTargetTypeKnowledgeBase || len(target.KnowledgeIDs) > 0 || len(target.TagIDs) > 0 || len(target.ScopeTagIDs) > 0 {
++		if target != nil && target.Type == types.SearchTargetTypeKnowledge && len(target.KnowledgeIDs) > 0 && len(target.TagIDs) == 0 && target.TenantID == cm.TenantID {
++			for _, id := range target.KnowledgeIDs {
++				if !seen[id] {
++					seen[id] = true
++					ids = append(ids, id)
++				}
++			}
++			continue
++		}
++		if p.knowledgeService == nil || target == nil || target.Type != types.SearchTargetTypeKnowledgeBase || len(target.KnowledgeIDs) > 0 || len(target.TagIDs) > 0 || len(target.ScopeTagIDs) > 0 {
+ 			return nil, errors.New("no authorized document IDs for the requested retrieval scope")
+ 		}
+ 		docs, err := p.knowledgeService.ListKnowledgeByKnowledgeBaseID(ctx, target.KnowledgeBaseID)
+diff --git a/internal/application/service/chat_pipeline/search_parallel_bridge_test.go b/internal/application/service/chat_pipeline/search_parallel_bridge_test.go
+index e5bf079db85c48260191de53c230efc721969431..bd642a1f80bb617eb8effb2b5bcdbe8ee0d30ee3 100644
+--- a/internal/application/service/chat_pipeline/search_parallel_bridge_test.go
++++ b/internal/application/service/chat_pipeline/search_parallel_bridge_test.go
+@@ -146,3 +146,55 @@ func TestSearchParallelBridgeKeepsNoRetrievalSkip(t *testing.T) {
+ 		t.Fatalf("native no-retrieval skip changed: %+v calls=%d", err, calls)
+ 	}
+ }
++
++func TestSearchParallelBridgeUsesResolvedTagDocuments(t *testing.T) {
++	listener, err := net.Listen("tcp4", "127.0.0.1:8090")
++	if err != nil {
++		t.Skipf("8090 already owned: %v", err)
++	}
++	defer listener.Close()
++	var calls atomic.Int32
++	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++		calls.Add(1)
++		var payload struct {
++			KBIDs []string `json:"knowledge_base_ids"`
++			Docs  []string `json:"knowledge_ids"`
++		}
++		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil ||
++			r.URL.Path != "/bridge/before-retrieve" || len(payload.KBIDs) != 1 || payload.KBIDs[0] != "kb" ||
++			len(payload.Docs) != 1 || payload.Docs[0] != "tagged" {
++			t.Errorf("M2 received incorrect scope: %+v (%v)", payload, err)
++			w.WriteHeader(http.StatusBadRequest)
++			return
++		}
++		_ = json.NewEncoder(w).Encode(extensionbridge.Decision{RequestID: "tags", TenantID: 7,
++			KnowledgeBaseIDs: []string{"kb"}, KnowledgeIDs: []string{}, ExcludedDocumentIDs: payload.Docs, DenyAll: true})
++	}))
++	server.Listener.Close()
++	server.Listener = listener
++	server.Start()
++	t.Cleanup(server.Close)
++
++	plugin := &PluginSearchParallel{}
++	ctx := context.WithValue(t.Context(), types.RequestIDContextKey, "tags")
++	for _, rawDocs := range [][]string{nil, {"tagged", "other"}} {
++		cm := &types.ChatManage{
++			PipelineRequest: types.PipelineRequest{SessionID: "session", TenantID: 7,
++				KnowledgeIDs: rawDocs, SearchTargets: types.SearchTargets{{
++					Type: types.SearchTargetTypeKnowledge, TenantID: 7, KnowledgeBaseID: "kb",
++					KnowledgeIDs: []string{"tagged"}, ScopeTagIDs: []string{"historical-tag"},
++				}}},
++			PipelineState: types.PipelineState{Intent: types.IntentKBSearch},
++		}
++		result := plugin.OnEvent(ctx, types.CHUNK_SEARCH_PARALLEL, cm, func() *PluginError {
++			t.Fatal("M2 deny_all continued to native search")
++			return nil
++		})
++		if result != ErrSearchNothing {
++			t.Fatalf("expected M2 deny_all, got %+v", result)
++		}
++	}
++	if calls.Load() != 2 {
++		t.Fatalf("expected both scopes to reach M2, got %d", calls.Load())
++	}
++}
+diff --git a/internal/application/service/session_knowledge_qa.go b/internal/application/service/session_knowledge_qa.go
+index 937f3b49f54b3f4e87b3cea940278d98d3001ed3..f0bc31c6917680d7f832e86c8f3637f588654c3b 100644
+--- a/internal/application/service/session_knowledge_qa.go
++++ b/internal/application/service/session_knowledge_qa.go
+@@ -471,6 +471,7 @@ func (s *sessionService) buildSearchTargets(
+ 	caller := types.CallerFromContext(ctx)
+ 	var targets types.SearchTargets
+ 	tagIDsByKB := mergeTagScopesByKB(tagScopes)
++	localTagScope := len(tagIDsByKB) > 0 && extensionbridge.UsesLocalTagScope()
+ 
+ 	// Build a map from KB ID to TenantID for all KBs we need to process
+ 	kbTenantMap := make(map[string]uint64)
+@@ -537,16 +538,21 @@ func (s *sessionService) buildSearchTargets(
+ 	if len(knowledgeIDs) > 0 {
+ 		knowledgeList, err := s.knowledgeService.GetKnowledgeBatchWithSharedAccess(ctx, tenantID, knowledgeIDs)
+ 		if err != nil {
++			if localTagScope {
++				return nil, fmt.Errorf("resolve authorized documents for tag scope: %w", err)
++			}
+ 			logger.Warnf(ctx, "Failed to get knowledge batch for search targets: %v", err)
+ 			return targets, nil // Return what we have, don't fail
+ 		}
+ 
+ 		// Group knowledge IDs by their KB, excluding those already covered by full KB search
+ 		// Also track KB tenant IDs from knowledge items
++		authorizedIDs := make(map[string]bool, len(knowledgeList))
+ 		for _, k := range knowledgeList {
+ 			if k == nil || k.KnowledgeBaseID == "" {
+ 				continue
+ 			}
++			authorizedIDs[k.ID] = true
+ 			// Track KB -> TenantID mapping from knowledge items
+ 			if kbTenantMap[k.KnowledgeBaseID] == 0 {
+ 				kbTenantMap[k.KnowledgeBaseID] = k.TenantID
+@@ -557,6 +563,13 @@ func (s *sessionService) buildSearchTargets(
+ 			}
+ 			kbToKnowledgeIDs[k.KnowledgeBaseID] = append(kbToKnowledgeIDs[k.KnowledgeBaseID], k.ID)
+ 		}
++		if localTagScope {
++			for _, id := range knowledgeIDs {
++				if !authorizedIDs[id] {
++					return nil, extensionbridge.ErrIncompatibleTagScope
++				}
++			}
++		}
+ 
+ 		// Create SearchTargetTypeKnowledge targets for each KB with specific files
+ 		for kbID, kidList := range kbToKnowledgeIDs {
+@@ -582,10 +595,13 @@ func (s *sessionService) buildSearchTargets(
+ 			continue
+ 		}
+ 		kbTenant := resolveKBTenant(kbID)
++		kb := kbByID[kbID]
++		if localTagScope && (kb == nil || kbTenant != caller.TenantID || kb.TenantID != kbTenant) {
++			return nil, extensionbridge.ErrIncompatibleTagScope
++		}
+ 		if kbTenant == 0 {
+ 			continue
+ 		}
+-		kb := kbByID[kbID]
+ 		explicitKnowledgeIDs := uniqueNonEmptyStrings(kbToKnowledgeIDs[kbID])
+ 
+ 		useDocumentTagResolution := kb == nil || kb.Type != types.KnowledgeBaseTypeFAQ
+@@ -593,7 +609,13 @@ func (s *sessionService) buildSearchTargets(
+ 			logger.Warnf(ctx, "Knowledge base metadata missing for tag scope, kb_id=%s, using document tag resolution", kbID)
+ 		}
+ 		if useDocumentTagResolution {
+-			tagKnowledgeIDs, err := s.knowledgeService.ListKnowledgeIDsByTagIDs(ctx, kbTenant, kbID, tagIDs)
++			var tagKnowledgeIDs []string
++			var err error
++			if localTagScope {
++				tagKnowledgeIDs, err = s.resolveLocalTagDocuments(ctx, kbTenant, kbID, tagIDs, explicitKnowledgeIDs)
++			} else {
++				tagKnowledgeIDs, err = s.knowledgeService.ListKnowledgeIDsByTagIDs(ctx, kbTenant, kbID, tagIDs)
++			}
+ 			if err != nil {
+ 				return nil, fmt.Errorf("resolve knowledge IDs for tag scope kb_id=%s: %w", kbID, err)
+ 			}
+@@ -637,6 +659,23 @@ func (s *sessionService) buildSearchTargets(
+ 	return targets, nil
+ }
+ 
++func (s *sessionService) resolveLocalTagDocuments(ctx context.Context, tenant uint64, kb string, tags, explicit []string) ([]string, error) {
++	candidates := explicit
++	if len(candidates) == 0 {
++		docs, err := s.knowledgeService.ListKnowledgeByKnowledgeBaseID(types.WithExecutionTenant(ctx, tenant), kb)
++		if err != nil {
++			return nil, err
++		}
++		for _, doc := range docs {
++			if doc != nil && doc.TenantID == tenant && doc.KnowledgeBaseID == kb &&
++				doc.EnableStatus == "enabled" && doc.ParseStatus == types.ParseStatusCompleted {
++				candidates = append(candidates, doc.ID)
++			}
++		}
++	}
++	return extensionbridge.ResolveTagScope(ctx, tenant, kb, tags, uniqueNonEmptyStrings(candidates))
++}
++
+ func mergeTagScopesByKB(scopes []types.TagScope) map[string][]string {
+ 	byKB := make(map[string][]string)
+ 	seen := make(map[string]map[string]bool)
+diff --git a/internal/extensionbridge/client.go b/internal/extensionbridge/client.go
+index 664758601c32b8ee42d0454a0e1e83fe24384036..3839f5141c2f4ba3cb4c98408cf83c2ee9b4d0f2 100644
+--- a/internal/extensionbridge/client.go
++++ b/internal/extensionbridge/client.go
+@@ -31,32 +31,42 @@ var bridgeHTTPClient = &http.Client{
+ // BeforeRetrieve validates a bounded HTTP policy decision. The native adapter
+ // must enforce DenyAll and remove ExcludedDocumentIDs before forwarding results.
+ func BeforeRetrieve(ctx context.Context, payload any) (Decision, error) {
++	return retrieveDecision(ctx, "before-retrieve", "", payload)
++}
++
++func retrieveDecision(ctx context.Context, hook, bearer string, payload any) (Decision, error) {
+ 	var decision Decision
+ 	body, err := json.Marshal(payload)
+ 	if err != nil {
+-		return decision, fmt.Errorf("encode before_retrieve request: %w", err)
++		return decision, fmt.Errorf("encode %s request: %w", hook, err)
+ 	}
+ 	if len(body) > maxRetrieveBytes {
+ 		return decision, ErrRetrieveScopeTooLarge
+ 	}
+ 	request, err := http.NewRequestWithContext(ctx, http.MethodPost,
+-		"http://127.0.0.1:8090/bridge/before-retrieve", bytes.NewReader(body))
++		"http://127.0.0.1:8090/bridge/"+hook, bytes.NewReader(body))
+ 	if err != nil {
+-		return decision, fmt.Errorf("create before_retrieve request: %w", err)
++		return decision, fmt.Errorf("create %s request: %w", hook, err)
+ 	}
+ 	request.Header.Set("Content-Type", "application/json")
+ 	request.Header.Set("X-AgentRAG-Bridge-Version", "1")
++	if bearer != "" {
++		request.Header.Set("Authorization", "Bearer "+bearer)
++	}
+ 	response, err := bridgeHTTPClient.Do(request)
+ 	if err != nil {
+-		return decision, fmt.Errorf("call before_retrieve: %w", err)
++		return decision, fmt.Errorf("call %s: %w", hook, err)
+ 	}
+ 	defer response.Body.Close()
+ 	if response.StatusCode != http.StatusOK {
+-		return decision, fmt.Errorf("before_retrieve returned HTTP %d", response.StatusCode)
++		if hook == "resolve-tag-scope" && response.StatusCode == http.StatusForbidden {
++			return decision, ErrIncompatibleTagScope
++		}
++		return decision, fmt.Errorf("%s returned HTTP %d", hook, response.StatusCode)
+ 	}
+ 	data, err := io.ReadAll(io.LimitReader(response.Body, maxRetrieveBytes+1))
+ 	if err != nil {
+-		return decision, fmt.Errorf("read before_retrieve response: %w", err)
++		return decision, fmt.Errorf("read %s response: %w", hook, err)
+ 	}
+ 	return decodeDecision(data, body)
+ }
+diff --git a/internal/extensionbridge/tag_scope.go b/internal/extensionbridge/tag_scope.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..68992e09b796ac7e94b961183f12df77191e251b
+--- /dev/null
++++ b/internal/extensionbridge/tag_scope.go
+@@ -0,0 +1,50 @@
++package extensionbridge
++
++import (
++	"context"
++	"errors"
++	"os"
++	"strings"
++
++	"github.com/google/uuid"
++)
++
++// ErrIncompatibleTagScope signals an unknown or out-of-scope tag reference.
++var ErrIncompatibleTagScope = errors.New("retrieval tag scope cannot be resolved in this knowledge base")
++
++// ErrEmptyTagScope prevents an empty tag selection from becoming a full KB target.
++var ErrEmptyTagScope = errors.New("no authorized documents match the requested tag scope")
++
++// UsesLocalTagScope enables the resolver for governed SQLite deployments.
++func UsesLocalTagScope() bool {
++	return strings.EqualFold(strings.TrimSpace(os.Getenv("DB_DRIVER")), "sqlite") &&
++		(os.Getenv("AGENTRAG_MANAGEMENT_KEY") != "" || os.Getenv("AGENTRAG_BUILTIN_MCP") == "1")
++}
++
++// ResolveTagScope accepts only a nonempty subset of native-authorized documents.
++// The returned selection still requires the current before-retrieve permit.
++func ResolveTagScope(ctx context.Context, tenant uint64, kb string, tags, candidates []string) ([]string, error) {
++	if len(candidates) == 0 {
++		return nil, ErrEmptyTagScope
++	}
++	if len(candidates) > MaxRetrieveDocuments {
++		return nil, ErrRetrieveScopeTooLarge
++	}
++	key := os.Getenv("AGENTRAG_MANAGEMENT_KEY")
++	if len(key) < 32 {
++		return nil, errors.New("tag scope bridge credential unavailable")
++	}
++	trace := uuid.NewString()
++	decision, err := retrieveDecision(ctx, "resolve-tag-scope", key, map[string]any{
++		"request_id": trace, "session_id": trace, "mode": "rag",
++		"tenant_id": tenant, "knowledge_base_ids": []string{kb},
++		"knowledge_ids": candidates, "tag_scopes": map[string][]string{kb: tags},
++	})
++	if err != nil {
++		return nil, err
++	}
++	if decision.DenyAll {
++		return nil, ErrEmptyTagScope
++	}
++	return decision.KnowledgeIDs, nil
++}
+diff --git a/internal/extensionbridge/tag_scope_test.go b/internal/extensionbridge/tag_scope_test.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..6cf89728ab427f656d8ad9c9a23c5854b1de65cc
+--- /dev/null
++++ b/internal/extensionbridge/tag_scope_test.go
+@@ -0,0 +1,68 @@
++package extensionbridge
++
++import (
++	"encoding/json"
++	"errors"
++	"net/http"
++	"net/http/httptest"
++	"reflect"
++	"strings"
++	"testing"
++)
++
++func TestResolveTagScopeRejectsInvalidDecisions(t *testing.T) {
++	key := strings.Repeat("k", 32)
++	t.Setenv("AGENTRAG_MANAGEMENT_KEY", key)
++	for _, tc := range []struct {
++		name        string
++		code        int
++		allow, deny []string
++		wantErr     error
++	}{
++		{"subset", 200, []string{"doc-2"}, []string{"doc-1"}, nil},
++		{"unknown tag", 403, nil, nil, ErrIncompatibleTagScope},
++		{"empty match", 200, []string{}, []string{"doc-1", "doc-2"}, ErrEmptyTagScope},
++		{"foreign document", 200, []string{"other"}, []string{"doc-1"}, errInvalidDecision},
++		{"host failure", 503, nil, nil, nil},
++		{"host stopped", 0, nil, nil, nil},
++	} {
++		t.Run(tc.name, func(t *testing.T) {
++			s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++				var payload struct {
++					RequestID string              `json:"request_id"`
++					TenantID  uint64              `json:"tenant_id"`
++					KBIDs     []string            `json:"knowledge_base_ids"`
++					DocIDs    []string            `json:"knowledge_ids"`
++					Tags      map[string][]string `json:"tag_scopes"`
++				}
++				if err := json.NewDecoder(r.Body).Decode(&payload); err != nil ||
++					r.Header.Get("Authorization") != "Bearer "+key || r.Header.Get("X-AgentRAG-Bridge-Version") != "1" ||
++					payload.TenantID != 7 || !reflect.DeepEqual(payload.KBIDs, []string{"kb"}) ||
++					!reflect.DeepEqual(payload.DocIDs, []string{"doc-1", "doc-2"}) ||
++					!reflect.DeepEqual(payload.Tags, map[string][]string{"kb": {"old-tag"}}) {
++					t.Error("tag lookup lost its native scope or credential")
++				}
++				w.WriteHeader(tc.code)
++				if tc.code == 200 {
++					_ = json.NewEncoder(w).Encode(Decision{RequestID: payload.RequestID, TenantID: 7,
++						KnowledgeBaseIDs: []string{"kb"}, KnowledgeIDs: tc.allow, ExcludedDocumentIDs: tc.deny, DenyAll: len(tc.allow) == 0})
++				}
++			}))
++			defer s.Close()
++			routeContractTo(t, "/bridge/resolve-tag-scope", s.URL)
++			if tc.code == 0 {
++				s.Close()
++			}
++			ids, err := ResolveTagScope(t.Context(), 7, "kb", []string{"old-tag"}, []string{"doc-1", "doc-2"})
++			if tc.name == "subset" {
++				if err != nil || !reflect.DeepEqual(ids, tc.allow) {
++					t.Fatalf("expected valid subset, got %v (%v)", ids, err)
++				}
++				return
++			}
++			if ids != nil || err == nil || (tc.wantErr != nil && !errors.Is(err, tc.wantErr)) {
++				t.Fatalf("expected failure, got %v (%v)", ids, err)
++			}
++		})
++	}
++}

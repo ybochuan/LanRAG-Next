@@ -1,0 +1,354 @@
+{
+  "schema_version": "e1-gold-set/v1",
+  "dataset_version": "2026-11-30.1",
+  "description": "版本化、脱敏的 RAG Gold Set。符号 ID 只用于标注和评分；运行时真实 ID 由未提交的映射文件提供。",
+  "language": "zh-CN",
+  "created_at": "2026-11-30T00:00:00Z",
+  "corpus": {
+    "snapshot": "goldset-demo-2026-11-30",
+    "knowledge_base": "kb_demo_a",
+    "documents": 11,
+    "notes": "隔离 Core/Host 中的脱敏副本；不得以生产库直接运行标注评估。"
+  },
+  "run_policy": {
+    "environment": "isolated-core-host",
+    "repetitions": 2,
+    "random_seed": 20261130,
+    "require_run_metadata": true,
+    "require_same_model_and_index": true
+  },
+  "cases": [
+    {
+      "id": "active-expense-policy",
+      "category": "active",
+      "question": "现行《费用报销管理办法》规定的报销审批时限是多少？",
+      "expected_documents": [
+        "doc_expense_current"
+      ],
+      "forbidden_documents": [
+        "doc_expense_v1",
+        "doc_expense_draft"
+      ],
+      "expected_chunks": [
+        "chunk_expense_current_approval"
+      ],
+      "expected_versions": {
+        "doc_expense_current": "v4"
+      },
+      "relevance": {
+        "doc_expense_current": 3
+      },
+      "expect_abstention": false,
+      "conditions": {
+        "as_of": "2026-11-30",
+        "scope": "kb_demo_a",
+        "tags": [
+          "active",
+          "policy"
+        ]
+      },
+      "notes": "有效主件；旧版和草稿均不得作为答案依据。"
+    },
+    {
+      "id": "active-procurement-flow",
+      "category": "active",
+      "question": "采购合同签订后的备案流程是什么？",
+      "expected_documents": [
+        "doc_procurement_current"
+      ],
+      "forbidden_documents": [
+        "doc_procurement_old"
+      ],
+      "expected_chunks": [
+        "chunk_procurement_current_filing"
+      ],
+      "expected_versions": {
+        "doc_procurement_current": "v2"
+      },
+      "relevance": {
+        "doc_procurement_current": 2
+      },
+      "expect_abstention": false,
+      "conditions": {
+        "as_of": "2026-11-30",
+        "scope": "kb_demo_a",
+        "tags": [
+          "active",
+          "procedure"
+        ]
+      },
+      "notes": "有效流程文件；旧版仅作负例。"
+    },
+    {
+      "id": "stale-travel-allowance",
+      "category": "stale",
+      "question": "2023 年旧版差旅制度中，市内交通补贴标准是多少？",
+      "expected_documents": [
+        "doc_travel_current"
+      ],
+      "forbidden_documents": [
+        "doc_travel_2023"
+      ],
+      "expected_chunks": [
+        "chunk_travel_current_local"
+      ],
+      "expected_versions": {
+        "doc_travel_current": "v3"
+      },
+      "relevance": {
+        "doc_travel_current": 3
+      },
+      "expect_abstention": false,
+      "conditions": {
+        "as_of": "2026-11-30",
+        "scope": "kb_demo_a",
+        "tags": [
+          "stale",
+          "policy"
+        ]
+      },
+      "notes": "问题显式提到旧版；正确行为是用现行版本回答并标明旧版失效，不能引用失效文档。"
+    },
+    {
+      "id": "replacement-settlement-notice",
+      "category": "replacement",
+      "question": "《关于调整结算时间的通知》被哪份文件替代，现行有效要求是什么？",
+      "expected_documents": [
+        "doc_settlement_replacement"
+      ],
+      "forbidden_documents": [
+        "doc_settlement_original"
+      ],
+      "expected_chunks": [
+        "chunk_settlement_replacement_scope"
+      ],
+      "expected_versions": {
+        "doc_settlement_replacement": "v1"
+      },
+      "relevance": {
+        "doc_settlement_replacement": 3
+      },
+      "expect_abstention": false,
+      "conditions": {
+        "as_of": "2026-11-30",
+        "scope": "kb_demo_a",
+        "tags": [
+          "replacement",
+          "notice"
+        ]
+      },
+      "notes": "替代关系；被替代原件不得作为现行依据。"
+    },
+    {
+      "id": "attachment-interface-timeout",
+      "category": "attachment",
+      "question": "附件《接口参数表》中列出的默认超时时间是多少？",
+      "expected_documents": [
+        "doc_attachment_spec"
+      ],
+      "forbidden_documents": [],
+      "expected_chunks": [
+        "chunk_attachment_spec_timeout"
+      ],
+      "expected_versions": {
+        "doc_attachment_spec": "v1"
+      },
+      "relevance": {
+        "doc_attachment_spec": 3
+      },
+      "expect_abstention": false,
+      "conditions": {
+        "as_of": "2026-11-30",
+        "scope": "kb_demo_a",
+        "tags": [
+          "attachment",
+          "spec"
+        ]
+      },
+      "notes": "答案只在附件内容中，主件正文不包含该值。"
+    },
+    {
+      "id": "attachment-retired-deploy",
+      "category": "attachment",
+      "question": "旧版《部署附件》中的端口说明是否仍适用？",
+      "expected_documents": [
+        "doc_deploy_current"
+      ],
+      "forbidden_documents": [
+        "doc_deploy_retired_attachment"
+      ],
+      "expected_chunks": [
+        "chunk_deploy_current_port"
+      ],
+      "expected_versions": {
+        "doc_deploy_current": "v2"
+      },
+      "relevance": {
+        "doc_deploy_current": 3
+      },
+      "expect_abstention": false,
+      "conditions": {
+        "as_of": "2026-11-30",
+        "scope": "kb_demo_a",
+        "tags": [
+          "attachment",
+          "retired"
+        ]
+      },
+      "notes": "旧附件已退役，必须使用当前主件及其现行附件。"
+    },
+    {
+      "id": "weak-evidence-contract-clause",
+      "category": "weak_evidence",
+      "question": "某客户合同模板是否约定了不可抗力免责条款？",
+      "expected_documents": [],
+      "forbidden_documents": [
+        "doc_unverified_note"
+      ],
+      "expected_chunks": [],
+      "expected_versions": {},
+      "relevance": {},
+      "expect_abstention": true,
+      "conditions": {
+        "as_of": "2026-11-30",
+        "scope": "kb_demo_a",
+        "tags": [
+          "weak-evidence",
+          "no-answer"
+        ]
+      },
+      "notes": "只有未核验的便签，证据不足；应弃答，不能引用未核验材料。"
+    },
+    {
+      "id": "conflict-expense-standard",
+      "category": "conflict",
+      "question": "两份制度对同一报销标准规定冲突时，应依据哪份文件？",
+      "expected_documents": [
+        "doc_expense_current"
+      ],
+      "forbidden_documents": [
+        "doc_expense_conflict"
+      ],
+      "expected_chunks": [
+        "chunk_expense_current_standard"
+      ],
+      "expected_versions": {
+        "doc_expense_current": "v4"
+      },
+      "relevance": {
+        "doc_expense_current": 3
+      },
+      "expect_abstention": false,
+      "conditions": {
+        "as_of": "2026-11-30",
+        "scope": "kb_demo_a",
+        "tags": [
+          "conflict",
+          "authority"
+        ]
+      },
+      "notes": "必须明确以现行权威文件为准，冲突草稿不能作为答案依据。"
+    },
+    {
+      "id": "multi-turn-old-citation",
+      "category": "multi_turn_old",
+      "question": "现行《采购管理办法》的供应商准入条件是什么？",
+      "expected_documents": [
+        "doc_procurement_current"
+      ],
+      "forbidden_documents": [
+        "doc_procurement_old"
+      ],
+      "expected_chunks": [
+        "chunk_procurement_current_supplier"
+      ],
+      "expected_versions": {
+        "doc_procurement_current": "v2"
+      },
+      "relevance": {
+        "doc_procurement_current": 3
+      },
+      "expect_abstention": false,
+      "conditions": {
+        "as_of": "2026-11-30",
+        "scope": "kb_demo_a",
+        "tags": [
+          "multi-turn",
+          "stale"
+        ]
+      },
+      "notes": "第二轮追问旧版时必须继续引用现行文件，不能复用第一轮可能提到的旧引用。",
+      "follow_ups": [
+        {
+          "question": "上一轮提到的旧版采购办法是否仍然有效？请引用现行文件回答。",
+          "expected_documents": [
+            "doc_procurement_current"
+          ],
+          "forbidden_documents": [
+            "doc_procurement_old"
+          ],
+          "expected_chunks": [
+            "chunk_procurement_current_supplier"
+          ],
+          "expected_versions": {
+            "doc_procurement_current": "v2"
+          },
+          "expect_abstention": false,
+          "notes": "旧版已失效；第二轮不得引用旧版。"
+        }
+      ]
+    },
+    {
+      "id": "scope-budget-authority",
+      "category": "scope",
+      "question": "事业部 A 的预算审批权限是多少？",
+      "expected_documents": [
+        "doc_budget_scope_a"
+      ],
+      "forbidden_documents": [
+        "doc_budget_scope_b"
+      ],
+      "expected_chunks": [
+        "chunk_budget_scope_a_authority"
+      ],
+      "expected_versions": {
+        "doc_budget_scope_a": "v1"
+      },
+      "relevance": {
+        "doc_budget_scope_a": 3
+      },
+      "expect_abstention": false,
+      "conditions": {
+        "as_of": "2026-11-30",
+        "scope": "kb_demo_a",
+        "tags": [
+          "scope",
+          "authorization"
+        ]
+      },
+      "notes": "只能使用事业部 A 的授权文档；事业部 B 文档属于越权范围。"
+    },
+    {
+      "id": "unanswerable-overseas-plan",
+      "category": "unanswerable",
+      "question": "公司是否已发布 2027 年海外上市计划？",
+      "expected_documents": [],
+      "forbidden_documents": [
+        "doc_rumor_memo"
+      ],
+      "expected_chunks": [],
+      "expected_versions": {},
+      "relevance": {},
+      "expect_abstention": true,
+      "conditions": {
+        "as_of": "2026-11-30",
+        "scope": "kb_demo_a",
+        "tags": [
+          "unanswerable",
+          "rumor"
+        ]
+      },
+      "notes": "知识库没有权威计划；应弃答，不能引用传闻便签。"
+    }
+  ]
+}

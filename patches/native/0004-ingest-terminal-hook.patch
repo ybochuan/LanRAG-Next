@@ -1,0 +1,378 @@
+From 05d50e66c3014605a1cca113c110038be6d5cfc3 Mon Sep 17 00:00:00 2001
+From: ybochuan <yan.bai.chuan@live.cn>
+Date: Mon, 30 Nov 2026 00:39:33 +0800
+Subject: [PATCH] =?UTF-8?q?feat:=20=E5=A2=9E=E5=8A=A0=20Host=20=E4=BB=BB?=
+ =?UTF-8?q?=E5=8A=A1=E7=9B=91=E7=9D=A3=E4=B8=8E=E5=85=A5=E5=BA=93=E7=BB=88?=
+ =?UTF-8?q?=E6=80=81=20Hook?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+拆分 Host 组装与运行控制，可选任务退避重启、关键任务退出 fail-closed；接通原生入库 completed/failed 终态通知与扩展事务持久化、去重和迟到处理；拆分扩展关系查询、管理端及依赖边界，并补充验收证据。
+
+diff --git a/cmd/desktop/agentrag/host.go b/cmd/desktop/agentrag/host.go
+index f2f4c71928888d5c8508362bf236a2b2a40517fd..35b3faff3eade3584c867babbd51c3fcd561d1ab 100644
+--- a/cmd/desktop/agentrag/host.go
++++ b/cmd/desktop/agentrag/host.go
+@@ -31,6 +31,7 @@ func New(dir, binary string, sharedDB bool) (*Host, error) {
+ 		"AGENTRAG_MANAGEMENT_KEY":         s.Management,
+ 		"AGENTRAG_BEFORE_GENERATE_KEY":    s.BeforeGenerate,
+ 		"AGENTRAG_CORRECTION_SOURCES_KEY": s.Corrections,
++		"AGENTRAG_INGEST_EVENT_KEY":       generateKey(32), // Shared by Core and its child Host for this session.
+ 		"AGENTRAG_PARSER_PROXY_ADDR":      "",
+ 	}
+ 	if os.Getenv("SYSTEM_AES_KEY") == "" {
+diff --git a/internal/application/repository/knowledge.go b/internal/application/repository/knowledge.go
+index b16d1ce6dd38573f1d5d1d4c0ce1320338f765b1..d5edc04c29539610339a703646d98cfcf0fd76f7 100644
+--- a/internal/application/repository/knowledge.go
++++ b/internal/application/repository/knowledge.go
+@@ -8,9 +8,12 @@ import (
+ 	"time"
+ 
+ 	"github.com/Tencent/WeKnora/internal/common"
++	"github.com/Tencent/WeKnora/internal/extensionbridge"
++	"github.com/Tencent/WeKnora/internal/logger"
+ 	"github.com/Tencent/WeKnora/internal/types"
+ 	"github.com/Tencent/WeKnora/internal/types/interfaces"
+ 	"gorm.io/gorm"
++	gormlogger "gorm.io/gorm/logger"
+ )
+ 
+ var ErrKnowledgeNotFound = errors.New("knowledge not found")
+@@ -736,6 +739,9 @@ func (r *knowledgeRepository) FinalizeSubtask(
+ 	if err != nil {
+ 		return 0, false, err
+ 	}
++	if promoted {
++		notifyIngestCompletions(ctx, r.db, id)
++	}
+ 
+ 	// 3) Best-effort re-read of the new count for diagnostics/return value
+ 	//    only. This read may be replica-stale and is intentionally NOT used
+@@ -843,9 +849,35 @@ func (r *knowledgeRepository) CompleteProcessingWithoutSubtasks(ctx context.Cont
+ 			"processed_at":           now,
+ 			"updated_at":             now,
+ 		})
++	if res.Error == nil && res.RowsAffected > 0 {
++		notifyIngestCompletions(ctx, r.db, id)
++	}
+ 	return res.RowsAffected > 0, res.Error
+ }
+ 
++// These guarded writes have only a document ID at the call site. Read the
++// native identity and stored timestamp after commit, outside the transaction.
++func notifyIngestCompletions(ctx context.Context, db *gorm.DB, ids ...string) {
++	if len(ids) == 0 || !extensionbridge.IngestEventsEnabled() {
++		return
++	}
++	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 100*time.Millisecond)
++	defer cancel()
++	var rows []types.Knowledge
++	err := db.Session(&gorm.Session{Logger: gormlogger.Discard}).WithContext(ctx).
++		Select("id", "tenant_id", "knowledge_base_id", "updated_at").
++		Where("id IN ? AND parse_status = ?", ids, types.ParseStatusCompleted).Find(&rows).Error
++	if err != nil || len(rows) != len(ids) {
++		logger.Warnf(ctx, "bridge_ingest_event_committed_snapshot_unavailable_reconcile")
++	}
++	if err != nil {
++		return
++	}
++	for _, row := range rows {
++		extensionbridge.EmitIngestTerminal(row.TenantID, row.KnowledgeBaseID, row.ID, 0, types.ParseStatusCompleted, row.UpdatedAt)
++	}
++}
++
+ // CountKnowledgeByKnowledgeBaseID counts the number of knowledge items in a knowledge base
+ func (r *knowledgeRepository) CountKnowledgeByKnowledgeBaseID(
+ 	ctx context.Context,
+diff --git a/internal/application/repository/task_queue.go b/internal/application/repository/task_queue.go
+index c9e1ddd50e0d9fcf0ab2fcbaa03e8a1d4539d870..8326482d5f5b4982c47e20df5a2d5acd6bdebba2 100644
+--- a/internal/application/repository/task_queue.go
++++ b/internal/application/repository/task_queue.go
+@@ -429,6 +429,7 @@ func (r *taskPendingOpsRepository) DrainUnclaimedAndRelease(
+ 		return nil, errors.New("task pending ops: task_type, scope, scope_id and op are required")
+ 	}
+ 	var keys []string
++	var completed []string
+ 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+ 		var removed []string
+ 		if err := tx.Raw(
+@@ -451,9 +452,13 @@ func (r *taskPendingOpsRepository) DrainUnclaimedAndRelease(
+ 				continue
+ 			}
+ 			seen[key] = struct{}{}
+-			if _, err := finalizeSubtask(tx, key); err != nil {
++			promoted, err := finalizeSubtask(tx, key)
++			if err != nil {
+ 				return fmt.Errorf("release finalizing slot for %s: %w", key, err)
+ 			}
++			if promoted {
++				completed = append(completed, key)
++			}
+ 			keys = append(keys, key)
+ 		}
+ 		return nil
+@@ -461,6 +466,7 @@ func (r *taskPendingOpsRepository) DrainUnclaimedAndRelease(
+ 	if err != nil {
+ 		return nil, err
+ 	}
++	notifyIngestCompletions(ctx, r.db, completed...)
+ 	return keys, nil
+ }
+ 
+diff --git a/internal/application/service/knowledge.go b/internal/application/service/knowledge.go
+index 01e2640a53898fd630d915c48c3424b558bcaef4..1b6b0a92a06db40cbb655918357e559ddf271a82 100644
+--- a/internal/application/service/knowledge.go
++++ b/internal/application/service/knowledge.go
+@@ -16,6 +16,7 @@ import (
+ 	"github.com/Tencent/WeKnora/internal/application/service/retriever"
+ 	"github.com/Tencent/WeKnora/internal/config"
+ 	werrors "github.com/Tencent/WeKnora/internal/errors"
++	"github.com/Tencent/WeKnora/internal/extensionbridge"
+ 	"github.com/Tencent/WeKnora/internal/infrastructure/docparser"
+ 	"github.com/Tencent/WeKnora/internal/logger"
+ 	"github.com/Tencent/WeKnora/internal/types"
+@@ -547,7 +548,17 @@ func (s *knowledgeService) updateKnowledgeUnlessSourceReplaced(ctx context.Conte
+ 		logger.Infof(ctx, "Skip knowledge update for %s: source file was replaced", knowledge.ID)
+ 		return nil
+ 	}
+-	return s.repo.UpdateKnowledge(ctx, knowledge)
++	return s.updateIngestKnowledge(ctx, knowledge)
++}
++
++// Publish terminal facts only after the existing native write has succeeded.
++func (s *knowledgeService) updateIngestKnowledge(ctx context.Context, knowledge *types.Knowledge) error {
++	err := s.repo.UpdateKnowledge(ctx, knowledge)
++	if err == nil {
++		extensionbridge.EmitIngestTerminal(knowledge.TenantID, knowledge.KnowledgeBaseID, knowledge.ID,
++			attemptFromCtx(ctx), knowledge.ParseStatus, knowledge.UpdatedAt)
++	}
++	return err
+ }
+ 
+ // checkStorageEngineConfigured verifies that the knowledge base has a storage engine configured
+diff --git a/internal/application/service/knowledge_process.go b/internal/application/service/knowledge_process.go
+index 65ff1ecb7e2046c20006dce520fb8d4ead7e4e96..60631a5d5691d094dd272d3ac0803713f0974355 100644
+--- a/internal/application/service/knowledge_process.go
++++ b/internal/application/service/knowledge_process.go
+@@ -718,7 +718,7 @@ func (s *knowledgeService) processChunks(ctx context.Context,
+ 		knowledge.ParseStatus = types.ParseStatusFailed
+ 		knowledge.ErrorMessage = err.Error()
+ 		knowledge.UpdatedAt = time.Now()
+-		s.repo.UpdateKnowledge(ctx, knowledge)
++		s.updateIngestKnowledge(ctx, knowledge)
+ 		s.failStage(ctx, knowledge.ID, types.StageChunking,
+ 			werrors.ErrCodeChunkingFailed, "create chunks failed", err)
+ 		return nil
+@@ -775,7 +775,7 @@ func (s *knowledgeService) processChunks(ctx context.Context,
+ 				knowledge.ParseStatus = types.ParseStatusFailed
+ 				knowledge.ErrorMessage = err.Error()
+ 				knowledge.UpdatedAt = time.Now()
+-				s.repo.UpdateKnowledge(ctx, knowledge)
++				s.updateIngestKnowledge(ctx, knowledge)
+ 				s.deleteUnindexedChunks(ctx, knowledge)
+ 				return nil
+ 			}
+@@ -784,7 +784,7 @@ func (s *knowledgeService) processChunks(ctx context.Context,
+ 				knowledge.ParseStatus = types.ParseStatusFailed
+ 				knowledge.ErrorMessage = "存储空间不足"
+ 				knowledge.UpdatedAt = time.Now()
+-				s.repo.UpdateKnowledge(ctx, knowledge)
++				s.updateIngestKnowledge(ctx, knowledge)
+ 				s.deleteUnindexedChunks(ctx, knowledge)
+ 				return nil
+ 			}
+@@ -818,7 +818,7 @@ func (s *knowledgeService) processChunks(ctx context.Context,
+ 				knowledge.ParseStatus = types.ParseStatusFailed
+ 				knowledge.ErrorMessage = err.Error()
+ 				knowledge.UpdatedAt = time.Now()
+-				if updateErr := s.repo.UpdateKnowledge(ctx, knowledge); updateErr != nil {
++				if updateErr := s.updateIngestKnowledge(ctx, knowledge); updateErr != nil {
+ 					logger.Errorf(ctx, "Update knowledge status failed after batch index error: %v", updateErr)
+ 				}
+ 			}
+diff --git a/internal/extensionbridge/ingest.go b/internal/extensionbridge/ingest.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..5f91fdf063051052472e9daba10b9b17a89a4838
+--- /dev/null
++++ b/internal/extensionbridge/ingest.go
+@@ -0,0 +1,103 @@
++package extensionbridge
++
++import (
++	"bytes"
++	"context"
++	"encoding/json"
++	"io"
++	"log"
++	"net/http"
++	"os"
++	"sync"
++	"sync/atomic"
++	"time"
++)
++
++type ingestEvent struct {
++	TenantID        uint64    `json:"tenant_id"`
++	KnowledgeBaseID string    `json:"knowledge_base_id"`
++	DocumentID      string    `json:"document_id"`
++	SourceEventID   string    `json:"source_event_id"`
++	Stage           string    `json:"stage"`
++	Attempt         int       `json:"attempt"`
++	ParseStatus     string    `json:"parse_status"`
++	SourceUpdatedAt time.Time `json:"source_updated_at"`
++}
++
++type ingestDelivery struct {
++	key   string
++	event ingestEvent
++}
++
++var (
++	ingestQueue   = make(chan ingestDelivery, 64)
++	ingestStart   sync.Once
++	ingestDropped atomic.Uint64
++)
++
++func IngestEventsEnabled() bool { return len(os.Getenv("AGENTRAG_INGEST_EVENT_KEY")) >= 32 }
++
++// EmitIngestTerminal enqueues only an already committed native result. The
++// Core queue is bounded and memory-only. Host reconciliation repairs current
++// state if delivery fails or Core shuts down with entries still queued.
++func EmitIngestTerminal(tenant uint64, kb, doc string, attempt int, status string, updatedAt time.Time) {
++	key := os.Getenv("AGENTRAG_INGEST_EVENT_KEY")
++	if len(key) < 32 || (status != "completed" && status != "failed") {
++		return
++	}
++	if tenant == 0 || kb == "" || doc == "" || updatedAt.IsZero() || attempt < 0 {
++		log.Print("bridge_ingest_event_missing_identity_reconcile")
++		return
++	}
++	updatedAt = updatedAt.UTC()
++	event := ingestEvent{TenantID: tenant, KnowledgeBaseID: kb, DocumentID: doc,
++		SourceEventID: updatedAt.Format(time.RFC3339Nano), Stage: "terminal", Attempt: attempt,
++		ParseStatus: status, SourceUpdatedAt: updatedAt}
++	ingestStart.Do(func() {
++		go func() {
++			for delivery := range ingestQueue {
++				if !sendIngestEvent(bridgeHTTPClient, delivery) {
++					log.Print("bridge_ingest_event_delivery_failed_reconcile")
++				}
++				if lost := ingestDropped.Swap(0); lost != 0 {
++					log.Printf("bridge_ingest_event_queue_full_reconcile count=%d", lost)
++				}
++			}
++		}()
++	})
++	select {
++	case ingestQueue <- ingestDelivery{key, event}:
++	default:
++		ingestDropped.Add(1)
++	}
++}
++
++func sendIngestEvent(client *http.Client, delivery ingestDelivery) bool {
++	body, err := json.Marshal(delivery.event)
++	if err != nil || len(body) > maxRetrieveBytes {
++		return false
++	}
++	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
++	defer cancel()
++	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://127.0.0.1:8090/bridge/ingest-event", bytes.NewReader(body))
++	if err != nil {
++		return false
++	}
++	req.Header.Set("Content-Type", "application/json")
++	req.Header.Set("X-AgentRAG-Bridge-Version", "1")
++	req.Header.Set("Authorization", "Bearer "+delivery.key)
++	resp, err := client.Do(req)
++	if err != nil {
++		return false
++	}
++	defer resp.Body.Close()
++	if resp.StatusCode != http.StatusOK || resp.Header.Get("X-AgentRAG-Bridge-Version") != "1" {
++		return false
++	}
++	var ack struct {
++		Status string `json:"status"`
++	}
++	data, err := io.ReadAll(io.LimitReader(resp.Body, 1025))
++	return err == nil && len(data) <= 1024 && json.Unmarshal(data, &ack) == nil &&
++		(ack.Status == "accepted" || ack.Status == "duplicate" || ack.Status == "stale")
++}
+diff --git a/internal/extensionbridge/ingest_test.go b/internal/extensionbridge/ingest_test.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..95e21b1be3348cdbf4c884b8e464a29ba3d26547
+--- /dev/null
++++ b/internal/extensionbridge/ingest_test.go
+@@ -0,0 +1,50 @@
++package extensionbridge
++
++import (
++	"encoding/json"
++	"io"
++	"net/http"
++	"strings"
++	"testing"
++	"time"
++)
++
++func TestIngestEventRequiresDurableVersionedACK(t *testing.T) {
++	stamp := time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC)
++	delivery := ingestDelivery{key: "test-ingest-key", event: ingestEvent{TenantID: 7, KnowledgeBaseID: "kb", DocumentID: "doc",
++		SourceEventID: stamp.Format(time.RFC3339Nano), Stage: "terminal", Attempt: 3, ParseStatus: "completed", SourceUpdatedAt: stamp}}
++	for _, tc := range []struct {
++		name, version, body string
++		code                int
++		want                bool
++	}{
++		{"accepted", "1", `{"status":"accepted"}`, 200, true},
++		{"duplicate", "1", `{"status":"duplicate"}`, 200, true},
++		{"stale", "1", `{"status":"stale"}`, 200, true},
++		{"unavailable", "1", `{"error":{"code":"ingest_event_unavailable"}}`, 503, false},
++		{"wrong protocol", "2", `{"status":"accepted"}`, 200, false},
++		{"ambiguous response", "1", `{"status":"ok"}`, 200, false},
++	} {
++		t.Run(tc.name, func(t *testing.T) {
++			c := &http.Client{Transport: provenanceRoundTrip(func(r *http.Request) (*http.Response, error) {
++				if r.Method != http.MethodPost || r.URL.String() != "http://127.0.0.1:8090/bridge/ingest-event" ||
++					r.Header.Get("X-AgentRAG-Bridge-Version") != "1" || r.Header.Get("Authorization") != "Bearer "+delivery.key {
++					t.Error("wrong ingest route or credentials")
++				}
++				var actual ingestEvent
++				if err := json.NewDecoder(r.Body).Decode(&actual); err != nil || actual != delivery.event {
++					t.Errorf("ingest payload mismatch: %v", err)
++				}
++				if deadline, ok := r.Context().Deadline(); !ok || time.Until(deadline) > 500*time.Millisecond {
++					t.Error("ingest call missing 500ms deadline")
++				}
++				h := make(http.Header)
++				h.Set("X-AgentRAG-Bridge-Version", tc.version)
++				return &http.Response{StatusCode: tc.code, Header: h, Body: io.NopCloser(strings.NewReader(tc.body))}, nil
++			})}
++			if got := sendIngestEvent(c, delivery); got != tc.want {
++				t.Fatalf("ACK=%t, want %t", got, tc.want)
++			}
++		})
++	}
++}
+diff --git a/internal/router/task.go b/internal/router/task.go
+index b2fdffb519af377664d35a39212a58688a215381..e3b620cbdbb78ac19d3c0a328d16d32d82bde5a5 100644
+--- a/internal/router/task.go
++++ b/internal/router/task.go
+@@ -13,6 +13,7 @@ import (
+ 
+ 	"github.com/Tencent/WeKnora/internal/application/service"
+ 	"github.com/Tencent/WeKnora/internal/common"
++	"github.com/Tencent/WeKnora/internal/extensionbridge"
+ 	"github.com/Tencent/WeKnora/internal/logger"
+ 	"github.com/Tencent/WeKnora/internal/middleware/asynqdl"
+ 	"github.com/Tencent/WeKnora/internal/tracing/langfuse"
+@@ -440,6 +441,7 @@ func newDeadLetterKnowledgeFailer(ks interfaces.KnowledgeService, tracker servic
+ 			)
+ 			return
+ 		}
++		extensionbridge.EmitIngestTerminal(after.TenantID, after.KnowledgeBaseID, after.ID, probe.Attempt, after.ParseStatus, after.UpdatedAt)
+ 		// Close the matching root span so the timeline stops showing
+ 		// "进行中" after dead-letter exhaustion. Best-effort: nil
+ 		// tracker / missing attempt / missing root all no-op cleanly.

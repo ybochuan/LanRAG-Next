@@ -86,7 +86,7 @@
           <td class="cleanup-status"><t-tag variant="light" size="small" :theme="cleanupStatusTheme(task.effective_status)">{{ cleanupStatusLabel(task.effective_status) }}</t-tag><small v-if="task.effective_status==='failed'" class="cleanup-reason">{{ cleanupFailureReason(task) }}</small></td>
           <td class="cleanup-actions">
            <t-button v-if="data?.can_write && (task.effective_status==='pending_cleanup'||task.effective_status==='awaiting_confirmation'||task.effective_status==='failed')" variant="outline" size="small" :disabled="cleanupChanging" @click="holdCleanup(task)">{{ $t('workbench.cleanup.hold90') }}</t-button>
-           <t-popconfirm v-if="data?.can_write && (task.can_confirm || task.can_cleanup_now)" :content="task.can_confirm ? $t('workbench.cleanup.confirmDescription') : $t('workbench.cleanup.confirmNowDescription')" theme="danger" @confirm="cleanupTask(task)"><t-button theme="danger" variant="outline" size="small" :disabled="cleanupChanging">{{ task.can_confirm ? (task.effective_status==='failed' ? $t('workbench.cleanup.retryClean') : $t('workbench.cleanup.cleanRecord')) : $t('workbench.cleanup.cleanNow') }}</t-button></t-popconfirm>
+           <t-popconfirm v-if="cleanupSelectable(task)" :content="$t('workbench.cleanup.confirmDescription')" theme="danger" @confirm="confirmCleanup(task)"><t-button theme="danger" variant="outline" size="small" :disabled="cleanupChanging">{{ task.effective_status==='failed' ? $t('workbench.cleanup.retryClean') : $t('workbench.cleanup.cleanRecord') }}</t-button></t-popconfirm>
           </td>
          </tr>
          <tr v-if="!cleanupItems.length"><td colspan="6" class="empty">{{ $t('workbench.cleanup.empty') }}</td></tr>
@@ -118,13 +118,13 @@
         <template v-for="group in documentGroups" :key="group.parent?.document_id || 'orphan'">
          <tr v-if="group.parent" class="document-row">
           <td class="document-main-cell"><div class="document-title-row">
-           <t-button v-if="group.children.length" variant="text" size="small" shape="square" class="tree-toggle" :aria-label="isDocumentExpanded(group.parent.document_id) ? $t('workbench.list.collapseAttachments') : $t('workbench.list.expandAttachments')" :aria-expanded="isDocumentExpanded(group.parent.document_id)" :aria-controls="'document-attachments-'+group.parent.document_id" @click.stop="toggleDocument(group.parent.document_id)">
+           <t-button v-if="group.count" variant="text" size="small" shape="square" class="tree-toggle" :aria-label="isDocumentExpanded(group.parent.document_id) ? $t('workbench.list.collapseAttachments') : $t('workbench.list.expandAttachments')" :aria-expanded="isDocumentExpanded(group.parent.document_id)" :aria-controls="'document-attachments-'+group.parent.document_id" @click.stop="toggleDocument(group.parent.document_id)">
             <t-icon :name="isDocumentExpanded(group.parent.document_id) ? 'chevron-down' : 'chevron-right'" size="16px" />
            </t-button>
            <span v-else class="tree-toggle-spacer" aria-hidden="true"></span>
            <t-button variant="text" class="document-link" @click="openDocument(group.parent.document_id,group.parent.title,'life',kb,$event)">{{ group.parent.title || group.parent.document_id }}</t-button>
            <t-tooltip v-if="group.parent.mapping_status" :content="mappingTagHint(group.parent.mapping_status)" placement="top"><t-tag variant="light" size="small" :theme="mappingTagTheme(group.parent.mapping_status)" class="annex-tag" :aria-label="$t('workbench.lifecycle.attachmentAria',{hint:mappingTagHint(group.parent.mapping_status)})">{{ $t('workbench.lifecycle.attachmentTag') }}</t-tag></t-tooltip>
-           <span v-if="group.children.length" class="attachment-count">{{ $t('workbench.list.attachmentCount',{n:group.children.length}) }}</span>
+           <span v-if="group.count" class="attachment-count">{{ $t('workbench.list.attachmentCount',{n:group.count}) }}</span>
           </div>
            <div class="document-compact-meta">
             <t-tag class="compact-state" variant="light" size="small" :theme="stateTagTheme(group.parent.state)">{{ label(group.parent.state) }}</t-tag>
@@ -135,8 +135,8 @@
           <td class="document-secondary document-family">{{ group.parent.business_family?.label || $t('workbench.list.unassigned') }}</td>
           <td class="document-secondary document-effective" :title="date(group.parent.annotations.effective_until)">{{ day(group.parent.annotations.effective_until) }}</td>
          </tr>
-         <tr v-else class="orphan-group-row"><td colspan="4"><div class="orphan-group-heading"><t-icon name="attach" size="14px" /><span>{{ $t('workbench.list.orphanAttachments') }}</span><span class="attachment-count">{{ $t('workbench.list.attachmentCount',{n:group.children.length}) }}</span></div></td></tr>
-         <tr v-if="group.children.length" class="attachment-expand-row">
+         <tr v-else class="orphan-group-row"><td colspan="4"><div class="orphan-group-heading"><t-icon name="attach" size="14px" /><t-button v-if="serverDocumentList" variant="text" size="small" :aria-expanded="isGroupExpanded(group)" aria-controls="document-attachments-orphan" @click="toggleDocument('')">{{ $t('workbench.list.orphanAttachments') }}</t-button><span v-else>{{ $t('workbench.list.orphanAttachments') }}</span><span class="attachment-count">{{ $t('workbench.list.attachmentCount',{n:group.count}) }}</span></div></td></tr>
+         <tr v-if="group.count" class="attachment-expand-row">
           <td colspan="4" class="attachment-expand-cell">
            <div :id="'document-attachments-'+(group.parent?.document_id || 'orphan')" class="attachment-expand-body" :class="{ 'is-collapsed': !isGroupExpanded(group) }" :aria-hidden="!isGroupExpanded(group)" :inert="!isGroupExpanded(group)">
             <div class="attachment-expand-inner">
@@ -159,6 +159,11 @@
               <div class="attachment-child-family">{{ child.business_family?.label || $t('workbench.list.unassigned') }}</div>
               <div class="attachment-child-effective" :title="date(child.annotations.effective_until)">{{ day(child.annotations.effective_until) }}</div>
              </div>
+             <div v-if="group.page?.busy" class="document-page-status" role="status">{{ $t('workbench.lifecycle.loadingMore') }}</div>
+             <div v-else-if="group.page?.error" class="document-page-status" role="alert">
+              {{ $t('workbench.lifecycle.loadMoreError') }} <t-button size="small" variant="outline" @click="loadDocumentAttachments(group.parent?.document_id || '')">{{ $t('workbench.lifecycle.retryLoad') }}</t-button>
+             </div>
+             <t-button v-else-if="group.page?.next" size="small" variant="outline" @click="loadDocumentAttachments(group.parent?.document_id || '')">{{ $t('workbench.cleanup.next') }}</t-button>
             </div>
            </div>
           </td>
@@ -176,8 +181,8 @@
     </section>
     </template>
      <section v-if="tab==='reviews'" id="panel-reviews" class="panel" role="tabpanel" aria-labelledby="tab-reviews">
-      <div class="section-heading panel-toolbar"><h2>{{ $t('workbench.reviews.title') }}</h2><t-button variant="outline" :loading="reviewBusy" @click="loadReviews">{{ $t('workbench.common.refresh') }}</t-button></div>
-      <p>{{ $t('workbench.reviews.desc') }}</p>
+      <div class="section-heading panel-toolbar"><h2>{{ $t('workbench.tasks.title') }}</h2><t-button variant="outline" :loading="taskBusy" @click="refreshTasks">{{ $t('workbench.common.refresh') }}</t-button></div>
+      <p>{{ $t('workbench.tasks.desc') }}</p>
       <t-alert v-if="reviewError" theme="error" role="alert">{{ reviewError }}</t-alert>
       <p v-if="reviewBusy" role="status">{{ $t('workbench.reviews.loading') }}</p>
       <template v-else>
@@ -229,6 +234,39 @@
         </template>
         <p v-else class="empty">{{ $t('workbench.reviews.empty') }}</p>
         <p v-if="reviewsTruncated">{{ $t('workbench.reviews.truncated') }}</p><p class="source-note">{{ $t('workbench.reviews.note') }}</p>
+         </div>
+        </div>
+       </section>
+       <section v-for="queue in taskQueues" :key="queue.key" class="task-section" :aria-labelledby="queue.key + '-task-heading'">
+        <div class="task-section-header" role="button" tabindex="0" :aria-expanded="!isTaskSectionCollapsed(queue.key)" :aria-controls="queue.key + '-task-body'" @click="toggleTaskSection(queue.key)" @keydown.enter.prevent="toggleTaskSection(queue.key)" @keydown.space.prevent="toggleTaskSection(queue.key)">
+         <t-icon :name="queue.icon" size="14px" />
+         <h3 :id="queue.key + '-task-heading'" class="task-section-title">{{ $t(queue.titleKey) }}</h3>
+         <span v-if="queue.total" class="task-section-count">{{ queue.total }}</span>
+         <t-icon class="task-section-toggle" :class="{ 'is-collapsed': isTaskSectionCollapsed(queue.key) }" name="chevron-down" size="14px" />
+        </div>
+        <div :id="queue.key + '-task-body'" class="task-section-body" :class="{ 'is-collapsed': isTaskSectionCollapsed(queue.key) }" :aria-hidden="isTaskSectionCollapsed(queue.key)" :inert="isTaskSectionCollapsed(queue.key)">
+         <div class="task-section-inner">
+          <p class="source-note">{{ $t(queue.descKey) }}</p>
+          <t-alert v-if="queue.error" theme="error" role="alert">{{ queue.error }} <t-button variant="text" size="small" @click="retryTaskQueue(queue.key)">{{ $t('workbench.tasks.retry') }}</t-button></t-alert>
+          <p v-else-if="queue.loading" role="status">{{ $t('workbench.tasks.loading') }}</p>
+          <template v-else-if="queue.items.length">
+           <div class="task-group">
+            <article v-for="item in queue.items" :key="item.key" class="task-item">
+             <div class="task-item-main">
+              <div class="task-item-title"><strong>{{ item.title }}</strong><t-tag variant="light" size="small" :theme="item.statusTheme">{{ item.status }}</t-tag></div>
+              <small>{{ $t('workbench.tasks.id') }}: {{ item.id }}<template v-if="item.time"> · {{ $t('workbench.tasks.time') }}: {{ item.time }}</template></small>
+              <small>{{ $t('workbench.tasks.actions') }}: <template v-if="item.actions.length">{{ item.actions.join(' · ') }}</template><template v-else>{{ $t('workbench.tasks.noActions') }}</template></small>
+             </div>
+             <t-button variant="outline" size="small" @click="openTaskRecord(queue.key,item)">{{ $t('workbench.tasks.open') }}</t-button>
+            </article>
+           </div>
+           <div class="task-pager">
+            <t-button variant="text" size="small" :disabled="queue.page<=1" @click="moveTaskQueue(queue.key,-1)">{{ $t('workbench.tasks.prev') }}</t-button>
+            <span class="task-section-count">{{ $t('workbench.tasks.page', { page: queue.page }) }}</span>
+            <t-button variant="text" size="small" :disabled="!queue.hasMore" @click="moveTaskQueue(queue.key,1)">{{ $t('workbench.tasks.next') }}</t-button>
+           </div>
+          </template>
+          <p v-else class="empty">{{ $t('workbench.tasks.empty', { source: $t(queue.titleKey) }) }}</p>
          </div>
         </div>
        </section>
@@ -322,11 +360,11 @@ import { computed, defineAsyncComponent, nextTick, onMounted, onBeforeUnmount, r
 import { MessagePlugin } from 'tdesign-vue-next'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { documentActivity, documentTitle, type BusinessAction } from '@/api/business'
+import { documentActivity, documentTitle, list as listBusiness, type BusinessAction, type BusinessRecord } from '@/api/business'
 import type { FamilyActivity } from '@/api/families'
 import { loadLineageGraph } from '@/api/lineage'
 import { correctionRoute } from '../feedback/model'
-import { actionLabel, httpStatus, statusLabel } from '../business/model'
+import { actionLabel, actionsFor, httpStatus, shortID, statusLabel } from '../business/model'
 import { listKnowledgeBases } from '@/api/knowledge-base'
 import * as api from '@/api/lifecycle'
 import ResourceIcon from '@/components/icons/ResourceIcon.vue'
@@ -395,27 +433,61 @@ const documentColumns=[
 ] as const
 type DocumentSortKey=(typeof documentColumns)[number]['key']
 const sortKey=ref<DocumentSortKey>('title'),sortDirection=ref<1|-1>(1)
+const serverDocumentList=computed(()=>data.value?.list_mode==='main')
+const documentSort=():api.WorkbenchSort=>({by:sortKey.value,order:sortDirection.value===1?'asc':'desc'})
 const documentSortValue=(row:api.DocumentRow,key:DocumentSortKey)=>{
  if(key==='title')return (row.title||row.document_id).toLocaleLowerCase()
  if(key==='state')return stateLabel(row.state,t)
  if(key==='family')return row.business_family?.label||''
  return row.annotations.effective_until||''
 }
-const sortedDocuments=computed(()=>allDocuments.value.filter(row=>!row.parent_document_id).sort((left,right)=>documentSortValue(left,sortKey.value).localeCompare(documentSortValue(right,sortKey.value),locale.value)*sortDirection.value))
+const sortedDocuments=computed(()=>serverDocumentList.value?allDocuments.value:allDocuments.value.filter(row=>!row.parent_document_id).sort((left,right)=>documentSortValue(left,sortKey.value).localeCompare(documentSortValue(right,sortKey.value),locale.value)*sortDirection.value))
 const attachmentRows=computed(()=>allDocuments.value.filter(row=>!!row.parent_document_id))
-const mainDocumentCount=computed(()=>sortedDocuments.value.length)
-const attachmentCount=computed(()=>attachmentRows.value.length)
+const mainDocumentCount=computed(()=>serverDocumentList.value?documentTotal.value:sortedDocuments.value.length)
+const attachmentCount=computed(()=>serverDocumentList.value?(data.value?.attachment_total??0)+(data.value?.orphan_total??0):attachmentRows.value.length)
 const expandedDocumentIDs=ref<Set<string>>(new Set())
+interface DocumentAttachmentPage {rows:api.DocumentRow[];next:number;busy:boolean;error:boolean}
+const attachmentPages=shallowRef(new Map<string,DocumentAttachmentPage>())
+let attachmentQueryVersion=0
 const isDocumentExpanded=(id:string)=>expandedDocumentIDs.value.has(id)
 function toggleDocument(id:string){
  const next=new Set(expandedDocumentIDs.value)
  if(next.has(id))next.delete(id)
- else next.add(id)
+ else{
+  next.add(id)
+  if(serverDocumentList.value&&!attachmentPages.value.has(id))void loadDocumentAttachments(id)
+ }
  expandedDocumentIDs.value=next
 }
-interface DocumentGroup { parent: api.DocumentRow | null; children: api.DocumentRow[] }
+async function loadDocumentAttachments(id:string){
+ if(!serverDocumentList.value)return
+ const scope=kb.value,version=attachmentQueryVersion
+ const current=attachmentPages.value.get(id)??{rows:[],next:1,busy:false,error:false}
+ if(!scope||!current.next||current.busy)return
+ attachmentPages.value=new Map(attachmentPages.value).set(id,{...current,busy:true,error:false})
+ try{
+  const page=await api.overviewAttachments(scope,id,current.next,titleQuery.value.trim())
+  if(version!==attachmentQueryVersion||scope!==kb.value)return
+  const known=new Set(current.rows.map(row=>row.document_id))
+  const next=page.documents.length&&page.page*page.page_size<page.total?page.page+1:0
+  attachmentPages.value=new Map(attachmentPages.value).set(id,{rows:[...current.rows,...page.documents.filter(row=>!known.has(row.document_id))],next,busy:false,error:false})
+ }catch{
+  if(version===attachmentQueryVersion&&scope===kb.value)attachmentPages.value=new Map(attachmentPages.value).set(id,{...current,busy:false,error:true})
+ }
+}
+interface DocumentGroup { parent:api.DocumentRow|null; children:api.DocumentRow[]; count:number; page?:DocumentAttachmentPage }
 const attachmentSortValue=(row:api.DocumentRow)=>String(row.attachment_sequence ?? 0).padStart(6,'0')+' '+(row.annex_original||row.title||row.document_id)
 const documentGroups=computed<DocumentGroup[]>(()=>{
+ if(serverDocumentList.value){
+  const groups:DocumentGroup[]=allDocuments.value.map(parent=>{
+   const page=attachmentPages.value.get(parent.document_id)
+   return {parent,children:page?.rows??[],count:parent.attachment_count??0,page}
+  })
+  const count=data.value?.orphan_total??0
+  const page=attachmentPages.value.get('')
+  if(count)groups.push({parent:null,children:page?.rows??[],count,page})
+  return groups
+ }
  const byParent=new Map<string,api.DocumentRow[]>()
  for(const row of attachmentRows.value){
   const parent=row.parent_document_id
@@ -424,20 +496,24 @@ const documentGroups=computed<DocumentGroup[]>(()=>{
   list.push(row)
   byParent.set(parent,list)
  }
- const groups:DocumentGroup[]=sortedDocuments.value.map(parent=>({parent,children:(byParent.get(parent.document_id)||[]).sort((left,right)=>attachmentSortValue(left).localeCompare(attachmentSortValue(right),locale.value))}))
+ const groups:DocumentGroup[]=sortedDocuments.value.map(parent=>{
+  const children=(byParent.get(parent.document_id)||[]).sort((left,right)=>attachmentSortValue(left).localeCompare(attachmentSortValue(right),locale.value))
+  return {parent,children,count:children.length}
+ })
  const attachedParents=new Set(groups.flatMap(group=>group.parent?[group.parent.document_id]:[]))
  const orphans=attachmentRows.value.filter(row=>!row.parent_document_id||!attachedParents.has(row.parent_document_id)).sort((left,right)=>attachmentSortValue(left).localeCompare(attachmentSortValue(right),locale.value))
- if(orphans.length)groups.push({parent:null,children:orphans})
+ if(orphans.length)groups.push({parent:null,children:orphans,count:orphans.length})
  return groups
 })
-const isGroupExpanded=(group:DocumentGroup)=>!group.parent||isDocumentExpanded(group.parent.document_id)
+const isGroupExpanded=(group:DocumentGroup)=>!group.parent&&!serverDocumentList.value||isDocumentExpanded(group.parent?.document_id||'')
 function attachmentMatchesQuery(row:api.DocumentRow){
+ if(serverDocumentList.value)return !!row.search_match
  const query=titleQuery.value.trim().toLocaleLowerCase()
  if(!query)return false
  return [row.title,row.native_title,row.display_name,row.annex_original,row.document_id].some(value=>String(value||'').toLocaleLowerCase().includes(query))
 }
 watch([titleQuery,allDocuments],()=>{
- if(!titleQuery.value.trim())return
+ if(serverDocumentList.value||!titleQuery.value.trim())return
  const next=new Set(expandedDocumentIDs.value)
  for(const row of attachmentRows.value){
   if(row.parent_document_id&&attachmentMatchesQuery(row))next.add(row.parent_document_id)
@@ -447,6 +523,7 @@ watch([titleQuery,allDocuments],()=>{
 function sortDocuments(key:DocumentSortKey){
  if(sortKey.value===key)sortDirection.value=sortDirection.value===1?-1:1
  else{sortKey.value=key;sortDirection.value=1}
+ if(serverDocumentList.value)void loadOverview()
 }
 const sortMark=(key:DocumentSortKey)=>sortKey.value===key?(sortDirection.value===1?' ↑':' ↓'):' ↕'
 const reviewItems=ref<api.ReviewAlert[]>([]),reviewError=ref(''),reviewBusy=ref(false),reviewsTruncated=ref(false),reviewsLoaded=ref(false)
@@ -470,7 +547,7 @@ const cleanupSelected=ref<Set<string>>(new Set())
 const cleanupBatchMessage=ref('')
 const cleanupSelectedItems=computed(()=>cleanupItems.value.filter(task=>cleanupSelected.value.has(task.document_id)))
 const cleanupSelectionCount=computed(()=>cleanupSelected.value.size)
-function cleanupSelectable(task:api.CleanupTask){return !!data.value?.can_write&&(task.can_confirm||task.can_cleanup_now)}
+function cleanupSelectable(task:api.CleanupTask){return !!data.value?.can_write&&task.can_confirm}
 const cleanupSelectableItems=computed(()=>cleanupItems.value.filter(task=>cleanupSelectable(task)))
 const cleanupPageAllSelected=computed(()=>cleanupSelectableItems.value.length>0&&cleanupSelectableItems.value.every(task=>cleanupSelected.value.has(task.document_id)))
 const cleanupPageIndeterminate=computed(()=>{
@@ -494,12 +571,11 @@ function toggleCleanupPageSelection(checked:boolean){
  cleanupSelected.value=next
 }
 function clearCleanupSelection(){cleanupSelected.value=new Set()}
-function cleanupTask(task:api.CleanupTask){return changeCleanup(task,task.can_confirm?'confirm':'confirm_now')}
 function cleanupFailureReason(task:api.CleanupTask){
- if(!task.can_confirm)return task.can_cleanup_now?t('workbench.cleanup.failureNoConfirmCanNow'):t('workbench.cleanup.failureNoConfirmCant')
+ if(!task.can_confirm)return t('workbench.cleanup.failureNoConfirmCant')
  const reason=task.last_error
  if(reason?.startsWith('business family still references document'))return t('workbench.cleanup.failureFamily')
- if(reason?.includes('FOREIGN KEY constraint failed'))return t('workbench.cleanup.failureForeignKey')
+ if(reason?.startsWith('governance workflow still references document')||reason?.includes('FOREIGN KEY constraint failed'))return t('workbench.cleanup.failureForeignKey')
  return t('workbench.cleanup.failureGeneric')
 }
 const cleanupStatusLabel=(status:string)=>{const key=({pending_cleanup:'workbench.cleanup.statusPending',awaiting_confirmation:'workbench.cleanup.statusAwaiting',held:'workbench.cleanup.statusHeld',failed:'workbench.cleanup.statusFailed',cleaned:'workbench.cleanup.statusCleaned',cancelled:'workbench.cleanup.statusCancelled'} as Record<string,string>)[status];return key?t(key):status}
@@ -511,7 +587,7 @@ const cleanupActionCount=computed(()=>{
 const cleanupFilter=ref<api.CleanupStatus|''>('')
 const cleanupFilterOptions=[{label:t('workbench.cleanup.filterAll'),value:''},...(['awaiting_confirmation','failed','pending_cleanup','held'] as const).map(value=>({label:cleanupStatusLabel(value),value}))]
 const reviewSort=ref<'asc'|'desc'>('asc')
-type TaskSectionKey='attachments'|'reviews'
+type TaskSectionKey='attachments'|'reviews'|'cleanup'|'feedback'|'revisions'
 const collapsedTaskSections=ref<Set<TaskSectionKey>>(new Set())
 const isTaskSectionCollapsed=(key:TaskSectionKey)=>collapsedTaskSections.value.has(key)
 function toggleTaskSection(key:TaskSectionKey){
@@ -525,6 +601,31 @@ const sortedReviewItems=computed(()=>[...reviewItems.value].sort((a,b)=>{
   const cmp=left<right?-1:left>right?1:String(a.alert_id).localeCompare(String(b.alert_id))
   return reviewSort.value==='asc'?cmp:-cmp
 }))
+type TaskQueueKey='cleanup'|'feedback'|'revisions'
+interface TaskQueueCard{key:string;title:string;status:string;statusTheme:string;id:string;time:string;actions:string[];recordId:string}
+interface TaskQueueView{key:TaskQueueKey;titleKey:string;descKey:string;icon:string;page:number;loading:boolean;error:string;hasMore:boolean;total:number;items:TaskQueueCard[]}
+const taskPageSize=20
+const taskCleanupItems=ref<api.CleanupTask[]>([]),taskCleanupTotal=ref(0),taskCleanupPage=ref(1),taskCleanupLoading=ref(false),taskCleanupError=ref('')
+const taskFeedbackItems=ref<BusinessRecord[]>([]),taskFeedbackPage=ref(1),taskFeedbackHasMore=ref(false),taskFeedbackLoading=ref(false),taskFeedbackError=ref('')
+const taskRevisionItems=ref<BusinessRecord[]>([]),taskRevisionPage=ref(1),taskRevisionHasMore=ref(false),taskRevisionLoading=ref(false),taskRevisionError=ref('')
+const taskCleanupFence=requestFence(),taskFeedbackFence=requestFence(),taskRevisionFence=requestFence()
+const taskQueuesLoaded=ref(false)
+const taskBusy=computed(()=>reviewBusy.value||taskCleanupLoading.value||taskFeedbackLoading.value||taskRevisionLoading.value)
+function taskStatusTheme(status:string){return ({pending_review:'warning',needs_evidence:'warning',received:'primary',approved:'primary',publishing:'primary',publish_failed:'danger',indexed:'warning',active:'success',published:'success',rejected:'danger',quarantined:'danger',withdrawn:'default',superseded:'default'} as Record<string,string>)[status]||'default'}
+function taskExcerpt(value?:string){const line=(value||'').split('\n').map(item=>item.trim()).find(Boolean);return line?line.slice(0,80):''}
+function cleanupTaskActions(task:api.CleanupTask){
+ if(!data.value?.can_write)return []
+ const status=task.effective_status
+ if(status!=='pending_cleanup'&&status!=='awaiting_confirmation'&&status!=='failed')return []
+ const labels=[t('workbench.cleanup.hold90')]
+ if(task.can_confirm)labels.push(status==='failed'?t('workbench.cleanup.retryClean'):t('workbench.cleanup.cleanRecord'))
+ return labels
+}
+const taskQueues=computed<TaskQueueView[]>(()=>[
+ {key:'cleanup',titleKey:'workbench.tasks.groups.cleanup',descKey:'workbench.tasks.cleanupDesc',icon:'delete',page:taskCleanupPage.value,loading:taskCleanupLoading.value,error:taskCleanupError.value,hasMore:taskCleanupPage.value*taskPageSize<taskCleanupTotal.value,total:taskCleanupTotal.value,items:taskCleanupItems.value.map(task=>({key:task.document_id,title:task.title||task.document_id,status:cleanupStatusLabel(task.effective_status),statusTheme:cleanupStatusTheme(task.effective_status),id:shortID(task.document_id),time:task.cleanup_due_at?date(task.cleanup_due_at):'',actions:cleanupTaskActions(task),recordId:task.document_id}))},
+ {key:'feedback',titleKey:'workbench.tasks.groups.feedback',descKey:'workbench.tasks.feedbackDesc',icon:'chat',page:taskFeedbackPage.value,loading:taskFeedbackLoading.value,error:taskFeedbackError.value,hasMore:taskFeedbackHasMore.value,total:0,items:taskFeedbackItems.value.map(row=>({key:row.id,title:row.topic||taskExcerpt(row.text)||shortID(row.id),status:statusLabel(row.status,t),statusTheme:taskStatusTheme(row.status),id:shortID(row.id),time:row.submitted_at||row.ready_at?date(row.submitted_at||row.ready_at):'',actions:actionsFor('feedback',row,!!data.value?.can_write).map(action=>actionLabel(action,t)),recordId:row.id}))},
+ {key:'revisions',titleKey:'workbench.tasks.groups.revisions',descKey:'workbench.tasks.revisionsDesc',icon:'file-copy',page:taskRevisionPage.value,loading:taskRevisionLoading.value,error:taskRevisionError.value,hasMore:taskRevisionHasMore.value,total:0,items:taskRevisionItems.value.map(row=>({key:row.id,title:row.split_title||taskExcerpt(row.proposed_patch)||shortID(row.id),status:statusLabel(row.status,t),statusTheme:taskStatusTheme(row.status),id:shortID(row.id),time:row.effective_at||row.ready_at?date(row.effective_at||row.ready_at):'',actions:actionsFor('revision',row,!!data.value?.can_write).map(action=>actionLabel(action,t)),recordId:row.id}))},
+])
 const ruleForm=reactive<api.Rules>({effective_delay_days:0,valid_days:0,review_days:0}),ruleError=ref(''),ruleSuccess=ref(false),savingRules=ref(false)
 const ruleBase=ref<{revision:number;token:string;rules:api.Rules}>()
 const ruleDirty=computed(()=>{
@@ -639,9 +740,11 @@ async function loadOverview(){
  clearTimeout(searchTimer)
  const token=listFence.begin(),scope=kb.value,ruleVersion=ruleSnapshotVersion
  if(!scope)return
+ attachmentQueryVersion++
+ attachmentPages.value=new Map()
  busy.value=true;error.value='';documentPageBusy.value=false;documentPageError.value='';nextDocumentPage.value=0
  try{
-  const first=await api.overview(scope,1,filter.value,titleQuery.value.trim(),documentPageSize)
+  const first=await api.overview(scope,1,filter.value,titleQuery.value.trim(),documentPageSize,tab.value==='documents'?documentSort():undefined)
   if(!listFence.current(token))return
   const rows=first.documents||[]
   const savedRules=ruleVersion!==ruleSnapshotVersion ? data.value : undefined
@@ -649,6 +752,7 @@ async function loadOverview(){
   allDocuments.value=rows
   documentTotal.value=first.total
   nextDocumentPage.value=rows.length && rows.length<first.total ? 2 : 0
+  restoreExpandedAttachments(rows)
   if(!ruleDirty.value && !savingRules.value)resetRuleForm()
  }catch(e){
   if(listFence.current(token)){
@@ -663,16 +767,24 @@ async function loadMoreDocuments(){
  const token=listFence.begin()
  documentPageBusy.value=true;documentPageError.value=''
  try{
-  const more=await api.overview(scope,page,filter.value,titleQuery.value.trim(),documentPageSize)
+  const more=await api.overview(scope,page,filter.value,titleQuery.value.trim(),documentPageSize,serverDocumentList.value?documentSort():undefined)
   if(!listFence.current(token))return
   const rows=more.documents||[]
   const existing=new Set(allDocuments.value.map(row=>row.document_id))
   allDocuments.value=[...allDocuments.value,...rows.filter(row=>!existing.has(row.document_id))]
   documentTotal.value=more.total
   nextDocumentPage.value=rows.length && page*(more.page_size||documentPageSize)<more.total ? page+1 : 0
+  restoreExpandedAttachments(rows)
  }catch{
   if(listFence.current(token))documentPageError.value=t('workbench.lifecycle.loadMoreError')
  }finally{if(listFence.current(token))documentPageBusy.value=false}
+}
+function restoreExpandedAttachments(rows:api.DocumentRow[]){
+ if(!serverDocumentList.value)return
+ for(const row of rows){
+  if(row.attachment_count&&isDocumentExpanded(row.document_id)&&!attachmentPages.value.has(row.document_id))void loadDocumentAttachments(row.document_id)
+ }
+ if(data.value?.orphan_total&&isDocumentExpanded('')&&!attachmentPages.value.has(''))void loadDocumentAttachments('')
 }
 function onDocumentScroll(){
  const scroller=documentScroller.value
@@ -690,6 +802,66 @@ async function loadReviews(){
  if(taskResult.status==='fulfilled')attachmentTaskList.value=taskResult.value
  else attachmentTaskError.value=t('workbench.lifecycle.attachmentTasksError')
  reviewsLoaded.value=true;reviewBusy.value=false
+}
+async function loadTaskCleanup(page=taskCleanupPage.value){
+ const token=taskCleanupFence.begin(),scope=kb.value
+ if(!scope)return
+ taskCleanupLoading.value=true;taskCleanupError.value=''
+ try{
+  const result=await api.cleanupList(scope,page,taskPageSize,'')
+  if(!taskCleanupFence.current(token))return
+  taskCleanupItems.value=result.tasks||[];taskCleanupTotal.value=result.total||0;taskCleanupPage.value=page
+ }catch{if(taskCleanupFence.current(token))taskCleanupError.value=t('workbench.tasks.cleanupError')}
+ finally{if(taskCleanupFence.current(token))taskCleanupLoading.value=false}
+}
+async function loadTaskFeedback(page=1){
+ const token=taskFeedbackFence.begin(),scope=kb.value
+ if(!scope)return
+ taskFeedbackLoading.value=true;taskFeedbackError.value=''
+ try{
+  const rows=await listBusiness(scope,'feedback',page)
+  if(!taskFeedbackFence.current(token))return
+  taskFeedbackItems.value=rows||[];taskFeedbackPage.value=page;taskFeedbackHasMore.value=(rows||[]).length>=taskPageSize
+ }catch{if(taskFeedbackFence.current(token))taskFeedbackError.value=t('workbench.tasks.feedbackError')}
+ finally{if(taskFeedbackFence.current(token))taskFeedbackLoading.value=false}
+}
+async function loadTaskRevisions(page=1){
+ const token=taskRevisionFence.begin(),scope=kb.value
+ if(!scope)return
+ taskRevisionLoading.value=true;taskRevisionError.value=''
+ try{
+  const rows=await listBusiness(scope,'revision',page)
+  if(!taskRevisionFence.current(token))return
+  taskRevisionItems.value=rows||[];taskRevisionPage.value=page;taskRevisionHasMore.value=(rows||[]).length>=taskPageSize
+ }catch{if(taskRevisionFence.current(token))taskRevisionError.value=t('workbench.tasks.revisionsError')}
+ finally{if(taskRevisionFence.current(token))taskRevisionLoading.value=false}
+}
+function loadTaskQueues(){
+ if(!kb.value||taskQueuesLoaded.value)return
+ taskQueuesLoaded.value=true
+ void Promise.allSettled([loadTaskCleanup(1),loadTaskFeedback(1),loadTaskRevisions(1)])
+}
+function refreshTasks(){taskQueuesLoaded.value=false;void loadReviews().then(openPendingAttachment);loadTaskQueues()}
+function retryTaskQueue(key:TaskQueueKey){
+ if(key==='cleanup')void loadTaskCleanup(taskCleanupPage.value)
+ else if(key==='feedback')void loadTaskFeedback(taskFeedbackPage.value)
+ else void loadTaskRevisions(taskRevisionPage.value)
+}
+function moveTaskQueue(key:TaskQueueKey,delta:number){
+ if(key==='cleanup'){
+  const pages=Math.max(1,Math.ceil(taskCleanupTotal.value/taskPageSize))
+  const next=Math.min(pages,taskCleanupPage.value+delta)
+  if(next!==taskCleanupPage.value)void loadTaskCleanup(next)
+  return
+ }
+ if(key==='feedback'){if(delta<0&&taskFeedbackPage.value<=1)return;void loadTaskFeedback(taskFeedbackPage.value+delta);return}
+ if(delta<0&&taskRevisionPage.value<=1)return
+ void loadTaskRevisions(taskRevisionPage.value+delta)
+}
+function openTaskRecord(queue:TaskQueueKey,item:TaskQueueCard){
+ if(queue==='cleanup'){showList('cleanup');return}
+ if(queue==='feedback'){void router.push({name:'documents',query:{kb:kb.value,view:'feedback-materials',feedbackTab:'review',record:item.recordId}});return}
+ void router.push({name:'documents',query:{kb:kb.value,view:'revisions',record:item.recordId}})
 }
 function openPendingAttachment(){
  const document=route.query.document
@@ -715,14 +887,13 @@ async function loadCleanup(page=cleanupPage.value):Promise<void>{
 }
 function holdCleanup(task:api.CleanupTask){return changeCleanup(task,'hold')}
 function confirmCleanup(task:api.CleanupTask){if(task.can_confirm)return changeCleanup(task,'confirm')}
-async function changeCleanup(task:api.CleanupTask,action:'hold'|'confirm'|'confirm_now'){
+async function changeCleanup(task:api.CleanupTask,action:'hold'|'confirm'){
  const scope=kb.value
  if(cleanupChanging.value||cleanupBusy.value||!data.value?.can_write||task.knowledge_base_id!==scope)return
  const operation=cleanupMutationFence.begin()
  cleanupChanging.value=true
  try{
   if(action==='hold')await api.holdCleanup(scope,task.document_id,task.revision,90,t('workbench.cleanup.holdReason'),'hold-'+task.document_id+'-'+task.revision)
-  else if(action==='confirm_now')await api.confirmCleanupNow(scope,task.document_id,task.revision,'cleanup-now-'+task.document_id+'-'+task.revision)
   else await api.confirmCleanup(scope,task.document_id,task.revision,'cleanup-'+task.document_id+'-'+task.revision)
   if(cleanupMutationFence.current(operation)){await loadCleanup();if(cleanupMutationFence.current(operation))await loadOverview()}
  }catch(e){
@@ -745,8 +916,7 @@ async function batchCleanup(mode:'hold'|'cleanup'){
    if(!cleanupMutationFence.current(operation))break
    try{
     if(mode==='hold')await api.holdCleanup(scope,task.document_id,task.revision,90,t('workbench.cleanup.batchHoldReason'),'batch-hold-'+task.document_id+'-'+task.revision)
-    else if(task.can_confirm)await api.confirmCleanup(scope,task.document_id,task.revision,'batch-cleanup-'+task.document_id+'-'+task.revision)
-    else await api.confirmCleanupNow(scope,task.document_id,task.revision,'batch-cleanup-now-'+task.document_id+'-'+task.revision)
+    else await api.confirmCleanup(scope,task.document_id,task.revision,'batch-cleanup-'+task.document_id+'-'+task.revision)
     done++
    }catch{failed++}
   }
@@ -757,7 +927,7 @@ async function batchCleanup(mode:'hold'|'cleanup'){
   if(cleanupMutationFence.current(operation))cleanupBatchMessage.value=summary
  }finally{if(cleanupMutationFence.current(operation))cleanupChanging.value=false}
 }
-function loadAll(){if(!kb.value){void loadKnowledgeBases();return}ruleError.value='';ruleSuccess.value=false;void loadOverview();if(tab.value==='reviews')void loadReviews().then(openPendingAttachment);if(tab.value==='cleanup')void loadCleanup()}
+function loadAll(){if(!kb.value){void loadKnowledgeBases();return}ruleError.value='';ruleSuccess.value=false;void loadOverview();if(tab.value==='reviews')refreshTasks();if(tab.value==='cleanup')void loadCleanup()}
 function listQuery(nextTab=tab.value){
  const query:Record<string,string>={}
  if(kb.value)query.kb=kb.value
@@ -925,16 +1095,20 @@ async function submitRules(){
 watch([titleQuery,filter,kb],([,state,scope],[,previousState,previousScope])=>{if(!scope||scope!==previousScope)return;clearTimeout(searchTimer);listFence.invalidate();if(state!==previousState){void loadOverview();return}busy.value=true;searchTimer=setTimeout(loadOverview,250)})
 watch(kb,()=>{
  clearTimeout(searchTimer)
- listFence.invalidate();reviewFence.invalidate();cleanupFence.invalidate();cleanupMutationFence.invalidate();detailFence.invalidate();ruleFence.invalidate()
+ listFence.invalidate();reviewFence.invalidate();cleanupFence.invalidate();cleanupMutationFence.invalidate();detailFence.invalidate();ruleFence.invalidate();taskCleanupFence.invalidate();taskFeedbackFence.invalidate();taskRevisionFence.invalidate()
  savingDocument.value=false;supplementBusy.value=false;childLocked.value=false;viewLocked.value=false;savingRules.value=false;ruleBase.value=undefined
  data.value=undefined;detail.value=undefined;selectedID.value='';selectedKB.value='';dateBaseline.value='';dateConflictDraft.value=undefined
  allDocuments.value=[];documentTotal.value=0;nextDocumentPage.value=0;documentPageBusy.value=false;documentPageError.value=''
  reviewItems.value=[];reviewsLoaded.value=false;reviewsTruncated.value=false;reviewBusy.value=false
+ taskCleanupItems.value=[];taskCleanupTotal.value=0;taskCleanupPage.value=1;taskCleanupLoading.value=false;taskCleanupError.value=''
+ taskFeedbackItems.value=[];taskFeedbackPage.value=1;taskFeedbackHasMore.value=false;taskFeedbackLoading.value=false;taskFeedbackError.value=''
+ taskRevisionItems.value=[];taskRevisionPage.value=1;taskRevisionHasMore.value=false;taskRevisionLoading.value=false;taskRevisionError.value=''
+ taskQueuesLoaded.value=false
  cleanupItems.value=[];cleanupError.value='';cleanupBusy.value=false;cleanupChanging.value=false;cleanupLoadFailed.value=false;cleanupPage.value=1;cleanupTotal.value=0;cleanupListActionable.value=undefined
  error.value='';busy.value=false
  if(kb.value)loadAll()
 })
-watch([tab,kb],([value,scope],[,previousScope])=>{if(!scope||scope!==previousScope)return;if(value==='reviews'&&!reviewsLoaded.value&&!reviewBusy.value)void loadReviews().then(openPendingAttachment);if(value==='cleanup'&&!cleanupBusy.value)void loadCleanup()})
+watch([tab,kb],([value,scope],[,previousScope])=>{if(!scope||scope!==previousScope)return;if(value==='documents'&&!serverDocumentList.value)void loadOverview();if(value==='reviews'){if(!reviewsLoaded.value&&!reviewBusy.value)void loadReviews().then(openPendingAttachment);loadTaskQueues()}if(value==='cleanup'&&!cleanupBusy.value)void loadCleanup()})
 
 function scopeFromQuery(value:unknown){return knowledgeBases.value.find(row=>row.id===value)?.id||knowledgeBases.value[0]?.id||''}
 async function loadKnowledgeBases(){const token=kbFence.begin();kb.value='';knowledgeBases.value=[];loadingKB.value=true;error.value='';try{const response=await listKnowledgeBases();if(!kbFence.current(token))return;if(!response.success)throw new Error();knowledgeBases.value=response.data||[];kb.value=scopeFromQuery(route.query.kb)}catch{if(kbFence.current(token))error.value=t('workbench.lifecycle.knowledgeBasesError')}finally{if(kbFence.current(token))loadingKB.value=false}}
@@ -962,11 +1136,14 @@ onMounted(async()=>{
  const matches=()=>scope===readerSession.scope&&route.fullPath===path&&kb.value===snapshot.kb
  if(!matches()){readerRestore.value=undefined;return}
  const column=documentColumns.find(item=>item.key===snapshot.sort.key)
+ const previousSort=documentSort()
  if(column)sortKey.value=column.key
  sortDirection.value=snapshot.sort.direction===-1?-1:1
  expandedDocumentIDs.value=new Set(snapshot.expanded)
  reviewSort.value=snapshot.reviewSort
  collapsedTaskSections.value=new Set(snapshot.collapsedTaskSections)
+ if(tab.value==='documents'&&(previousSort.by!==sortKey.value||previousSort.order!==documentSort().order))await loadOverview()
+ else restoreExpandedAttachments(allDocuments.value)
  const restoreListScroll=async()=>{
   if(tab.value==='documents'&&!workspaceView.value){
    for(let page=1;matches()&&page<snapshot.pages&&nextDocumentPage.value&&!documentPageError.value;page++)await loadMoreDocuments()
@@ -998,7 +1175,7 @@ onMounted(async()=>{
   if(snapshot.source.kind==='document')scroller?.closest('.t-drawer')?.querySelector<HTMLElement>('[data-reader-origin="document"]')?.focus({preventScroll:true})
  }
 })
-onBeforeUnmount(()=>{clearTimeout(searchTimer);kbFence.invalidate();listFence.invalidate();detailFence.invalidate();reviewFence.invalidate();cleanupFence.invalidate();cleanupMutationFence.invalidate();ruleFence.invalidate()})
+onBeforeUnmount(()=>{clearTimeout(searchTimer);attachmentQueryVersion++;kbFence.invalidate();listFence.invalidate();detailFence.invalidate();reviewFence.invalidate();cleanupFence.invalidate();cleanupMutationFence.invalidate();ruleFence.invalidate();taskCleanupFence.invalidate();taskFeedbackFence.invalidate();taskRevisionFence.invalidate()})
 </script>
 
 <style scoped>
@@ -1739,6 +1916,13 @@ form label {
   color:var(--td-text-color-secondary);
   font-size:var(--td-font-size-body-small);
   overflow-wrap:anywhere;
+}
+.task-pager {
+  display:flex;
+  align-items:center;
+  justify-content:flex-end;
+  gap:8px;
+  margin-top:8px;
 }
 .review-list {
   margin-top:20px;

@@ -1,0 +1,318 @@
+From d1c62cd900f76823b7a9fca0279a97426682e25a Mon Sep 17 00:00:00 2001
+From: ybochuan <yan.bai.chuan@live.cn>
+Date: Fri, 30 Oct 2026 22:21:00 +0800
+Subject: [PATCH] =?UTF-8?q?feat(M0):=20=E5=AE=8C=E6=88=90=20Extension=20Br?=
+ =?UTF-8?q?idge=20=E6=8E=A5=E5=85=A5=EF=BC=8C=E5=AE=9E=E7=8E=B0=20Fail-Clo?=
+ =?UTF-8?q?sed=20=E9=AA=8C=E8=AF=81?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+
+diff --git a/internal/application/service/chat_pipeline/search_parallel.go b/internal/application/service/chat_pipeline/search_parallel.go
+index fb8ba98200d3b37b90de50fda3235711b84de53a..73393d1dab4143750fc91b4408766da08fba9532 100644
+--- a/internal/application/service/chat_pipeline/search_parallel.go
++++ b/internal/application/service/chat_pipeline/search_parallel.go
+@@ -4,6 +4,7 @@ import (
+ 	"context"
+ 
+ 	"github.com/Tencent/WeKnora/internal/config"
++	"github.com/Tencent/WeKnora/internal/extensionbridge"
+ 	"github.com/Tencent/WeKnora/internal/logger"
+ 	"github.com/Tencent/WeKnora/internal/types"
+ 	"github.com/Tencent/WeKnora/internal/types/interfaces"
+@@ -99,6 +100,25 @@ func (p *PluginSearchParallel) OnEvent(ctx context.Context,
+ 		return next()
+ 	}
+ 
++	requestID, _ := types.RequestIDFromContext(ctx)
++	if err := extensionbridge.BeforeRetrieve(ctx, map[string]any{
++		"request_id":         requestID,
++		"session_id":         chatManage.SessionID,
++		"mode":               "rag",
++		"tenant_id":          chatManage.TenantID,
++		"knowledge_base_ids": chatManage.KnowledgeBaseIDs,
++		"knowledge_ids":      chatManage.KnowledgeIDs,
++		"original_query":     chatManage.Query,
++		"rewritten_query":    chatManage.RewriteQuery,
++	}); err != nil {
++		logger.Error(ctx, "[Bridge] before_retrieve failed, blocking search to prevent policy bypass")
++		return &PluginError{
++			Err:         err,
++			Description: "Extension Bridge before_retrieve failed",
++			ErrorType:   "bridge_before_retrieve_failed",
++		}
++	}
++
+ 	pipelineInfo(ctx, "SearchParallel", "start", map[string]interface{}{
+ 		"session_id":    chatManage.SessionID,
+ 		"has_entities":  len(chatManage.Entity) > 0,
+diff --git a/internal/application/service/chat_pipeline/search_parallel_bridge_test.go b/internal/application/service/chat_pipeline/search_parallel_bridge_test.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..04e01b1c5997cf42f3ebb97506370aba1d00655f
+--- /dev/null
++++ b/internal/application/service/chat_pipeline/search_parallel_bridge_test.go
+@@ -0,0 +1,83 @@
++package chatpipeline
++
++import (
++	"context"
++	"net"
++	"net/http"
++	"net/http/httptest"
++	"sync/atomic"
++	"testing"
++	"time"
++
++	"github.com/Tencent/WeKnora/internal/types"
++)
++
++func TestSearchParallelBridgeGate(t *testing.T) {
++	for _, tc := range []struct {
++		name          string
++		status        int
++		stopped, slow bool
++	}{
++		{"unavailable", 0, true, false}, {"503", 503, false, false}, {"timeout", 200, false, true}, {"200", 200, false, false},
++	} {
++		t.Run(tc.name, func(t *testing.T) {
++			listener, err := net.Listen("tcp4", "127.0.0.1:8090")
++			if err != nil {
++				t.Skipf("8090 already owned; not contacting or stopping its owner: %v", err)
++			}
++			var requests atomic.Int32
++			s := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++				requests.Add(1)
++				if r.URL.Path != "/bridge/before-retrieve" || r.Method != http.MethodPost || r.Header.Get("X-AgentRAG-Bridge-Version") != "1" {
++					t.Error("wrong bridge request")
++				}
++				if tc.slow {
++					select {
++					case <-r.Context().Done():
++						return
++					case <-time.After(2 * time.Second):
++					}
++				}
++				w.WriteHeader(tc.status)
++			}))
++			s.Listener.Close()
++			s.Listener = listener
++			s.Start()
++			t.Cleanup(s.Close)
++			if tc.stopped {
++				s.Close()
++			}
++			cm := &types.ChatManage{
++				PipelineRequest: types.PipelineRequest{SessionID: "session-bridge", TenantID: 7},
++				PipelineState:   types.PipelineState{Intent: types.IntentKBSearch, Entity: []string{"entity"}, SearchResult: []*types.SearchResult{{ID: "untouched"}}},
++			}
++			plugin := &PluginSearchParallel{searchPlugin: &PluginSearch{}, searchEntityPlugin: &PluginSearchEntity{}}
++			nextCalls := 0
++			start := time.Now()
++			result := plugin.OnEvent(context.Background(), types.CHUNK_SEARCH_PARALLEL, cm, func() *PluginError { nextCalls++; return nil })
++			if tc.status == 200 && !tc.slow {
++				// Original empty-search behavior proves HTTP 200 reached the native
++				// pipeline; the gate itself does not invent search results.
++				if result != ErrSearchNothing || len(cm.SearchResult) != 0 || requests.Load() != 1 {
++					t.Fatalf("200 did not continue original search: %+v requests=%d", result, requests.Load())
++				}
++			} else {
++				if result == nil || result == ErrSearchNothing || result.Err == nil || result.ErrorType != "bridge_before_retrieve_failed" || nextCalls != 0 || len(cm.SearchResult) != 1 || cm.SearchResult[0].ID != "untouched" {
++					t.Fatalf("failure entered retrieval/fallback: %+v next=%d results=%v", result, nextCalls, cm.SearchResult)
++				}
++				if tc.slow && time.Since(start) > 1500*time.Millisecond {
++					t.Fatal("bridge timeout exceeded test budget")
++				}
++			}
++		})
++	}
++}
++
++func TestSearchParallelBridgeKeepsNoRetrievalSkip(t *testing.T) {
++	plugin := &PluginSearchParallel{}
++	cm := &types.ChatManage{PipelineState: types.PipelineState{Intent: types.IntentChitchat}}
++	calls := 0
++	if err := plugin.OnEvent(context.Background(), types.CHUNK_SEARCH_PARALLEL, cm, func() *PluginError { calls++; return nil }); err != nil || calls != 1 {
++		t.Fatalf("native no-retrieval skip changed: %+v calls=%d", err, calls)
++	}
++}
+diff --git a/internal/extensionbridge/client.go b/internal/extensionbridge/client.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..3e2351ddd0e14265e854673306e366baf15585f1
+--- /dev/null
++++ b/internal/extensionbridge/client.go
+@@ -0,0 +1,44 @@
++// Package extensionbridge contains the thin local HTTP boundary to AgentRAG.
++package extensionbridge
++
++import (
++	"bytes"
++	"context"
++	"encoding/json"
++	"fmt"
++	"net/http"
++	"time"
++)
++
++var bridgeHTTPClient = &http.Client{
++	Timeout:   500 * time.Millisecond,
++	Transport: &http.Transport{Proxy: nil},
++	CheckRedirect: func(*http.Request, []*http.Request) error {
++		return http.ErrUseLastResponse
++	},
++}
++
++// BeforeRetrieve performs the HTTP gate only; it does not alter native search
++// targets or implement governance filtering. Only HTTP 200 permits continuation.
++func BeforeRetrieve(ctx context.Context, payload any) error {
++	body, err := json.Marshal(payload)
++	if err != nil {
++		return fmt.Errorf("encode before_retrieve request: %w", err)
++	}
++	request, err := http.NewRequestWithContext(ctx, http.MethodPost,
++		"http://127.0.0.1:8090/bridge/before-retrieve", bytes.NewReader(body))
++	if err != nil {
++		return fmt.Errorf("create before_retrieve request: %w", err)
++	}
++	request.Header.Set("Content-Type", "application/json")
++	request.Header.Set("X-AgentRAG-Bridge-Version", "1")
++	response, err := bridgeHTTPClient.Do(request)
++	if err != nil {
++		return fmt.Errorf("call before_retrieve: %w", err)
++	}
++	defer response.Body.Close()
++	if response.StatusCode != http.StatusOK {
++		return fmt.Errorf("before_retrieve returned HTTP %d", response.StatusCode)
++	}
++	return nil
++}
+diff --git a/internal/extensionbridge/client_test.go b/internal/extensionbridge/client_test.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..abd16377d5da26c3dcc65c5fb3498fdd3535ea7d
+--- /dev/null
++++ b/internal/extensionbridge/client_test.go
+@@ -0,0 +1,124 @@
++package extensionbridge
++
++import (
++	"context"
++	"encoding/json"
++	"errors"
++	"net"
++	"net/http"
++	"net/http/httptest"
++	"net/url"
++	"strings"
++	"sync/atomic"
++	"testing"
++	"time"
++)
++
++// Route the production fixed address to a test-owned real HTTP server. No
++// listener or process already using the user's port 8090 is contacted.
++type testRoute struct {
++	t           *testing.T
++	destination *url.URL
++	transport   http.RoundTripper
++}
++
++func (rt testRoute) RoundTrip(r *http.Request) (*http.Response, error) {
++	if r.URL.String() != "http://127.0.0.1:8090/bridge/before-retrieve" {
++		rt.t.Errorf("unexpected bridge destination: %s", r.URL)
++	}
++	copy := r.Clone(r.Context())
++	u := *r.URL
++	u.Scheme, u.Host = rt.destination.Scheme, rt.destination.Host
++	copy.URL = &u
++	return rt.transport.RoundTrip(copy)
++}
++
++func routeTo(t *testing.T, destination string) {
++	t.Helper()
++	u, err := url.Parse(destination)
++	if err != nil {
++		t.Fatal(err)
++	}
++	transport := &http.Transport{Proxy: nil}
++	original := bridgeHTTPClient
++	copy := *original
++	copy.Transport = testRoute{t, u, transport}
++	bridgeHTTPClient = &copy
++	t.Cleanup(func() { bridgeHTTPClient = original; transport.CloseIdleConnections() })
++}
++
++func TestBeforeRetrievePostsContextAndRejectsHTTPFailure(t *testing.T) {
++	for _, status := range []int{200, 400, 503, 500, 302, 204} {
++		t.Run(http.StatusText(status), func(t *testing.T) {
++			var calls atomic.Int32
++			s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++				calls.Add(1)
++				if r.Method != http.MethodPost || r.URL.Path != "/bridge/before-retrieve" || r.Header.Get("Content-Type") != "application/json" || r.Header.Get("X-AgentRAG-Bridge-Version") != "1" {
++					t.Errorf("wrong request: %s %s %v", r.Method, r.URL.Path, r.Header)
++				}
++				var payload struct {
++					RequestID string `json:"request_id"`
++					TenantID  uint64 `json:"tenant_id"`
++				}
++				if err := json.NewDecoder(r.Body).Decode(&payload); err != nil || payload.RequestID != "request-1" || payload.TenantID != 7 {
++					t.Errorf("payload lost: %+v %v", payload, err)
++				}
++				if status == 302 {
++					w.Header().Set("Location", "/unexpected")
++				}
++				w.WriteHeader(status)
++				_, _ = w.Write([]byte(`{"details":"private backend content"}`))
++			}))
++			t.Cleanup(s.Close)
++			routeTo(t, s.URL)
++			err := BeforeRetrieve(context.Background(), map[string]any{"request_id": "request-1", "tenant_id": 7})
++			if (err == nil) != (status == 200) || calls.Load() != 1 {
++				t.Fatalf("status %d: err=%v calls=%d", status, err, calls.Load())
++			}
++			if err != nil && strings.Contains(err.Error(), "private backend content") {
++				t.Fatal("error leaked response body")
++			}
++		})
++	}
++}
++
++func TestBeforeRetrieveUnavailableTimeoutAndCancellation(t *testing.T) {
++	t.Run("host_stopped", func(t *testing.T) {
++		s := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
++		destination := s.URL
++		s.Close()
++		routeTo(t, destination)
++		if err := BeforeRetrieve(context.Background(), struct{}{}); err == nil {
++			t.Fatal("stopped Host permitted retrieval")
++		}
++	})
++	t.Run("500ms_timeout", func(t *testing.T) {
++		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++			select {
++			case <-r.Context().Done():
++			case <-time.After(2 * time.Second):
++				w.WriteHeader(200)
++			}
++		}))
++		t.Cleanup(s.Close)
++		routeTo(t, s.URL)
++		start := time.Now()
++		err := BeforeRetrieve(context.Background(), struct{}{})
++		var timeout net.Error
++		if err == nil || !errors.As(err, &timeout) || !timeout.Timeout() || time.Since(start) > 1500*time.Millisecond {
++			t.Fatalf("500ms deadline not enforced: %v duration=%s", err, time.Since(start))
++		}
++	})
++	t.Run("canceled", func(t *testing.T) {
++		ctx, cancel := context.WithCancel(context.Background())
++		cancel()
++		if err := BeforeRetrieve(ctx, struct{}{}); !errors.Is(err, context.Canceled) {
++			t.Fatalf("cancellation lost: %v", err)
++		}
++	})
++	t.Run("bad_payload", func(t *testing.T) {
++		if err := BeforeRetrieve(context.Background(), make(chan int)); err == nil {
++			t.Fatal("unencodable payload permitted")
++		}
++	})
++}

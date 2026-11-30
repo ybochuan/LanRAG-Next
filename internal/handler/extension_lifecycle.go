@@ -121,6 +121,29 @@ func (h *KnowledgeBaseHandler) ExtensionLifecycle(c *gin.Context) {
 	}
 	if action == "overview" {
 		req.Title = c.Query("title")
+		req.ListMode, req.SortBy, req.SortOrder = c.Query("list_mode"), c.Query("sort_by"), c.Query("sort_order")
+		switch req.ListMode {
+		case "children":
+			req.DocumentID = c.Query("document_id")
+			if req.DocumentID == "" {
+				lifecycleError(c, 400)
+				return
+			}
+		case "", "main", "orphans":
+		default:
+			lifecycleError(c, 400)
+			return
+		}
+		switch req.SortBy {
+		case "", "title", "state", "family", "effective_until":
+		default:
+			lifecycleError(c, 400)
+			return
+		}
+		if req.SortOrder != "" && req.SortOrder != "asc" && req.SortOrder != "desc" {
+			lifecycleError(c, 400)
+			return
+		}
 	}
 	if action == "business_related" || strings.HasPrefix(action, "business_attachment_") {
 		req.DocumentID = c.Query("document_id")

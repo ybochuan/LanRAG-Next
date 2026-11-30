@@ -9942,6 +9942,34 @@ pendingDraft: "請先完成或放棄目前編輯，再開啟閱讀中心。",
       "notReady": "本機模型管理器尚未就緒。請重試或查看 model-supervisor.log。",
       "filePickUnavailable": "請在 LanRAG Lite 桌面視窗中選擇 GGUF 檔案。",
     },
+    "tasks": {
+    "title": "任務中心",
+    "desc": "集中查看文件複核、附件確認、清理、回饋審核與版本發布等待辦；處理仍回到對應佇列。",
+    "id": "ID",
+    "time": "時間",
+    "actions": "允許動作",
+    "noActions": "僅檢視",
+    "open": "前往處理",
+    "retry": "重試",
+    "loading": "正在載入…",
+    "empty": "目前沒有{source}。",
+    "page": "第 {page} 頁",
+    "prev": "上一頁",
+    "next": "下一頁",
+    "groups": {
+      "cleanup": "清理記錄",
+      "feedback": "回饋審核",
+      "revisions": "版本發布"
+    },
+    "cleanupDesc": "清理記錄來自治理資料；延期與清理動作沿用原佇列。",
+    "feedbackDesc": "回饋審核沿用原佇列的核准、駁回與隔離動作。",
+    "revisionsDesc": "版本提案與發布沿用修訂發布佇列。",
+    "cleanupError": "無法載入清理記錄。",
+    "feedbackError": "無法載入回饋審核佇列。",
+    "revisionsError": "無法載入版本發布佇列。",
+    "actionReview": "調整複核日期",
+    "actionAttachment": "確認附件"
+  },
     "reviews": {
       "title": "待辦事項",
       "desc": "集中處理附件名稱與正文引用確認，以及到期文件複核。",
@@ -10011,7 +10039,7 @@ pendingDraft: "請先完成或放棄目前編輯，再開啟閱讀中心。",
     "tabs": {
       "documents": "全部文件",
       "cleanup": "待清理",
-      "reviews": "待辦事項",
+      "reviews": "任務",
       "rules": "庫級規則"
     },
     "workspace": {

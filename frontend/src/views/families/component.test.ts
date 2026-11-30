@@ -18,9 +18,10 @@ function setup(workspace: (kb:string,id:string) => Promise<unknown>, loseFirstRe
   let overviewCalls = 0
   const prompts: string[] = []
   const events: unknown[][] = []
+  const routes: {path?:string;query?:Record<string,unknown>}[] = []
   const modules: Record<string,unknown> = {
     vue: {...vue,onMounted(){},onBeforeUnmount(){}},
-    'vue-router': {useRoute:()=>({query:{}}),useRouter:()=>({push(){}}),onBeforeRouteLeave(){}},
+    'vue-router': {useRoute:()=>({query:{}}),useRouter:()=>({push(route:{path?:string;query?:Record<string,unknown>}){routes.push(route)}}),onBeforeRouteLeave(){}},
     '@/stores/auth': {useAuthStore:()=>({effectiveTenantId:7})},
     'vue-i18n': {useI18n: () => ({ t: (key: string, params?: Record<string, unknown>) => translate(key, params), locale: { value: 'zh-CN' } })},
     '@/api/families': {workspace,listFamilies:async()=>[]},
@@ -37,9 +38,9 @@ function setup(workspace: (kb:string,id:string) => Promise<unknown>, loseFirstRe
   }
   const window = {confirm(message:string){prompts.push(message);return approved}}
   const state = scope.run(()=>new Function('require','exports','window','defineProps','defineEmits','defineExpose',`${code}
-    return {kb,familyId,family,canWrite,members,recoverDocument,recoverReason,loadFamilies,loadView,recoverHead,approve,confirmSuggestions,perform,pending,compareReplacement,readerState};
+    return {kb,familyId,family,canWrite,members,recoverDocument,recoverReason,loadFamilies,loadView,recoverHead,approve,confirmSuggestions,perform,pending,compareReplacement,readHistory,openVersionHistory,readerState,restoreReaderFocus,workspace,tab};
   `)((id:string)=>modules[id],{},window,()=>props,()=>(...args:unknown[])=>events.push(args),()=>{}))
-  return {state,calls,prompts,events,allow:()=>{approved=true},overviewCalls:()=>overviewCalls,stop:()=>scope.stop()}
+  return {state,calls,prompts,events,routes,allow:()=>{approved=true},overviewCalls:()=>overviewCalls,stop:()=>scope.stop()}
 }
 
 test('a replacement compares the actual old and new documents with the known old pin', async () => {
@@ -169,6 +170,47 @@ test('embedded workspace reuses the authority supplied by LifecycleView without 
   } finally { view.stop() }
 })
 
+test('published history opens the pinned original and keeps family reader context', async () => {
+  const view=setup(async()=>[])
+  try {
+    view.state.kb.value='kb-family'
+    await vue.nextTick()
+    view.state.family.value={business_family_id:'family',revision:3,published_document_id:'doc-3',published_version_node_id:'version-3'}
+    view.state.readHistory()
+    assert.deepEqual(view.events.at(-1), ['read', {
+      left:{kb:'kb-family',id:'doc-3',version:'version-3'},
+      view:'history',source:{kind:'family',family:'family'},
+    }])
+  } finally { view.stop() }
+})
+
+test('version history opens ancestry at the published version node', async () => {
+  const view=setup(async()=>[])
+  try {
+    view.state.kb.value='kb-family'
+    await vue.nextTick()
+    view.state.family.value={business_family_id:'family',revision:3,published_document_id:'doc-3',published_version_node_id:'version-3'}
+    view.state.openVersionHistory()
+    assert.deepEqual(view.routes.at(-1), {path:'/platform/lineage',query:{kb:'kb-family',mode:'version-ancestry',id:'version-3'}})
+  } finally { view.stop() }
+})
+
+test('family reader context restores scroll and source focus after returning', async () => {
+  const focus: string[]=[]
+  const scroller={scrollTop:0}
+  const button={dataset:{readerFamily:'history'},focus(){focus.push('history')}}
+  const view=setup(async()=>[],false,{readerReturn:{family:'family',tab:'members',familyPage:1,page:1,memberPage:1,scroll:71},readerSource:{kind:'family',family:'family'}})
+  try {
+    view.state.kb.value='kb'
+    await vue.nextTick()
+    view.state.familyId.value='family'
+    view.state.tab.value='members'
+    view.state.workspace.value={querySelector:(selector:string)=>selector==='.family-list-scroll'?scroller:null,querySelectorAll:()=>[button]} as unknown as HTMLElement
+    await view.state.restoreReaderFocus()
+    assert.equal(scroller.scrollTop,71)
+    assert.deepEqual(focus,['history'])
+  } finally { view.stop() }
+})
 test('family tabs render through the native workbench list skeleton', () => {
   const file = readFileSync(new URL('./FamilyWorkspaceView.vue', import.meta.url), 'utf8')
   const template = parse(file).descriptor.template?.content ?? ''

@@ -83,7 +83,7 @@ export interface WorkbenchReturn extends WorkbenchReaderRequest {
   sort: { key: string; direction: number }
   expanded: readonly string[]
   reviewSort: 'asc' | 'desc'
-  collapsedTaskSections: ('attachments' | 'reviews')[]
+  collapsedTaskSections: ('attachments' | 'reviews' | 'cleanup' | 'feedback' | 'revisions')[]
   mainFamily?: FamilyReaderState
   drawerFamily?: FamilyReaderState
   correction?: CorrectionReaderState

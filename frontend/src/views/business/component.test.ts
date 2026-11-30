@@ -65,6 +65,22 @@ test('association reader uses the authorized record endpoints and their fixed ve
   } finally { view.stop() }
 })
 
+test('record query opens the referenced feedback record after the list loads', async () => {
+  const row = { id: 'fb-route', revision: 1, status: 'pending_review', topic: '路由反馈' }
+  const calls: Array<[string, number, string]> = []
+  const view = mountSetup({
+    list: async (_kb: string, kind: string, page: number, id = '') => {
+      calls.push([kind, page, id])
+      return kind === 'feedback' ? [row] : []
+    },
+  }, {}, { section: 'feedback-governance', scope: 'kb-a' }, undefined, { kb: 'kb-a', view: 'feedback-materials', feedbackTab: 'review', record: 'fb-route' })
+  try {
+    view.state.kb.value = 'kb-a'; await vue.nextTick(); await vue.nextTick(); await vue.nextTick()
+    assert.equal(view.state.detail.value?.id, 'fb-route')
+    assert.ok(calls.some(([kind, page, id]) => kind === 'feedback' && page === 1 && id === 'fb-route'), 'the referenced record must be read by its existing ID')
+  } finally { view.stop() }
+})
+
 test('feedback with restricted evidence never offers a reader entry', async () => {
   const view = mountSetup({ list: async () => [] }, {}, { section: 'feedback-governance', scope: 'kb-a' })
   try {

@@ -217,6 +217,25 @@ test('ordinary history resolves the current observation before fetching ancestry
   assert.deepEqual(result.state.nodes.value, [node])
 })
 
+test('fixed version history reads that version directly and rejects a mismatched root', async t => {
+  const calls: [string, string][] = []
+  const result = runComponent<{ nodes: vue.Ref<unknown[]>; error: vue.Ref<unknown>; partialError: vue.Ref<string | undefined> }>('ReaderHistory', 'nodes, error, partialError', { doc: { ...currentDoc, version: 'version-7' }, mode: 'history' }, {
+    '@/api/lifecycle': { documentDetail: async () => ({}) },
+    '@/api/families': {},
+    '@/api/lineage': { loadLineageGraph: async (_kb: string, mode: string, root: string) => {
+      calls.push([mode, root])
+      return { mode, root_id: root, nodes: [{ id: 'other', type: 'document_version', document_id: 'parent', knowledge_base_id: 'library' }], edges: [] }
+    } },
+    '../business/model': {}, '../lineage/model': {},
+    './readerApi': { ReaderError: class ReaderError extends Error { code: string; constructor(code: string) { super(code); this.code = code } }, readerError: (reason: unknown) => (reason as { code?: string })?.code || 'unavailable', readerMetadata: async () => metadata, readerTitles: async () => new Map([['parent', 'Parent']]) },
+  })
+  t.after(() => result.scope.stop())
+  await nextTask()
+  assert.deepEqual(calls, [['version-ancestry', 'version-7']])
+  assert.equal(result.state.partialError.value, 'stale')
+  assert.equal(result.state.error.value, undefined)
+  assert.deepEqual(result.state.nodes.value, [])
+})
 test('Zrimo format mapping covers office, PDF, tabular and image originals', () => {
   const api = loadReaderAPI(async () => ({ success: true, data: metadata }), async () => new Blob())
   assert.equal(api.zrimoFormat({ file_type: 'docx', file_name: 'a.bin' }), 'docx')

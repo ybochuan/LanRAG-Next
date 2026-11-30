@@ -27,6 +27,7 @@ type Question struct {
 	ID                string   `json:"id"`
 	Question          string   `json:"question"`
 	ExpectedDocuments []string `json:"expected_documents,omitempty"`
+	FollowUps         []string `json:"follow_ups,omitempty"`
 	ReviewerAnswer    string   `json:"reviewer_answer,omitempty"`
 	Notes             string   `json:"notes,omitempty"`
 }
@@ -50,17 +51,35 @@ type ToolCall struct {
 
 // Result is one evaluated question.
 type Result struct {
-	ID            string     `json:"id"`
-	Question      string     `json:"question"`
-	SessionID     string     `json:"session_id,omitempty"`
-	Answer        string     `json:"answer,omitempty"`
-	Turns         int        `json:"turns"`
-	Rounds        int        `json:"rounds"`
-	ToolCalls     []ToolCall `json:"tool_calls"`
-	ToolSequence  []string   `json:"tool_sequence"`
-	DistinctTools int        `json:"distinct_tools"`
-	Error         string     `json:"error,omitempty"`
-	ElapsedMs     int64      `json:"elapsed_ms"`
+	ID            string       `json:"id"`
+	Question      string       `json:"question"`
+	SessionID     string       `json:"session_id,omitempty"`
+	Answer        string       `json:"answer,omitempty"`
+	Turns         int          `json:"turns"`
+	Rounds        int          `json:"rounds"`
+	ToolCalls     []ToolCall   `json:"tool_calls"`
+	ToolSequence  []string     `json:"tool_sequence"`
+	DistinctTools int          `json:"distinct_tools"`
+	References    []Reference  `json:"references,omitempty"`
+	Conversation  []TurnResult `json:"conversation,omitempty"`
+	Error         string       `json:"error,omitempty"`
+	ElapsedMs     int64        `json:"elapsed_ms"`
+}
+
+// Reference is a document/chunk citation emitted by the server. The fields
+// mirror the public search result shape without importing internal packages.
+type Reference struct {
+	ID             string `json:"id,omitempty"`
+	KnowledgeID    string `json:"knowledge_id,omitempty"`
+	KnowledgeTitle string `json:"knowledge_title,omitempty"`
+	ChunkType      string `json:"chunk_type,omitempty"`
+}
+
+// TurnResult records one question/answer turn in a multi-turn evaluation.
+type TurnResult struct {
+	Question   string      `json:"question"`
+	Answer     string      `json:"answer,omitempty"`
+	References []Reference `json:"references,omitempty"`
 }
 
 // Report is the whole evaluation output.
@@ -188,7 +207,8 @@ func run(ctx context.Context, args []string, output io.Writer) error {
 	return encoder.Encode(report)
 }
 
-// evaluate asks one question in its own session and reads the tool stream.
+// evaluate asks one question and any follow-ups in one session, reading the
+// server's tool and reference stream for every turn.
 func evaluate(ctx context.Context, client *http.Client, coreURL, token string, manifest Manifest, question Question, turnLimit int, timeout time.Duration) Result {
 	result := Result{ID: question.ID, Question: question.Question}
 	started := time.Now()
@@ -199,22 +219,32 @@ func evaluate(ctx context.Context, client *http.Client, coreURL, token string, m
 		return result
 	}
 	result.SessionID = sessionID
-	answer, calls, err := askAgent(ctx, client, coreURL, token, manifest, sessionID, question.Question, timeout)
+	prompts := make([]string, 0, 1+len(question.FollowUps))
+	prompts = append(prompts, question.Question)
+	prompts = append(prompts, question.FollowUps...)
+	for _, prompt := range prompts {
+		answer, calls, refs, askErr := askAgent(ctx, client, coreURL, token, manifest, sessionID, prompt, timeout)
+		result.Conversation = append(result.Conversation, TurnResult{Question: prompt, Answer: answer, References: refs})
+		if strings.TrimSpace(answer) != "" {
+			result.Answer = answer
+		}
+		result.ToolCalls = append(result.ToolCalls, calls...)
+		result.References = append(result.References, refs...)
+		if askErr != nil {
+			result.Error = askErr.Error()
+			break
+		}
+	}
 	result.ElapsedMs = time.Since(started).Milliseconds()
-	result.Answer = answer
-	result.ToolCalls = calls
-	result.ToolSequence = make([]string, 0, len(calls))
+	result.ToolSequence = make([]string, 0, len(result.ToolCalls))
 	distinct := map[string]struct{}{}
-	for _, call := range calls {
+	for _, call := range result.ToolCalls {
 		result.ToolSequence = append(result.ToolSequence, call.Name)
 		distinct[call.Name] = struct{}{}
 	}
 	result.DistinctTools = len(distinct)
-	result.Turns = len(calls)
-	result.Rounds = roundsUsed(calls)
-	if err != nil {
-		result.Error = err.Error()
-	}
+	result.Turns = len(result.ToolCalls)
+	result.Rounds = roundsUsed(result.ToolCalls)
 	return result
 }
 
@@ -279,8 +309,9 @@ func createSession(ctx context.Context, client *http.Client, coreURL, token stri
 	return decoded.Data.ID, nil
 }
 
-// askAgent streams one question and returns the answer plus every tool call.
-func askAgent(ctx context.Context, client *http.Client, coreURL, token string, manifest Manifest, sessionID, query string, timeout time.Duration) (string, []ToolCall, error) {
+// askAgent streams one question and returns the answer, every tool call and
+// every citation reference emitted by the server.
+func askAgent(ctx context.Context, client *http.Client, coreURL, token string, manifest Manifest, sessionID, query string, timeout time.Duration) (string, []ToolCall, []Reference, error) {
 	payload := map[string]any{
 		"query":              query,
 		"agent_id":           manifest.AgentID,
@@ -291,7 +322,7 @@ func askAgent(ctx context.Context, client *http.Client, coreURL, token string, m
 	}
 	body, err := json.Marshal(payload)
 	if err != nil {
-		return "", nil, err
+		return "", nil, nil, err
 	}
 	// A zero timeout means no deadline: an evaluation request must not be
 	// cut off by a default that the caller never chose.
@@ -303,21 +334,22 @@ func askAgent(ctx context.Context, client *http.Client, coreURL, token string, m
 	defer cancel()
 	request, err := http.NewRequestWithContext(streamCtx, http.MethodPost, coreURL+"/api/v1/agent-chat/"+sessionID, bytes.NewReader(body))
 	if err != nil {
-		return "", nil, err
+		return "", nil, nil, err
 	}
 	request.Header.Set("Authorization", "Bearer "+token)
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Accept", "text/event-stream")
 	response, err := client.Do(request)
 	if err != nil {
-		return "", nil, err
+		return "", nil, nil, err
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
-		return "", nil, fmt.Errorf("core returned HTTP %d", response.StatusCode)
+		return "", nil, nil, fmt.Errorf("core returned HTTP %d", response.StatusCode)
 	}
 	var answer strings.Builder
 	var calls []ToolCall
+	var refs []Reference
 	scanner := bufio.NewScanner(response.Body)
 	scanner.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
 	for scanner.Scan() {
@@ -341,15 +373,36 @@ func askAgent(ctx context.Context, client *http.Client, coreURL, token string, m
 			if len(frame.Data) > 0 && json.Unmarshal(frame.Data, &tool) == nil && tool.ToolName != "" {
 				calls = append(calls, ToolCall{Name: tool.ToolName, Call: tool.ToolCallID, Iteration: tool.Iteration, Round: tool.Round})
 			}
+		case "references":
+			refs = append(refs, parseReferences(frame.Data)...)
 		case "error":
-			return answer.String(), calls, errors.New("core reported an error frame")
+			return answer.String(), calls, refs, errors.New("core reported an error frame")
 		}
 	}
 	if err := scanner.Err(); err != nil {
-		return answer.String(), calls, err
+		return answer.String(), calls, refs, err
 	}
-	if answer.Len() == 0 && len(calls) == 0 {
-		return "", calls, errors.New("core returned no answer and no tool call")
+	if answer.Len() == 0 && len(calls) == 0 && len(refs) == 0 {
+		return "", calls, refs, errors.New("core returned no answer and no tool call")
 	}
-	return answer.String(), calls, nil
+	return answer.String(), calls, refs, nil
+}
+
+// parseReferences accepts either the documented {"references":[...]} wrapper
+// or a bare array. Unknown or malformed reference payloads are ignored.
+func parseReferences(raw json.RawMessage) []Reference {
+	if len(raw) == 0 || string(raw) == "null" {
+		return nil
+	}
+	var wrapper struct {
+		References []Reference `json:"references"`
+	}
+	if err := json.Unmarshal(raw, &wrapper); err == nil && wrapper.References != nil {
+		return wrapper.References
+	}
+	var list []Reference
+	if err := json.Unmarshal(raw, &list); err == nil {
+		return list
+	}
+	return nil
 }

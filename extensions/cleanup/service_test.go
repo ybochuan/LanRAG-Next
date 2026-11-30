@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -371,7 +372,7 @@ func TestShortHoldCannotAdvanceCleanupAndFailureCanRetry(t *testing.T) {
 	}
 }
 
-func TestConfirmNowCleansExtensionRecordsBeforeRetentionDeadline(t *testing.T) {
+func TestConfirmNowHonorsRetentionDeadline(t *testing.T) {
 	db, nativePath, now, notices := fixture(t)
 	s := newService(db, nativePath, now, notices)
 	ctx := context.Background()
@@ -383,9 +384,16 @@ func TestConfirmNowCleansExtensionRecordsBeforeRetentionDeadline(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if task.CanConfirm || !task.CanCleanupNow || task.Status != StatusPending {
+	if task.CanConfirm || task.CanCleanupNow || task.Status != StatusPending {
 		t.Fatalf("task before retention deadline=%+v", task)
 	}
+	if _, err := s.ConfirmNow(ctx, scope, testDoc, "actor:1", "cleanup-now", task.Revision); !errors.Is(err, errRetentionActive) {
+		t.Fatalf("legacy confirm before deadline: %v", err)
+	}
+	if pending, err := s.task(ctx, scope, testDoc); err != nil || pending.Revision != task.Revision || pending.Status != StatusPending {
+		t.Fatalf("denied request changed the task: %+v err=%v", pending, err)
+	}
+	s.WithNow(func() time.Time { return now.Add(30 * 24 * time.Hour) })
 	result, err := s.ConfirmNow(ctx, scope, testDoc, "actor:1", "cleanup-now", task.Revision)
 	if err != nil || result.Status != StatusCleaned {
 		t.Fatalf("confirm now result=%+v err=%v", result, err)
@@ -417,7 +425,7 @@ func TestConfirmNowCleansExtensionRecordsBeforeRetentionDeadline(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if action != "cleaned_early" {
+	if action != "cleaned" {
 		t.Fatalf("audit action=%q", action)
 	}
 }
@@ -441,6 +449,7 @@ func TestConfirmNowRemovesDependentRowsBeforeParentProjections(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	s.WithNow(func() time.Time { return now.Add(30 * 24 * time.Hour) })
 	result, err := s.ConfirmNow(ctx, scope, testDoc, "actor:1", "cleanup-dependent", task.Revision)
 	if err != nil || result.Status != StatusCleaned {
 		t.Fatalf("confirm now with dependent rows: result=%+v err=%v", result, err)
@@ -456,5 +465,85 @@ func TestConfirmNowRemovesDependentRowsBeforeParentProjections(t *testing.T) {
 	}
 	if decisions != 0 || events != 0 {
 		t.Fatalf("dependent rows remain: decisions=%d events=%d", decisions, events)
+	}
+}
+
+func TestCleanupPreservesPublishedRevisionAndCrossKBSupplement(t *testing.T) {
+	for _, kind := range []string{"published revision", "cross-KB supplement"} {
+		t.Run(kind, func(t *testing.T) {
+			db, nativePath, now, notices := fixture(t)
+			ctx := context.Background()
+			scope := Scope{TenantID: testTenant, KnowledgeBaseID: testKB}
+			s := newService(db, nativePath, now, notices)
+			if err := s.Sweep(ctx); err != nil {
+				t.Fatal(err)
+			}
+			task, err := s.task(ctx, scope, testDoc)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := lifecycle.NewStore(db).Append(ctx, lifecycle.Event{EventID: "other-event", TenantID: testTenant, KnowledgeBaseID: "other-kb", DocumentID: "other-doc", ToState: lifecycle.Active, Reason: "fixture", OccurredAt: now}); err != nil {
+				t.Fatal(err)
+			}
+			stamp := now.Format(time.RFC3339Nano)
+			digest := strings.Repeat("a", 64)
+			if err := db.Write(ctx, func(tx *sql.Tx) error {
+				for _, row := range []struct{ kb, doc, version, family, event string }{
+					{testKB, testDoc, "source-version", "source-family", "e-" + testDoc},
+					{"other-kb", "other-doc", "other-version", "other-family", "other-event"},
+				} {
+					if _, err := tx.Exec(`INSERT INTO ext_lineage_node(node_id,tenant_id,knowledge_base_id,node_type,native_id,created_at) VALUES(?,7,?,'document_version',?,?)`, row.version, row.kb, row.doc, stamp); err != nil {
+						return err
+					}
+					if _, err := tx.Exec(`INSERT INTO ext_document_version_family(family_id,tenant_id,knowledge_base_id,document_id,root_version_node_id,current_version_node_id,observation_sequence,created_at,updated_at)
+						VALUES(?,7,?,?,?,?,1,?,?)`, row.family, row.kb, row.doc, row.version, row.version, stamp, stamp); err != nil {
+						return err
+					}
+					if _, err := tx.Exec(`INSERT INTO ext_document_version(version_node_id,tenant_id,knowledge_base_id,family_id,document_id,content_hash,observation_sequence,lifecycle_event_id,source_format,created_at)
+						VALUES(?,7,?,?,?,?,1,?,'docx',?)`, row.version, row.kb, row.family, row.doc, digest, row.event, stamp); err != nil {
+						return err
+					}
+				}
+				if kind == "published revision" {
+					_, err := tx.Exec(`INSERT INTO ext_revision_proposals(tenant_id,knowledge_base_id,proposal_id,source_document_id,source_version_id,family_id,trigger_guidance_ids,proposed_patch,target_content_hash,status,revision,publication_key,target_document_id,created_at,published_at)
+						VALUES(7,?,'proposal',?,'source-version','source-family','[]','edit',?,'published',1,'publish','published-target',?,?)`, testKB, testDoc, digest, stamp, stamp)
+					return err
+				}
+				if _, err := tx.Exec(`INSERT INTO ext_supplement_declarations(declaration_id,tenant_id,knowledge_base_id,document_id,revision,child_version_node_id,child_event_id,actor_id,operation_id,payload_hash,status,created_at)
+					VALUES('supplement',7,'other-kb','other-doc',1,'other-version','other-event','actor','operation',?,'active',?)`, digest, stamp); err != nil {
+					return err
+				}
+				_, err := tx.Exec(`INSERT INTO ext_supplement_cross_parents(declaration_id,tenant_id,knowledge_base_id,document_id,parent_knowledge_base_id,parent_document_id,parent_version_node_id,parent_event_id)
+					VALUES('supplement',7,'other-kb','other-doc',?,?,'source-version',?)`, testKB, testDoc, "e-"+testDoc)
+				return err
+			}); err != nil {
+				t.Fatal(err)
+			}
+			s.WithNow(func() time.Time { return now.Add(30 * 24 * time.Hour) })
+			if _, err := s.Confirm(ctx, scope, testDoc, "actor:1", "confirm", task.Revision); !errors.Is(err, errDependencyReference) {
+				t.Fatalf("cleanup of referenced document: %v", err)
+			}
+			if got, err := s.task(ctx, scope, testDoc); err != nil || got.Status != StatusFailed {
+				t.Fatalf("blocked task = %+v, err=%v", got, err)
+			}
+			if err := db.View(ctx, func(tx *sql.Tx) error {
+				var versions, references, audits int
+				if err := tx.QueryRow(`SELECT count(*) FROM ext_document_version`).Scan(&versions); err != nil {
+					return err
+				}
+				if err := tx.QueryRow(`SELECT (SELECT count(*) FROM ext_revision_proposals) + (SELECT count(*) FROM ext_supplement_cross_parents)`).Scan(&references); err != nil {
+					return err
+				}
+				if err := tx.QueryRow(`SELECT count(*) FROM ext_cleanup_audit WHERE action='cleaned'`).Scan(&audits); err != nil {
+					return err
+				}
+				if versions != 2 || references != 1 || audits != 0 {
+					t.Fatalf("blocked cleanup changed records: versions=%d references=%d cleaned audits=%d", versions, references, audits)
+				}
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+		})
 	}
 }

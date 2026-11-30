@@ -424,3 +424,104 @@ func TestObserveSkipsStoppedInstances(t *testing.T) {
 		return errors.New("unexpected")
 	}})
 }
+
+func TestObserveDiscardsResultAfterInstanceRestart(t *testing.T) {
+	manager, _ := newTestManager(t)
+	spec := validSpec()
+	if _, err := manager.Start(spec); err != nil {
+		t.Fatal(err)
+	}
+	probing, release, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	releaseProbe := sync.OnceFunc(func() { close(release) })
+	defer func() {
+		releaseProbe()
+		<-done
+	}()
+	prober := &Prober{Dial: func(string) error {
+		close(probing)
+		<-release
+		return errors.New("old process was unreachable")
+	}}
+	go func() {
+		manager.Observe(context.Background(), prober)
+		close(done)
+	}()
+	select {
+	case <-probing:
+	case <-time.After(5 * time.Second):
+		t.Fatal("probe did not start")
+	}
+	if err := manager.Stop(spec.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := manager.Start(spec); err != nil {
+		t.Fatal(err)
+	}
+	// Record a verdict for the new process before allowing the older result to return.
+	manager.Observe(context.Background(), &Prober{Dial: func(string) error {
+		return errors.New("new process verdict")
+	}})
+	releaseProbe()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("probe did not return")
+	}
+	view, err := manager.Get(spec.ID)
+	if err != nil || view.Health == nil || !strings.Contains(view.Health.Note, "new process verdict") {
+		t.Fatalf("old probe overwrote restarted instance: %+v, %v", view, err)
+	}
+}
+
+func TestStopCancelsInstanceBeforeLaunch(t *testing.T) {
+	preparing, release := make(chan struct{}), make(chan struct{})
+	releaseStart := sync.OnceFunc(func() { close(release) })
+	var launchCalled bool
+	manager, _ := newTestManagerWith(t, func(argv []string) (*exec.Cmd, error) {
+		launchCalled = true
+		return helperLaunch(argv)
+	}, func(int) error {
+		close(preparing)
+		<-release
+		return nil
+	})
+	defer releaseStart()
+	spec := validSpec()
+	started := make(chan error, 1)
+	go func() {
+		_, err := manager.Start(spec)
+		started <- err
+	}()
+	select {
+	case <-preparing:
+	case <-time.After(5 * time.Second):
+		t.Fatal("start did not reserve the instance")
+	}
+	stopped := make(chan error, 1)
+	go func() { stopped <- manager.Stop(spec.ID) }()
+	waitFor(t, "stopping status", func() bool {
+		view, _ := manager.Get(spec.ID)
+		return view.Status == StatusStopping
+	})
+	releaseStart()
+	select {
+	case err := <-started:
+		if !errors.Is(err, ErrStateConflict) || launchCalled {
+			t.Fatalf("cancelled start called launcher=%v, err=%v", launchCalled, err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("cancelled start did not return")
+	}
+	select {
+	case err := <-stopped:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("stop did not return")
+	}
+	view, err := manager.Get(spec.ID)
+	if err != nil || view.Status != StatusStopped || view.PID != 0 {
+		t.Fatalf("cancelled instance: %+v, err=%v", view, err)
+	}
+}

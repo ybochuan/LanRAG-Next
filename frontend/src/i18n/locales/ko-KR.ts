@@ -9946,6 +9946,34 @@ pendingDraft: "읽기 센터를 열기 전에 현재 편집을 완료하거나 �
       "notReady": "로컬 모델 관리자가 아직 준비되지 않았습니다. 다시 시도하거나 model-supervisor.log를 확인하세요.",
       "filePickUnavailable": "LanRAG Lite 데스크톱 창에서 GGUF 파일을 선택하세요.",
     },
+    "tasks": {
+    "title": "작업 센터",
+    "desc": "문서 검토, 첨부 확인, 정리, 피드백 검토, 버전 게시 대기 항목을 한곳에서 확인합니다. 처리는 기존 큐에서 계속 수행합니다.",
+    "id": "ID",
+    "time": "시간",
+    "actions": "가능한 작업",
+    "noActions": "보기 전용",
+    "open": "처리하러 가기",
+    "retry": "다시 시도",
+    "loading": "불러오는 중…",
+    "empty": "현재 {source}이(가) 없습니다.",
+    "page": "{page}페이지",
+    "prev": "이전",
+    "next": "다음",
+    "groups": {
+      "cleanup": "정리 기록",
+      "feedback": "피드백 검토",
+      "revisions": "버전 게시"
+    },
+    "cleanupDesc": "정리 기록은 거버넌스 데이터에서 가져오며, 연기와 정리 작업은 기존 큐에서 수행합니다.",
+    "feedbackDesc": "피드백 검토는 기존 큐의 승인, 반려, 격리 작업을 그대로 사용합니다.",
+    "revisionsDesc": "버전 제안과 게시는 수정본 게시 큐를 사용합니다.",
+    "cleanupError": "정리 기록을 불러올 수 없습니다.",
+    "feedbackError": "피드백 검토 큐를 불러올 수 없습니다.",
+    "revisionsError": "버전 게시 큐를 불러올 수 없습니다.",
+    "actionReview": "검토 날짜 조정",
+    "actionAttachment": "첨부 확인"
+  },
     "reviews": {
       "title": "할 일",
       "desc": "첨부 파일 이름과 본문 참조 확인, 기한이 된 문서 검토를 한곳에서 처리합니다.",
@@ -10015,7 +10043,7 @@ pendingDraft: "읽기 센터를 열기 전에 현재 편집을 완료하거나 �
     "tabs": {
       "documents": "전체 문서",
       "cleanup": "정리 대기",
-      "reviews": "할 일",
+      "reviews": "작업",
       "rules": "지식베이스 규칙"
     },
     "workspace": {

@@ -1,5 +1,9 @@
 # 原生薄补丁记录
 
+## 可执行补丁序列
+
+[原生补丁清单与重放说明](patches/native/README.md) 保存两条序列。第一条从干净的上游 `v0.9.0` 验证 M0 `before_retrieve` 桥接。第二条从 `c05942701` 重放当前分支的受管 Core 和桌面差分，并对齐 `HEAD`。下列条目保留功能边界和历史验收记录。
+
 ## 入库终态 Hook（2026-11-29）
 
 - `internal/application/repository/knowledge.go` 和 `task_queue.go` 在现有守卫写入或事务成功后，提交无子任务、异步末个子任务和 Wiki 清退完成的文档终态。补充的原生范围与时间查询在提交后限时执行。

@@ -20,12 +20,14 @@ export interface DocumentGovernanceView {
   missing_facts?: string[]
   degraded_reason?: string
 }
-export interface DocumentRow {document_id:string;parent_document_id?:string;parent_title?:string;attachment_sequence?:number;title?:string;native_title?:string;display_name?:string;mapping_status?:string;annex_original?:string;state:LifecycleState;last_event_id:string;annotations:Annotations;business_family?:DocumentFamily;degraded?:boolean;degraded_reason?:string;governance?:DocumentGovernanceView}
+export interface DocumentRow {document_id:string;parent_document_id?:string;parent_title?:string;attachment_sequence?:number;attachment_count?:number;matching_attachments?:number;search_match?:boolean;title?:string;native_title?:string;display_name?:string;mapping_status?:string;annex_original?:string;state:LifecycleState;last_event_id:string;annotations:Annotations;business_family?:DocumentFamily;degraded?:boolean;degraded_reason?:string;governance?:DocumentGovernanceView}
 export type CleanupStatus='pending_cleanup'|'awaiting_confirmation'|'held'|'cleaned'|'failed'|'cancelled'
 export interface CleanupTask {tenant_id:number;knowledge_base_id:string;document_id:string;title?:string;native_deleted_at?:string;first_observed_at:string;cleanup_due_at:string;status:CleanupStatus;effective_status:CleanupStatus;hold_until?:string;hold_reason?:string;retained_until?:string;can_confirm:boolean;can_cleanup_now:boolean;last_error?:string;revision:number;cleaned_at?:string}
 export interface CleanupSummary {total:number;pending:number;awaiting:number;held:number;failed:number;due_soon:number;actionable:number}
 export interface CleanupList {tasks:CleanupTask[];total:number;counts:Partial<Record<CleanupStatus,number>>;actionable:number}
-export interface Overview {counts:Record<LifecycleState,number>;total:number;page:number;page_size:number;documents:DocumentRow[];rules:ResolvedRules;rule_revision:number;can_write:boolean;cleanup?:CleanupSummary;degraded?:boolean;degraded_reason?:string}
+export interface Overview {counts:Record<LifecycleState,number>;total:number;page:number;page_size:number;documents:DocumentRow[];rules:ResolvedRules;rule_revision:number;can_write:boolean;cleanup?:CleanupSummary;degraded?:boolean;degraded_reason?:string;list_mode?:'main';attachment_total?:number;orphan_total?:number}
+export interface WorkbenchSort {by:'title'|'state'|'family'|'effective_until';order:'asc'|'desc'}
+interface AttachmentPage {list_mode:'children'|'orphans';documents:DocumentRow[];total:number;page:number;page_size:number}
 export interface GovernanceTagHealth {ready:boolean;missing:string[];error?:string}
 export interface GovernanceOutboxHealth {pending:number;processing:number;dead:number;blocked:number;oldest_pending_seconds:number}
 export interface GovernanceTagFailures {total:number;last_reason?:string;last_occurred_at?:string}
@@ -53,17 +55,32 @@ function governanceAnnotations(view: DocumentGovernanceView, kb: string, id: str
   }
 }
 
-export async function overview(kb: string, page: number, state: string, title = '', pageSize = 20) {
-  const data = await unwrap<Overview>(get(`${base(kb)}?${new URLSearchParams({page:String(page),page_size:String(pageSize),state,title})}`))
-  return {
-    ...data,
-    documents: data.documents.map(row => {
-      const view = row.governance
-      if (!view) return row
-      const annotations = governanceAnnotations(view, kb, row.document_id, row.annotations)
-      return { ...row, state: view.state, annotations, business_family: view.business_family }
-    }),
+function overviewRows<T extends {documents: DocumentRow[]}>(kb: string, data: T): T {
+  return { ...data, documents: data.documents.map(row => {
+    const view = row.governance
+    if (!view) return row
+    const annotations = governanceAnnotations(view, kb, row.document_id, row.annotations)
+    return { ...row, state: view.state, annotations, business_family: view.business_family }
+  }) }
+}
+
+export async function overview(kb: string, page: number, state: string, title = '', pageSize = 20, sort?: WorkbenchSort) {
+  const query = new URLSearchParams({page:String(page),page_size:String(pageSize),state,title})
+  if (sort) {
+    query.set('list_mode', 'main')
+    query.set('sort_by', sort.by)
+    query.set('sort_order', sort.order)
   }
+  return overviewRows(kb, await unwrap<Overview>(get(`${base(kb)}?${query}`)))
+}
+
+export async function overviewAttachments(kb: string, parent: string, page: number, title: string, pageSize = 20) {
+  const list_mode = parent ? 'children' : 'orphans'
+  const query = new URLSearchParams({list_mode,page:String(page),page_size:String(pageSize),title})
+  if (parent) query.set('document_id', parent)
+  const data = await unwrap<AttachmentPage>(get(`${base(kb)}?${query}`))
+  if (data.list_mode !== list_mode) throw new Error('lifecycle_unavailable')
+  return overviewRows(kb, data)
 }
 
 async function readDetail(request: Promise<unknown>, kb: string, id: string): Promise<Detail> {
@@ -87,7 +104,6 @@ export const reviews=(kb:string)=>unwrap<{alerts:ReviewAlert[];truncated:boolean
 export const cleanupList=(kb:string,page=1,pageSize=20,state='')=>unwrap<CleanupList>(get(`${base(kb)}/business/cleanup_list?${new URLSearchParams({page:String(page),page_size:String(pageSize),state})}`))
 export const holdCleanup=(kb:string,id:string,expectedRevision:number,days:number,reason:string,operationId:string)=>unwrap<CleanupTask>(put(`${base(kb)}/business/cleanup_hold`,{expected_revision:expectedRevision,operation_id:operationId,business:{id,payload:{hold_days:days,reason}}}))
 export const confirmCleanup=(kb:string,id:string,expectedRevision:number,operationId:string)=>unwrap<CleanupTask>(put(`${base(kb)}/business/cleanup_confirm`,{expected_revision:expectedRevision,operation_id:operationId,business:{id,payload:{}}}))
-export const confirmCleanupNow=(kb:string,id:string,expectedRevision:number,operationId:string)=>unwrap<CleanupTask>(put(`${base(kb)}/business/cleanup_confirm_now`,{expected_revision:expectedRevision,operation_id:operationId,business:{id,payload:{}}}))
 // acknowledgeReview marks one review reminder read in the message centre.
 // The server keeps the first read time, so a repeated click is harmless.
 export const acknowledgeReview=(kb:string,alertId:string)=>

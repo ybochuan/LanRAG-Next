@@ -18,6 +18,10 @@
 - 关联文档查询由 `business/related` 负责版本核验，`store` 负责候选关系 SQL。两次读事务之间刷新原生版本，返回前在同一快照再次核对关系及两端状态。管理端通过领域读取接口获取已确认的文档族和限量生命周期历史。
 - 发布件标记由 `contract` 定义，`store` 依赖标记与本地数据库。扩展 CI 检查 `store` 的生产代码直接引用数，并按包限制原生 API 客户端的直接引用。 [扩展依赖首批验收](docs/evidence/extension-dependency-boundaries-2026-11-30.md)
 
+## 原生补丁重放
+
+- `patches/native` 保存固定上游 M0 和当前分支检查点后的原生 mail patches。CI 在临时仓库应用补丁，检查补丁及受管树摘要，将当前序列与 `HEAD` 核对，并从两份重放树构建 Core。 [维护说明](patches/native/README.md)
+
 ## 文档工作台
 
 - `/platform/documents` 是治理入口。台账、待复核、库级规则和反馈审核共用知识库选择。单文档详情聚合有效期、业务版本族、关系、图、审计、建议与修订发布；旧治理地址跳转到工作台中的对应视图。

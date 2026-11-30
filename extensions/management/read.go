@@ -14,23 +14,26 @@ import (
 )
 
 type document struct {
-	DocumentID         string                  `json:"document_id"`
-	ParentDocumentID   string                  `json:"parent_document_id,omitempty"`
-	ParentTitle        string                  `json:"parent_title,omitempty"`
-	AttachmentSequence int                     `json:"attachment_sequence,omitempty"`
-	Title              string                  `json:"title,omitempty"`
-	NativeTitle        string                  `json:"native_title,omitempty"`
-	DisplayName        string                  `json:"display_name,omitempty"`
-	MappingStatus      string                  `json:"mapping_status,omitempty"`
-	AnnexOriginal      string                  `json:"annex_original,omitempty"`
-	State              string                  `json:"state"`
-	LastEventID        string                  `json:"last_event_id"`
-	Annotations        lifecycle.Annotations   `json:"annotations"`
-	BusinessFamily     *documentFamily         `json:"business_family,omitempty"`
-	Degraded           bool                    `json:"degraded,omitempty"`
-	DegradedReason     string                  `json:"degraded_reason,omitempty"`
-	Governance         *documentGovernanceView `json:"governance,omitempty"`
-	lifecycleVerified  bool
+	DocumentID          string                  `json:"document_id"`
+	ParentDocumentID    string                  `json:"parent_document_id,omitempty"`
+	ParentTitle         string                  `json:"parent_title,omitempty"`
+	AttachmentSequence  int                     `json:"attachment_sequence,omitempty"`
+	AttachmentCount     int                     `json:"attachment_count,omitempty"`
+	MatchingAttachments int                     `json:"matching_attachments,omitempty"`
+	SearchMatch         bool                    `json:"search_match,omitempty"`
+	Title               string                  `json:"title,omitempty"`
+	NativeTitle         string                  `json:"native_title,omitempty"`
+	DisplayName         string                  `json:"display_name,omitempty"`
+	MappingStatus       string                  `json:"mapping_status,omitempty"`
+	AnnexOriginal       string                  `json:"annex_original,omitempty"`
+	State               string                  `json:"state"`
+	LastEventID         string                  `json:"last_event_id"`
+	Annotations         lifecycle.Annotations   `json:"annotations"`
+	BusinessFamily      *documentFamily         `json:"business_family,omitempty"`
+	Degraded            bool                    `json:"degraded,omitempty"`
+	DegradedReason      string                  `json:"degraded_reason,omitempty"`
+	Governance          *documentGovernanceView `json:"governance,omitempty"`
+	lifecycleVerified   bool
 }
 
 type documentFamily = store.DocumentFamily
@@ -93,7 +96,8 @@ func (s *Server) enrichAttachmentTitles(ctx context.Context, r Request, document
 	for i := range documents {
 		d := &documents[i]
 		sem, ok := semantics[d.DocumentID]
-		if !ok {
+		if !ok || sem.KnowledgeBaseID != r.KnowledgeBaseID ||
+			r.ListMode == "children" && sem.ParentDocumentID != r.DocumentID {
 			continue
 		}
 		if d.Title != "" {
@@ -169,6 +173,9 @@ func (s *Server) overview(ctx context.Context, r Request) (any, error) {
 		return nil, errors.New("invalid title")
 	}
 	tenant := strconv.FormatUint(r.TenantID, 10)
+	if r.ListMode != "" {
+		return s.workbenchOverview(ctx, r, counts)
+	}
 	lifecycleInconsistent := false
 	err := s.db.View(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT c.state,count(*) FROM ext_lifecycle_current c `+store.LifecycleEventJoinSQL+` WHERE c.tenant_id=? AND c.knowledge_base_id=? AND `+store.LifecycleCurrentVerifiedSQL+` GROUP BY c.state`, tenant, r.KnowledgeBaseID)
@@ -221,10 +228,18 @@ func (s *Server) overview(ctx context.Context, r Request) (any, error) {
 			counts[state] = n
 		}
 	}
+	degraded, err := s.enrichOverviewRows(ctx, r, ids, nativeDegraded, lifecycleInconsistent)
+	if err != nil {
+		return nil, err
+	}
+	return s.overviewResponse(ctx, r, ids, total, counts, nativeDegraded, lifecycleInconsistent, degraded)
+}
+
+func (s *Server) enrichOverviewRows(ctx context.Context, r Request, ids []document, nativeDegraded, lifecycleInconsistent bool) (bool, error) {
 	degraded := nativeDegraded || lifecycleInconsistent
 	// Bounded page snapshots reuse the canonical date decoder and scoped policy read.
 	if err := s.enrichDocumentFamilies(ctx, r, ids); err != nil {
-		return nil, errDatabase
+		return false, errDatabase
 	}
 	m := lifecycle.NewMachine(s.db, nil)
 	documentIDs := make([]string, len(ids))
@@ -253,10 +268,21 @@ func (s *Server) overview(ctx context.Context, r Request) (any, error) {
 	// Attachments carry a generic native title (annex-N.docx). Overlay the
 	// recognised semantic name for display only; native title and permissions
 	// stay untouched.
-	s.enrichAttachmentTitles(ctx, r, ids)
+	if r.ListMode == "" || r.ListMode == "children" {
+		s.enrichAttachmentTitles(ctx, r, ids)
+	}
 	for i := range ids {
+		if r.ListMode == "children" || r.ListMode == "orphans" {
+			// Link membership was verified for the query. Semantic rows do not
+			// authorize returning a parent identity or title.
+			ids[i].ParentDocumentID, ids[i].ParentTitle = "", ""
+		}
 		ids[i].Governance = ids[i].governanceView(r, nativeDegraded)
 	}
+	return degraded, nil
+}
+
+func (s *Server) overviewResponse(ctx context.Context, r Request, ids []document, total int, counts map[string]int, nativeDegraded, lifecycleInconsistent, degraded bool) (map[string]any, error) {
 	rules, err := s.rules(ctx, r)
 	if err != nil {
 		return nil, err

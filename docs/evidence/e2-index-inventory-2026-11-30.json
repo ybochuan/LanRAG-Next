@@ -1,0 +1,279 @@
+{
+  "schema_version": "e2-index-inventory/v1",
+  "generated_at": "2026-11-30T22:32:00+00:00",
+  "database": {
+    "file": "weknora.db",
+    "read_only": true,
+    "schema_migration": 51,
+    "quick_check": "ok",
+    "foreign_key_violations": 0
+  },
+  "summary": {
+    "models": 3,
+    "embedding_models": 1,
+    "knowledge_bases": 1,
+    "documents": 70,
+    "chunks": 6501,
+    "embeddings": 6095
+  },
+  "models": [
+    {
+      "id": "model_6609e7708bca",
+      "name": "Qwen3-Embedding-4B-Q6_K",
+      "type": "Embedding",
+      "source": "remote",
+      "status": "active",
+      "deleted": false,
+      "provider": "generic",
+      "base_host": "http://127.0.0.1:8081",
+      "declared_dimension": 2560,
+      "dimension_source": "parameters.embedding_parameters.dimension",
+      "config_fingerprint": "cec22a84935897e0"
+    },
+    {
+      "id": "model_86fa042835be",
+      "name": "deepseek-flash",
+      "type": "KnowledgeQA",
+      "source": "remote",
+      "status": "active",
+      "deleted": false,
+      "provider": "deepseek",
+      "base_host": "https://api.deepseek.com",
+      "declared_dimension": null,
+      "dimension_source": null,
+      "config_fingerprint": "0a4276700fdd2700"
+    },
+    {
+      "id": "model_9e7a97b1fe48",
+      "name": "qwen3-reranker-0.6b-q8_0",
+      "type": "Rerank",
+      "source": "remote",
+      "status": "active",
+      "deleted": false,
+      "provider": "generic",
+      "base_host": "http://127.0.0.1:8082",
+      "declared_dimension": null,
+      "dimension_source": null,
+      "config_fingerprint": "18c099af5ec18488"
+    }
+  ],
+  "knowledge_bases": [
+    {
+      "id": "kb_39b47e596859",
+      "name": null,
+      "embedding_model_id": "model_6609e7708bca",
+      "embedding_model_status": "active",
+      "vector_store_id": null,
+      "vector_store_engine": "",
+      "documents": 70,
+      "models_used": [
+        "model_6609e7708bca"
+      ],
+      "embedding_dimensions": [
+        2560
+      ],
+      "embedding_rows": 6095,
+      "chunks": 6501,
+      "chunks_missing_embeddings": 0,
+      "parse_statuses": {
+        "completed": 69,
+        "failed": 1
+      },
+      "file_types": {
+        "doc": 28,
+        "docx": 35,
+        "pdf": 1,
+        "txt": 4,
+        "xls": 2
+      },
+      "parser_engines": [
+        {
+          "engine": "mineru",
+          "file_types": [
+            "pdf"
+          ]
+        },
+        {
+          "engine": "mineru",
+          "file_types": [
+            "doc",
+            "docx"
+          ]
+        },
+        {
+          "engine": "mineru",
+          "file_types": [
+            "ppt",
+            "pptx"
+          ]
+        },
+        {
+          "engine": "builtin",
+          "file_types": [
+            "xls",
+            "xlsx"
+          ]
+        },
+        {
+          "engine": "builtin",
+          "file_types": [
+            "epub"
+          ]
+        },
+        {
+          "engine": "builtin",
+          "file_types": [
+            "mhtml"
+          ]
+        },
+        {
+          "engine": "simple",
+          "file_types": [
+            "csv"
+          ]
+        },
+        {
+          "engine": "simple",
+          "file_types": [
+            "markdown",
+            "md"
+          ]
+        },
+        {
+          "engine": "simple",
+          "file_types": [
+            "txt"
+          ]
+        },
+        {
+          "engine": "simple",
+          "file_types": [
+            "json"
+          ]
+        },
+        {
+          "engine": "simple",
+          "file_types": [
+            "bmp",
+            "gif",
+            "jpeg",
+            "jpg",
+            "png",
+            "tiff",
+            "webp"
+          ]
+        },
+        {
+          "engine": "simple",
+          "file_types": [
+            "flac",
+            "m4a",
+            "mp3",
+            "ogg",
+            "wav"
+          ]
+        },
+        {
+          "engine": "builtin",
+          "file_types": [
+            "htm"
+          ]
+        },
+        {
+          "engine": "builtin",
+          "file_types": [
+            "html"
+          ]
+        },
+        {
+          "engine": "builtin",
+          "file_types": [
+            "xmind"
+          ]
+        }
+      ],
+      "chunking": {
+        "strategy": "auto",
+        "chunk_size": 512,
+        "chunk_overlap": 80,
+        "enable_parent_child": true,
+        "parent_chunk_size": 4096,
+        "child_chunk_size": 384
+      }
+    }
+  ],
+  "parser": {
+    "engines": [
+      {
+        "engine": "builtin",
+        "file_types": [
+          "epub",
+          "htm",
+          "html",
+          "mhtml",
+          "xls",
+          "xlsx",
+          "xmind"
+        ]
+      },
+      {
+        "engine": "mineru",
+        "file_types": [
+          "doc",
+          "docx",
+          "pdf",
+          "ppt",
+          "pptx"
+        ]
+      },
+      {
+        "engine": "simple",
+        "file_types": [
+          "bmp",
+          "csv",
+          "flac",
+          "gif",
+          "jpeg",
+          "jpg",
+          "json",
+          "m4a",
+          "markdown",
+          "md",
+          "mp3",
+          "ogg",
+          "png",
+          "tiff",
+          "txt",
+          "wav",
+          "webp"
+        ]
+      }
+    ],
+    "tenant_configs": [
+      {
+        "tenant": 0,
+        "mineru_tier": "standard",
+        "mineru_model": "pipeline",
+        "mineru_parse_method": "auto",
+        "paddleocr_vl_cloud_model": "PaddleOCR-VL-1.6",
+        "parser_config_fingerprint": "3114728d1adf68de"
+      }
+    ],
+    "explicit_version": null,
+    "version_note": "native weknora.db has no parser version column; ext_parser_artifacts.mineru_version is an extension-owned table and may be empty",
+    "extension_parser_versions": []
+  },
+  "risks": [],
+  "native_rebuild": {
+    "eligible": true,
+    "blocking_risk_codes": [],
+    "guidance": "reuse native rebuild only when a single known embedding model identity covers each knowledge base and stored dimensions match its declaration"
+  },
+  "unknowns": {
+    "history": "single snapshot only; pass --previous to compare two saved reports",
+    "model_identity": "model IDs and declared dimensions are reported; endpoint history is not persisted by the native schema",
+    "parser_version": "no native parser version column was found"
+  },
+  "actions": [],
+  "unknown_behavior": "report_only_no_automatic_action"
+}

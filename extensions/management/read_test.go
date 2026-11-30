@@ -6,11 +6,112 @@ import (
 	"encoding/json"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/ybochuan/LanRAG-Next/extensions/lifecycle"
 )
+
+func TestWorkbenchOverviewPaginatesParentsAndScopedAttachments(t *testing.T) {
+	s := fixture(t)
+	path := filepath.Join(t.TempDir(), "native.db")
+	native, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer native.Close()
+	if _, err := native.Exec(`
+		CREATE TABLE knowledges(id TEXT PRIMARY KEY,tenant_id INTEGER,knowledge_base_id TEXT,title TEXT,file_name TEXT,deleted_at TEXT);
+		INSERT INTO knowledges VALUES
+		('z-parent',7,'kb','Alpha','alpha.pdf',NULL),
+		('b-main',7,'kb','Zulu','zulu.pdf',NULL),
+		('a-child',7,'kb','Native searched title','native-file.docx',NULL),
+		('a-second',7,'kb','Second attachment','child-second.docx',NULL),
+		('c-orphan',7,'kb','Orphan','orphan.docx',NULL),
+		('retired',7,'kb','Retired attachment','retired.docx',NULL),
+		('foreign',8,'kb','Foreign parent','foreign.docx',NULL),
+		('other-kb',7,'kb-other','Other KB','other.docx',NULL),
+		('deleted',7,'kb','Alpha','deleted.pdf','gone');`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.db.Write(context.Background(), func(tx *sql.Tx) error {
+		for _, link := range []struct {
+			id, parent, digest, retired string
+		}{
+			{"a-child", "z-parent", "a", ""},
+			{"a-second", "z-parent", "b", ""},
+			{"c-orphan", "foreign", "c", ""},
+			{"retired", "z-parent", "d", "2026-11-30"},
+		} {
+			_, err := tx.Exec(`INSERT INTO ext_attachment_links(import_id,tenant_id,knowledge_base_id,parent_document_id,parent_file_hash,attachment_sha256,attachment_file_hash,attachment_id,submitted,created_at,retired_at)
+			   VALUES(?,7,'kb',?,?,?,?,?,1,'2026-11-29',NULLIF(?,''))`,
+				link.id, link.parent, strings.Repeat("a", 32), strings.Repeat(link.digest, 64), strings.Repeat("c", 32), link.id, link.retired)
+			if err != nil {
+				return err
+			}
+		}
+		_, err := tx.Exec(`INSERT INTO ext_attachment_semantics(attachment_id,tenant_id,knowledge_base_id,parent_document_id,parent_file_hash,parent_title,original_filename,display_name,updated_at)
+			VALUES ('a-child',7,'kb','z-parent','hash','Alpha','Original minutes.docx','Board minutes','2026-11-29'),
+			       ('c-orphan',7,'kb','foreign','hash','Private outside title','Orphan file','Orphan name','2026-11-29')`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	s.WithNativeSQLite(path, nil)
+	type page struct {
+		Total       int        `json:"total"`
+		Attachments int        `json:"attachment_total"`
+		Orphans     int        `json:"orphan_total"`
+		Documents   []document `json:"documents"`
+	}
+	read := func(options string) page {
+		t.Helper()
+		resp := call(s, `{"action":"overview","tenant_id":7,"knowledge_base_id":"kb"`+options+`}`, s.key)
+		var out struct{ Data page }
+		if err := json.Unmarshal(resp.Body.Bytes(), &out); err != nil || resp.Code != 200 {
+			t.Fatalf("options=%s status=%d body=%s err=%v", options, resp.Code, resp.Body, err)
+		}
+		return out.Data
+	}
+	first := read(`,"list_mode":"main","page_size":1`)
+	if first.Total != 2 || first.Attachments != 2 || first.Orphans != 1 || len(first.Documents) != 1 ||
+		first.Documents[0].DocumentID != "z-parent" || first.Documents[0].AttachmentCount != 2 {
+		t.Fatalf("first main page = %+v", first)
+	}
+	second := read(`,"list_mode":"main","page_size":1,"page":2`)
+	desc := read(`,"list_mode":"main","page_size":1,"sort_order":"desc"`)
+	if len(second.Documents) != 1 || second.Documents[0].DocumentID != "b-main" ||
+		len(desc.Documents) != 1 || desc.Documents[0].DocumentID != "b-main" {
+		t.Fatalf("server order: second=%+v desc=%+v", second, desc)
+	}
+	for _, title := range []string{"searched", "Original minutes", "Board minutes", "native-file"} {
+		matched := read(`,"list_mode":"main","title":"` + title + `"`)
+		if matched.Total != 1 || len(matched.Documents) != 1 ||
+			matched.Documents[0].DocumentID != "z-parent" || matched.Documents[0].MatchingAttachments != 1 {
+			t.Fatalf("parent lookup for %q: %+v", title, matched)
+		}
+	}
+	children := read(`,"list_mode":"children","document_id":"z-parent","title":"searched","page_size":1`)
+	if children.Total != 2 || len(children.Documents) != 1 || children.Documents[0].DocumentID != "a-child" || !children.Documents[0].SearchMatch {
+		t.Fatalf("children=%+v", children)
+	}
+	orphan := read(`,"list_mode":"orphans"`)
+	if orphan.Total != 1 || len(orphan.Documents) != 1 || orphan.Documents[0].DocumentID != "c-orphan" ||
+		orphan.Documents[0].ParentDocumentID != "" || orphan.Documents[0].ParentTitle != "" {
+		t.Fatalf("orphans=%+v", orphan)
+	}
+	foreign := read(`,"list_mode":"children","document_id":"foreign"`)
+	if foreign.Total != 0 || len(foreign.Documents) != 0 {
+		t.Fatalf("foreign parent exposed attachments: %+v", foreign)
+	}
+	if matched := read(`,"list_mode":"orphans","title":"Orphan name"`); matched.Total != 0 {
+		t.Fatalf("orphan search used unverified parent-derived metadata: %+v", matched)
+	}
+	if resp := call(s, `{"action":"overview","tenant_id":7,"knowledge_base_id":"kb","list_mode":"main","sort_by":"arbitrary"}`, s.key); resp.Code != 400 {
+		t.Fatalf("invalid sort returned %d", resp.Code)
+	}
+}
 
 func TestOverviewAttachmentStateFollowsParent(t *testing.T) {
 	s := fixture(t)

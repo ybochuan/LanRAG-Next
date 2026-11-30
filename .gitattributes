@@ -18,3 +18,5 @@ cli/acceptance/testdata/**/*.json text eol=lf
 
 # Unified diffs use a space to mark empty context lines.
 patches/browserskill/*.patch whitespace=-blank-at-eol
+# Some source blobs use CRLF inside an otherwise LF mail patch.
+patches/native/*.patch -text whitespace=-blank-at-eol,-space-before-tab,cr-at-eol

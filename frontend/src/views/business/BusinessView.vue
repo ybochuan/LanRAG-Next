@@ -663,6 +663,13 @@ async function openRecord(row:Pick<api.BusinessRecord,'id'>,event?:MouseEvent){
     if(detailFence.current(token))void loadRecordTitles([found])
   }catch(e){if(detailFence.current(token))error.value=readError(e,tenantQueue)}finally{if(detailFence.current(token))detailLoading.value=false}
 }
+let routedRecord=''
+function openRouteRecord(){
+  const id=typeof route.query.record==='string'?route.query.record:''
+  if(!id||id===routedRecord||!kb.value||inbox.value||props.inboxOnly)return
+  routedRecord=id
+  void openRecord({id})
+}
 async function beginWrite(action:api.BusinessAction,payload:api.BusinessPayload,row?:api.BusinessRecord){
   if(!canReview.value||writeLocked.value||detailLoading.value||(inbox.value&&!isInboxAction(action)))return
   try{pending.value={kb:kb.value,inbox:inbox.value,intent:buildIntent(action,row,payload,crypto.randomUUID(),t),detailID:row?.split_id}}
@@ -786,7 +793,7 @@ function loadScope(){
   readerReturn=undefined
   if(saved && saved.kb===kb.value && !inbox.value)void restoreReaderState(saved)
   else if(kind.value==='relation')void restoreAssociation()
-  else void loadRecords()
+  else void loadRecords().then(openRouteRecord)
 }
 watch(kb,()=>{resetScope();loadScope()})
 watch(()=>props.document?.id,loadDocumentReadingRelations)
@@ -802,7 +809,7 @@ watch([kind,inbox],()=>{
   listFence.invalidate();clearRecordDetail();records.value=[];page.value=1;error.value='';success.value='';loading.value=false
   if(!inbox.value && !props.inboxOnly && kb.value)void loadAuthority()
   if(kind.value==='feedback' && !feedbackStatusOptions.value.some(option=>option.value===feedbackStatus.value))feedbackStatus.value=''
-  else void loadRecords()
+  else void loadRecords().then(openRouteRecord)
 })
 watch(feedbackStatus,()=>{listFence.invalidate();clearRecordDetail();page.value=1;void loadRecords()})
 watch(showInboxTab,allowed=>{
@@ -819,6 +826,7 @@ watch(()=>auth.effectiveTenantId,()=>{
   void loadKBs()
 },{flush:'sync'})
 watch(()=>route.query.kb,value=>{if(!props.scope&&typeof value==='string'&&knowledgeBases.value.some(v=>v.id===value))kb.value=value})
+watch(()=>route.query.record,value=>{if(typeof value==='string'&&value)void openRouteRecord();else routedRecord=''})
 watch(()=>props.scope,()=>void loadKBs())
 watch(writeLocked,value=>emit('locked',value))
 async function loadCorrectionSource(){

@@ -1,0 +1,79 @@
+[
+  {
+    "name": "upstream-v0.9.0-m0",
+    "base": "f17ee8a8da901bd658a4cb25f40b5fd41adbfdd7",
+    "paths": [
+      "internal/application/service/chat_pipeline/search_parallel.go",
+      "internal/application/service/chat_pipeline/search_parallel_bridge_test.go",
+      "internal/extensionbridge/client.go",
+      "internal/extensionbridge/client_test.go"
+    ],
+    "patches": [
+      {
+        "id": "NATIVE-M0",
+        "file": "0001-m0-before-retrieve.patch",
+        "source": "d1c62cd900f76823b7a9fca0279a97426682e25a",
+        "owner": "Core Bridge",
+        "tests": [
+          "./internal/extensionbridge",
+          "./internal/application/service/chat_pipeline"
+        ],
+        "sha256": "1d2cb59f62042fa1abac78bf14b6dff80a68a4782e601c8216910b7f48ec2081",
+        "tree_sha256": "e064dcbbc549bab7d156dc9de6e3216b08640f3d688d7faa878f542cea252af9"
+      }
+    ]
+  },
+  {
+    "name": "sync-v0.9.1-after-c05942701",
+    "base": "c05942701540a780331205cbdbb812363a5398e1",
+    "paths": [
+      "internal",
+      "cmd/server",
+      "cmd/desktop",
+      "go.mod",
+      "go.sum"
+    ],
+    "track_head": true,
+    "patches": [
+      {
+        "id": "NATIVE-P5-STORAGE",
+        "file": "0002-shared-storage-and-strict-tag-read.patch",
+        "source": "5d79fdce1785402bc57d627078f0e08c4d17794c",
+        "owner": "Windows Desktop and Core tags",
+        "tests": [
+          "./cmd/desktop",
+          "./internal/handler"
+        ],
+        "sha256": "442dc1d8d887dee3da6f08002ef5f2d63b8aa6511d92cb00193038b79f71c946",
+        "tree_sha256": "c8359fef3fea4035e6581b5ec5f8c4d1ac8cdab1ace02c3620bdcf4fc09d8496"
+      },
+      {
+        "id": "NATIVE-P5-SCOPE",
+        "file": "0003-tag-retrieval-scope.patch",
+        "source": "16601c14c94ce0b688be7f72ef1fb626af442c49",
+        "owner": "Core retrieval",
+        "tests": [
+          "./internal/extensionbridge",
+          "./internal/application/service/chat_pipeline"
+        ],
+        "sha256": "b540a08eba51bfbf15d48242813d24b23696592ca1d1b7c438979f0aeac13fe2",
+        "tree_sha256": "4ea41a024730fd97e46f967a1fec07e1a4c1ea76b52a3170954a08796c1f09f1"
+      },
+      {
+        "id": "NATIVE-INGEST",
+        "file": "0004-ingest-terminal-hook.patch",
+        "source": "05d50e66c3014605a1cca113c110038be6d5cfc3",
+        "owner": "Core Bridge and Windows Desktop",
+        "tests": [
+          "./internal/extensionbridge",
+          "./internal/application/repository",
+          "./internal/application/service",
+          "./internal/router",
+          "./cmd/desktop/agentrag"
+        ],
+        "sha256": "d5d54a567969f1b876a21dd6664dee3c43166fa9c71832652e71132f68557f8a",
+        "tree_sha256": "3c3b9c80b163785d84851e34b287e83852477227148a6564f21b0cc25bc56bed"
+      }
+    ]
+  }
+]

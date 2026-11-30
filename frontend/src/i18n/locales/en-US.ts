@@ -9952,6 +9952,34 @@ pendingDraft: "Finish or discard the current edits before opening the reader.",
       "notReady": "The local model supervisor is not ready yet. Try again or check model-supervisor.log.",
       "filePickUnavailable": "Choose a GGUF file from the LanRAG Lite desktop window.",
     },
+    "tasks": {
+    "title": "Task center",
+    "desc": "Review document reviews, attachment confirmations, cleanup, feedback review and version publication in one place; actions still happen in their original queues.",
+    "id": "ID",
+    "time": "Time",
+    "actions": "Allowed actions",
+    "noActions": "View only",
+    "open": "Open",
+    "retry": "Retry",
+    "loading": "Loading…",
+    "empty": "No {source} right now.",
+    "page": "Page {page}",
+    "prev": "Previous",
+    "next": "Next",
+    "groups": {
+      "cleanup": "Cleanup records",
+      "feedback": "Feedback review",
+      "revisions": "Version publication"
+    },
+    "cleanupDesc": "Cleanup records come from governance data; hold and cleanup actions stay in the original queue.",
+    "feedbackDesc": "Feedback review keeps the original queue's approve, reject and quarantine actions.",
+    "revisionsDesc": "Version proposals and publication use the revision publication queue.",
+    "cleanupError": "Unable to load cleanup records.",
+    "feedbackError": "Unable to load the feedback review queue.",
+    "revisionsError": "Unable to load the version publication queue.",
+    "actionReview": "Adjust review date",
+    "actionAttachment": "Confirm attachment"
+  },
     "reviews": {
       "title": "To-dos",
       "desc": "Handle attachment names and body-reference confirmations, plus document reviews that are due.",
@@ -10021,7 +10049,7 @@ pendingDraft: "Finish or discard the current edits before opening the reader.",
     "tabs": {
       "documents": "All documents",
       "cleanup": "Cleanup",
-      "reviews": "To-dos",
+      "reviews": "Tasks",
       "rules": "KB rules"
     },
     "workspace": {

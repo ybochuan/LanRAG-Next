@@ -6,7 +6,7 @@ import ts from 'typescript'
 import * as vue from 'vue'
 import { translate } from '../../test-utils/i18n'
 import * as model from './model'
-import { httpStatus } from '../business/model'
+import * as businessModel from '../business/model'
 import { readerRoute } from '../document-reader/model'
 import type { WorkbenchReturn } from '@/stores/documentReader'
 
@@ -29,10 +29,10 @@ function mountSetup(api: Record<string, unknown>, routeQuery: Record<string, str
     vue: { ...vue, onMounted() {}, onBeforeUnmount() {} },
     'vue-router': { useRoute:()=>route, useRouter:()=>router, onBeforeRouteLeave: (guard: typeof guards[number]) => guards.push(guard), onBeforeRouteUpdate(){} },
     'tdesign-vue-next': { MessagePlugin: { warning: (value: string) => warnings.push(value) } },
-    '@/api/business': {},
+    '@/api/business': { list: async () => [], ...api },
     '@/api/lineage': {},
     '../feedback/model': {},
-    '../business/model': { httpStatus },
+    '../business/model': businessModel,
     '@/api/knowledge-base': { listKnowledgeBases: async () => ({ success: true, data: [{ id: 'kb', name: '测试库' }] }) },
     '@/api/lifecycle': {
       overview: async () => ({
@@ -60,7 +60,7 @@ function mountSetup(api: Record<string, unknown>, routeQuery: Record<string, str
     'vue-i18n': { useI18n: () => ({ t: (key: string, params?: Record<string, unknown>) => translate(key, params), locale: { value: 'zh-CN' } }) },
     './model': model,
   }
-  const state = scope.run(() => new Function('require', 'defineProps', 'setInterval', 'clearInterval', 'window', 'document', 'exports', `${code}\nreturn {kb,tab,data,busy,error,reviewItems,reviewError,reviewBusy,reviewsLoaded,attachmentTaskList,attachmentTaskError,attachmentTaskDocuments,taskReasonLabel,collapsedTaskSections,isTaskSectionCollapsed,toggleTaskSection,openPendingAttachment,loadOverview,loadReviews,loadAll,loadKnowledgeBases,filter,titleQuery,openDocument,submitDocument,reloadDocument,applyDateConflictDraft,dateForm,dateConflictDraft,documentConflict,cleanupItems,loadCleanup,confirmCleanup,cleanupPage,cleanupTotal,cleanupFilter,cleanupActionCount,cleanupSelected,cleanupSelectionCount,cleanupSelectable,cleanupPageAllSelected,cleanupPageIndeterminate,toggleCleanupSelection,toggleCleanupPageSelection,clearCleanupSelection,cleanupTask,batchCleanup,allDocuments,loadMoreDocuments,documentPageError,nextDocumentPage,documentGroups,mainDocumentCount,attachmentCount,isDocumentExpanded,toggleDocument,attachmentMatchesQuery,ruleForm,ruleDirty,ruleOutdated,resetRuleForm,submitRules,navigateReader,detailTab,selectedID,selectedKB,viewLocked,supplementBusy};`)(
+  const state = scope.run(() => new Function('require', 'defineProps', 'setInterval', 'clearInterval', 'window', 'document', 'exports', `${code}\nreturn {kb,tab,data,busy,error,reviewItems,reviewError,reviewBusy,reviewsLoaded,taskQueuesLoaded,taskBusy,taskCleanupItems,taskCleanupPage,taskCleanupError,taskFeedbackItems,taskFeedbackPage,taskFeedbackHasMore,taskFeedbackError,taskRevisionItems,taskRevisionPage,taskRevisionHasMore,taskRevisionError,taskQueues,loadTaskCleanup,loadTaskFeedback,loadTaskRevisions,loadTaskQueues,refreshTasks,retryTaskQueue,moveTaskQueue,openTaskRecord,attachmentTaskList,attachmentTaskError,attachmentTaskDocuments,taskReasonLabel,collapsedTaskSections,isTaskSectionCollapsed,toggleTaskSection,openPendingAttachment,loadOverview,loadReviews,loadAll,loadKnowledgeBases,filter,titleQuery,openDocument,submitDocument,reloadDocument,applyDateConflictDraft,dateForm,dateConflictDraft,documentConflict,cleanupItems,loadCleanup,confirmCleanup,cleanupPage,cleanupTotal,cleanupFilter,cleanupActionCount,cleanupSelected,cleanupSelectionCount,cleanupSelectable,cleanupPageAllSelected,cleanupPageIndeterminate,toggleCleanupSelection,toggleCleanupPageSelection,clearCleanupSelection,batchCleanup,allDocuments,loadMoreDocuments,documentPageError,nextDocumentPage,documentGroups,mainDocumentCount,attachmentCount,isDocumentExpanded,toggleDocument,loadDocumentAttachments,sortDocuments,attachmentMatchesQuery,ruleForm,ruleDirty,ruleOutdated,resetRuleForm,submitRules,navigateReader,detailTab,selectedID,selectedKB,viewLocked,supplementBusy};`)(
     (id: string) => modules[id], () => ({}), () => 0, () => {}, {}, { activeElement: null, querySelector: () => null }, {},
   ))
   return { state, route, captured, pushes, marks, warnings, guards, stop: () => scope.stop() }
@@ -153,6 +153,36 @@ test('review tab loads attachment tasks alongside document reminders', async () 
     assert.equal(view.state.attachmentTaskList.value?.total, 1)
     assert.equal(view.state.attachmentTaskDocuments.value[0]?.items[0]?.reasons.includes('mapping_review'), true)
     assert.equal(view.state.taskReasonLabel('name_review'), translate('workbench.reviews.attachment.reasonName'))
+  } finally { view.stop() }
+})
+
+test('task center loads each source independently and links back to its queue', async () => {
+  let cleanupAllowed = false
+  const feedback = { id: 'feedback-1', revision: 1, status: 'pending_review', topic: '反馈主题', submitted_at: '2026-01-02T00:00:00Z' }
+  const revision = { id: 'revision-1', revision: 1, status: 'pending_review', split_title: '拆分提案', effective_at: '2026-01-03T00:00:00Z' }
+  const view = mountSetup({
+    cleanupList: async () => {
+      if (!cleanupAllowed) throw new Error('cleanup down')
+      return { tasks: [{ document_id: 'doc-1', title: '待清理文档', effective_status: 'failed', can_confirm: true, cleanup_due_at: '2026-01-04T00:00:00Z' }], total: 1 }
+    },
+    list: async (_kb: string, kind: string) => kind === 'feedback' ? [feedback] : [revision],
+  }, { kb: 'kb', tab: 'reviews' })
+  try {
+    await view.state.loadKnowledgeBases(); await vue.nextTick(); await new Promise(resolve => setTimeout(resolve, 0))
+    await Promise.allSettled([view.state.loadTaskCleanup(1), view.state.loadTaskFeedback(1), view.state.loadTaskRevisions(1)])
+    assert.equal(view.state.taskCleanupError.value, translate('workbench.tasks.cleanupError'))
+    assert.equal(view.state.taskFeedbackItems.value.length, 1)
+    assert.equal(view.state.taskRevisionItems.value.length, 1)
+    const queues = view.state.taskQueues.value
+    assert.equal(queues[1]?.items[0]?.title, '反馈主题')
+    assert.ok((queues[1]?.items[0]?.actions.length ?? 0) > 0, 'feedback cards expose the actions allowed by the current persona')
+    assert.equal(queues[2]?.items[0]?.title, '拆分提案')
+    cleanupAllowed = true
+    view.state.retryTaskQueue('cleanup'); await vue.nextTick(); await new Promise(resolve => setTimeout(resolve, 0))
+    assert.equal(view.state.taskCleanupItems.value[0]?.document_id, 'doc-1')
+    assert.equal(view.state.taskCleanupError.value, '')
+    await view.state.openTaskRecord('feedback', queues[1]!.items[0]!)
+    assert.deepEqual(view.pushes.at(-1), { name: 'documents', query: { kb: 'kb', view: 'feedback-materials', feedbackTab: 'review', record: 'feedback-1' } })
   } finally { view.stop() }
 })
 
@@ -257,7 +287,7 @@ test('a failed cleanup refreshes the task so a retry uses the latest revision', 
   } finally { view.stop() }
 })
 
-test('cleanup selects only actionable records and cleans early records immediately', async () => {
+test('cleanup ignores legacy early-cleanup flags in row and batch actions', async () => {
   const calls: Array<[string, string, number]> = []
   let tasks = [
     { knowledge_base_id: 'kb', document_id: 'due', revision: 1, status: 'awaiting_confirmation', can_confirm: true, can_cleanup_now: true },
@@ -281,17 +311,21 @@ test('cleanup selects only actionable records and cleans early records immediate
     await vue.nextTick()
     await state.loadCleanup()
     assert.equal(state.cleanupSelectable(tasks[0]), true)
-    assert.equal(state.cleanupSelectable(tasks[1]), true)
+    assert.equal(state.cleanupSelectable(tasks[1]), false)
     assert.equal(state.cleanupSelectable(tasks[2]), false)
     state.toggleCleanupSelection(tasks[2])
     assert.equal(state.cleanupSelectionCount.value, 0)
     state.toggleCleanupPageSelection(true)
-    assert.equal(state.cleanupSelectionCount.value, 2)
+    assert.equal(state.cleanupSelectionCount.value, 1)
     assert.equal(state.cleanupPageAllSelected.value, true)
     state.clearCleanupSelection()
     state.toggleCleanupSelection(tasks[1])
+    await state.confirmCleanup(tasks[1])
     await state.batchCleanup('cleanup')
-    assert.deepEqual(calls, [['now', 'early', 2]])
+    assert.deepEqual(calls, [])
+    state.toggleCleanupPageSelection(true)
+    await state.batchCleanup('cleanup')
+    assert.deepEqual(calls, [['confirm', 'due', 1]])
   } finally { view.stop() }
 })
 
@@ -318,6 +352,50 @@ test('the first document page renders immediately and a failed next page can be 
     assert.deepEqual(pages, [1, 2, 2])
     assert.equal(state.allDocuments.value.at(-1)?.document_id, 'last')
     assert.equal(state.nextDocumentPage.value, 0)
+  } finally { fixture.stop() }
+})
+
+test('the main list uses server order and loads only the expanded attachment page', async () => {
+  const listOrders: string[] = []
+  const childRequests: Array<[string, number]> = []
+  const fixture = mountSetup({
+    overview: async (_kb: string, page: number, _state: string, _title: string, _pageSize: number, sort: { by: string; order: string }) => {
+      listOrders.push(`${sort.by}:${sort.order}`)
+      return {
+        list_mode: 'main', total: 2, attachment_total: 2, orphan_total: 1, page, page_size: 50,
+        documents: [
+          { document_id: 'parent', title: 'Z', attachment_count: 2, annotations: {} },
+          { document_id: 'other', title: 'A', annotations: {} },
+        ],
+        rules: { rules: {} }, can_write: true,
+      }
+    },
+    overviewAttachments: async (_kb: string, parent: string, page: number) => {
+      childRequests.push([parent, page])
+      return { documents: [{ document_id: `child-${page}`, search_match: true, annotations: {} }], total: 2, page, page_size: 1 }
+    },
+  })
+  try {
+    const { state } = fixture
+    await state.loadKnowledgeBases()
+    await vue.nextTick()
+    await state.loadOverview()
+    assert.equal(listOrders.at(-1), 'title:asc')
+    assert.deepEqual(state.documentGroups.value.map((group: any) => group.parent?.document_id), ['parent', 'other', undefined])
+    assert.equal(state.mainDocumentCount.value, 2)
+    assert.equal(state.attachmentCount.value, 3)
+    assert.equal(state.documentGroups.value[0].count, 2)
+    assert.deepEqual(childRequests, [])
+    state.toggleDocument('parent')
+    await vue.nextTick()
+    assert.deepEqual(childRequests, [['parent', 1]])
+    assert.equal(state.documentGroups.value[0]?.children[0]?.document_id, 'child-1')
+    await state.loadDocumentAttachments('parent')
+    assert.deepEqual(childRequests, [['parent', 1], ['parent', 2]])
+    assert.equal(state.documentGroups.value[0]?.children[1]?.document_id, 'child-2')
+    state.sortDocuments('title')
+    await vue.nextTick()
+    assert.equal(listOrders.at(-1), 'title:desc')
   } finally { fixture.stop() }
 })
 

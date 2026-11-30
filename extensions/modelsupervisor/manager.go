@@ -168,33 +168,40 @@ func (m *Manager) Start(spec Spec) (View, error) {
 	m.instances[spec.ID] = inst
 	m.mu.Unlock()
 
-	// Ask before starting: a bound port makes llama-server exit at once, and the
-	// operator should not have to read a log to learn that.
-	if err := m.opts.PortCheck(spec.Port); err != nil {
+	// A bound port makes llama-server exit at once. Report it before launch.
+	err := m.opts.PortCheck(spec.Port)
+	if err == nil {
+		err = m.launch(inst)
+	}
+	if err != nil {
 		m.mu.Lock()
-		delete(m.instances, spec.ID)
+		if m.instances[spec.ID] == inst {
+			if inst.status == StatusStopping {
+				inst.status = StatusStopped
+				err = fmt.Errorf("%w: start cancelled", ErrStateConflict)
+			} else {
+				delete(m.instances, spec.ID)
+			}
+		}
+		close(inst.done)
 		m.mu.Unlock()
 		return View{}, err
 	}
-
-	if err := m.launch(inst); err != nil {
-		m.mu.Lock()
-		delete(m.instances, spec.ID)
-		m.mu.Unlock()
-		return View{}, err
-	}
-	// Probe-gated promotion lands in probe.go; until then a live process is the
-	// only evidence available.
-	m.mu.Lock()
-	inst.status = StatusRunning
-	m.mu.Unlock()
 	m.persist()
-	return m.view(spec.ID)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.viewLocked(inst), nil
 }
 
 // launch performs the filesystem, process and wiring work for one instance. Any
 // failure is terminal for that attempt and leaves no partial instance behind.
 func (m *Manager) launch(inst *instance) error {
+	m.mu.Lock()
+	starting := m.instances[inst.spec.ID] == inst && inst.status == StatusStarting
+	m.mu.Unlock()
+	if !starting {
+		return ErrStateConflict
+	}
 	binary, err := ResolveUnder(m.opts.BinaryDir, BinaryName)
 	if err != nil {
 		return fmt.Errorf("resolve binary: %w", err)
@@ -228,26 +235,36 @@ func (m *Manager) launch(inst *instance) error {
 	reader, writer := io.Pipe()
 	cmd.Stdout = writer
 	cmd.Stderr = writer
+	m.mu.Lock()
+	if m.instances[inst.spec.ID] != inst || inst.status != StatusStarting {
+		m.mu.Unlock()
+		reader.Close()
+		writer.Close()
+		return ErrStateConflict
+	}
 	if err := cmd.Start(); err != nil {
+		m.mu.Unlock()
+		reader.Close()
 		writer.Close()
 		return fmt.Errorf("start %s: %w", inst.spec.ID, err)
 	}
+	drained := make(chan struct{})
+	go drain(inst.logs, reader, drained)
 	if m.job != nil {
 		if err := m.job.AssignPID(cmd.Process.Pid); err != nil {
+			m.mu.Unlock()
 			cmd.Process.Kill()
+			cmd.Wait()
 			writer.Close()
 			return fmt.Errorf("supervise %s: %w", inst.spec.ID, err)
 		}
 	}
-	drained := make(chan struct{})
-	go drain(inst.logs, reader, drained)
-	go m.await(inst.spec.ID, cmd, writer, inst.done, drained)
-
-	m.mu.Lock()
 	inst.pid = cmd.Process.Pid
 	inst.cmd = cmd
 	inst.startedAt = m.opts.Now().UTC()
+	inst.status = StatusRunning
 	m.mu.Unlock()
+	go m.await(inst, cmd, writer, drained)
 	return nil
 }
 
@@ -273,7 +290,8 @@ const (
 
 // await blocks until the process exits, then records why. It never holds the
 // manager lock while waiting.
-func (m *Manager) await(id string, cmd *exec.Cmd, writer *io.PipeWriter, done chan struct{}, drained chan struct{}) {
+func (m *Manager) await(inst *instance, cmd *exec.Cmd, writer *io.PipeWriter, drained chan struct{}) {
+	defer close(inst.done)
 	err := cmd.Wait()
 	writer.Close()
 	// Let the reader finish first, otherwise the lines that explain the exit are
@@ -282,15 +300,16 @@ func (m *Manager) await(id string, cmd *exec.Cmd, writer *io.PipeWriter, done ch
 	case <-drained:
 	case <-time.After(tailWait):
 	}
-	close(done)
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	inst, ok := m.instances[id]
-	if !ok {
+	if m.instances[inst.spec.ID] != inst {
 		return
 	}
+	inst.pid = 0
+	inst.cmd = nil
 	if inst.status == StatusStopping {
 		inst.status = StatusStopped
+		inst.lastError = ""
 		return
 	}
 	inst.status = StatusFailed
@@ -334,7 +353,7 @@ func (m *Manager) Stop(id string) error {
 		m.persist()
 		return nil
 	}
-	if !allowedTransitions[inst.status][StatusStopping] {
+	if inst.status != StatusStopping && !allowedTransitions[inst.status][StatusStopping] {
 		current := inst.status
 		m.mu.Unlock()
 		return fmt.Errorf("%w: %s -> stopping", ErrStateConflict, current)
@@ -345,7 +364,7 @@ func (m *Manager) Stop(id string) error {
 
 	if cmd != nil && cmd.Process != nil {
 		if err := cmd.Process.Kill(); err != nil && !errors.Is(err, os.ErrProcessDone) {
-			m.markFailed(id, fmt.Errorf("kill: %w", err))
+			m.recordStopError(inst, fmt.Errorf("kill: %w", err))
 			return err
 		}
 	}
@@ -353,23 +372,19 @@ func (m *Manager) Stop(id string) error {
 		select {
 		case <-done:
 		case <-time.After(m.opts.StopTimeout):
-			m.markFailed(id, errors.New("process did not exit before the stop timeout"))
+			m.recordStopError(inst, errors.New("process did not exit before the stop timeout"))
 			return ErrStateConflict
 		}
 	}
-	m.mu.Lock()
-	inst.status = StatusStopped
-	inst.cmd = nil
-	m.mu.Unlock()
 	m.persist()
 	return nil
 }
 
-func (m *Manager) markFailed(id string, cause error) {
+func (m *Manager) recordStopError(inst *instance, cause error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if inst, ok := m.instances[id]; ok {
-		inst.status = StatusFailed
+	// Keep the slot occupied until the owned process actually exits.
+	if m.instances[inst.spec.ID] == inst && inst.status == StatusStopping {
 		inst.lastError = cause.Error()
 	}
 }
@@ -385,7 +400,7 @@ func (m *Manager) List() []View {
 	sort.Strings(ids)
 	out := make([]View, 0, len(ids))
 	for _, id := range ids {
-		out = append(out, m.viewLocked(id))
+		out = append(out, m.viewLocked(m.instances[id]))
 	}
 	return out
 }
@@ -404,23 +419,22 @@ func (m *Manager) Get(id string) (View, error) { return m.view(id) }
 // machine follows the process, and health is reported beside it.
 func (m *Manager) Observe(ctx context.Context, prober *Prober) {
 	m.mu.Lock()
-	running := make([]Spec, 0, len(m.instances))
+	running := make([]*instance, 0, len(m.instances))
 	for _, inst := range m.instances {
 		if inst.status == StatusRunning {
-			running = append(running, inst.spec)
+			running = append(running, inst)
 		}
 	}
 	m.mu.Unlock()
 
-	for _, spec := range running {
+	for _, inst := range running {
 		if ctx.Err() != nil {
 			return
 		}
-		result := prober.Check(ctx, spec)
+		result := prober.Check(ctx, inst.spec)
 		m.mu.Lock()
-		if inst, ok := m.instances[spec.ID]; ok && inst.status == StatusRunning {
-			captured := result
-			inst.health = &captured
+		if m.instances[inst.spec.ID] == inst && inst.status == StatusRunning {
+			inst.health = &result
 			inst.healthAt = m.opts.Now().UTC()
 		}
 		m.mu.Unlock()
@@ -517,14 +531,14 @@ func (m *Manager) Close() error {
 func (m *Manager) view(id string) (View, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if _, ok := m.instances[id]; !ok {
+	inst, ok := m.instances[id]
+	if !ok {
 		return View{}, ErrUnknownInstance
 	}
-	return m.viewLocked(id), nil
+	return m.viewLocked(inst), nil
 }
 
-func (m *Manager) viewLocked(id string) View {
-	inst := m.instances[id]
+func (m *Manager) viewLocked(inst *instance) View {
 	view := ViewOf(inst.spec)
 	view.Status = inst.status
 	view.PID = inst.pid

@@ -25,6 +25,9 @@ type ManagementRequest struct {
 	PageSize               int             `json:"page_size,omitempty"`
 	State                  string          `json:"state,omitempty"`
 	Title                  string          `json:"title,omitempty"`
+	ListMode               string          `json:"list_mode,omitempty"`
+	SortBy                 string          `json:"sort_by,omitempty"`
+	SortOrder              string          `json:"sort_order,omitempty"`
 	GraphMode              string          `json:"graph_mode,omitempty"`
 	VersionID              string          `json:"version_id,omitempty"`
 	Query                  string          `json:"query,omitempty"`
