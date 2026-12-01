@@ -814,7 +814,7 @@ def main():
                     raise RuntimeError("business foreign key violation")
                 if db.execute("SELECT count(*) FROM ext_revision_proposals WHERE status='published'").fetchone()[0] != 1:
                     raise RuntimeError("business publication count mismatch")
-                if db.execute("SELECT count(*) FROM ext_projection_outbox WHERE projection_type='family_tag'").fetchone()[0] != 2:
+                if db.execute("SELECT count(DISTINCT aggregate_id) FROM ext_projection_outbox WHERE projection_type='family_tag'").fetchone()[0] != 2:
                     raise RuntimeError("family projection intent missing")
             emit("[M5-FACTS] PASS: source superseded, single published proposal, two family projection intents and FK integrity")
             if os.environ.get("AGENTRAG_FAMILY_CUTOVER_E2E") == "1":

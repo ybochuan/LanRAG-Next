@@ -2,7 +2,7 @@
 
 ## 状态
 
-E-03 的功能链已在隔离 Core/Host 上跑通：Quick QA 反馈绑定精确原生 chunk、重试只生成一条待审核记录、审核后冷静期结束可激活；文档反馈、跨租户/撤销分享 ACL、多轮 Agent 纠错引用、manual 与 binary 两种正式修订发布均通过。M5-FAMILY-TAG 的 business E2E 失败是既有基线变更后的测试语义不匹配，不是本轮 E-03 发布链失败，详见下文。
+E-03 的功能链已在隔离 Core/Host 上跑通：Quick QA 反馈绑定精确原生 chunk、重试只生成一条待审核记录、审核后冷静期结束可激活；文档反馈、跨租户/撤销分享 ACL、多轮 Agent 纠错引用、manual 与 binary 两种正式修订发布均通过。business 修订发布链在 2026-12-01 按 ADR-Document-Family 的显式族成员语义修正 fixture 后整链通过，含 M5-FAMILY-TAG 与 M5-FACTS。
 
 本轮不使用生产数据、不启动真实模型服务；所有 scratch 目录、日志和二进制位于 `tmp/`，不进入版本库。
 
@@ -48,13 +48,16 @@ AGENTRAG_E2E_TMPDIR=/mnt/d/LanRAG-Next/tmp/e3-business-scratch \
 python3 extensions/scripts/governance_e2e.py
 ```
 
+2026-12-01 修复后复跑同一命令，报告改为 `tmp/e3-business-e2e-6.log`、scratch 改为 `tmp/e3-business-scratch-6`。
+
 ## 结果
 
 | 运行 | 结果 | 关键输出 |
 | --- | --- | --- |
 | manual 功能链 | 退出 0 | `[RAG-ACTIVE]`、`[PROVENANCE-RAG]`、`[M5-QA-FEEDBACK]`、`[DOCUMENT-FEEDBACK]`、`[FEEDBACK-MATERIALS-ACL]`、`[AGENT-CORRECTION-MULTIROUND]`、`[FEEDBACK-MATERIALS-PUBLISH]` 全部 PASS；发布方式为 manual。 |
 | binary 功能链 | 退出 0 | 同 manual，`[FEEDBACK-MATERIALS-PUBLISH]` 发布方式为 binary。 |
-| business E2E | 退出 1 | `[M5-FEEDBACK]`、`[M5-PUBLISH-GATE]`、`[M5-PUBLISH]`、`[M5-PUBLISH-LEGACY]`、`[M5-PUBLISH-DEPENDENCY]` 及前置 RAG/Agent 检查 PASS；最后 `[RESULT] FAIL: native family projection lost a business tag or did not attach the family`。 |
+| business E2E（2026-11-30 首轮） | 退出 1 | `[M5-FEEDBACK]`、`[M5-PUBLISH-GATE]`、`[M5-PUBLISH]`、`[M5-PUBLISH-LEGACY]`、`[M5-PUBLISH-DEPENDENCY]` 及前置 RAG/Agent 检查 PASS；family 标签断言失败，原因见下节。 |
+| business E2E（2026-12-01 修复后） | 退出 0 | `[M5-FEEDBACK]`、`[M5-PUBLISH-GATE]`、`[M5-PUBLISH]`、`[M5-PUBLISH-LEGACY]`、`[M5-PUBLISH-DEPENDENCY]`、`[M5-FAMILY-TAG]`、`[M4-RELATED]`、`[M5-FACTS]` 及后续 LIFECYCLE/RAG/AGENT/ARCHIVE/OFFLINE 全部 PASS；`[RESULT] Governance leak E2E PASS; exit=0`。 |
 
 manual 与 binary 报告的完整 PASS 行：
 
@@ -84,35 +87,39 @@ business E2E 的通过项包括：
 | 失败/未知结果 reconcile 不重放 | `M5-PUBLISH-LEGACY` 使用旧格式 sidecar 重试并 reconcile 同一原生 target；`M5-PUBLISH` 的重复发布保持同一 target。 |
 | 旧版本权限与修订前后差异 | 旧 correction 归档且原字节不变；跨租户/撤销分享被拒绝。修订前后答案文本的独立 A/B 指标本轮未输出，见限制。 |
 
-## M5-FAMILY-TAG 基线不匹配
+## M5-FAMILY-TAG 修复（2026-12-01）
 
-business E2E 的失败只出现在最后一项 family 标签断言：
+首轮 business E2E 在最后一项 family 标签断言失败：
 
 ```
 [RESULT] FAIL: native family projection lost a business tag or did not attach the family
 ```
 
-scratch 目录：`/mnt/d/LanRAG-Next/tmp/e3-business-scratch/governance-e2e-ippta3my`。
-
-现场事实：
-
-- `ext_revision_proposals` 有 published target `31fbbfbc-ec53-471b-b7b1-0601d5ff50b1`、source `02ba675c-5e49-43c5-83bf-68acdb9ba5a7`、family_id `4fe00767a5a3fbd8f6a20d3b9491576e`。
-- `ext_business_document_family_members` 与 `ext_business_family_member_history` 均为 0 行。
-- `family_tag` outbox 两条均为 done。
-- `ext_kb_tag_mapping` 只有 `gov:state:active` / `gov:state:superseded`，没有 family 映射。
-- native `knowledge_tags` 只有 gov:state 四标签和 `fixture-business-label`（id `8a1d7cbc-665f-4471-90de-0f94d6863b0c`）；`knowledge_tag_relations` 的 source 有 user+superseded，target 只有 user tag。
-
-根因是既有基线变更，不属 E-03：
+根因是既有基线变更后的测试语义不匹配：
 
 1. commit `b09461e96`（`refactor(family): 移除投影开关并支持干净环境初始化`）修改 `extensions/taggov/family.go` 的 `publishedFamily`，现在只读 `ext_business_document_family_members`，删除了旧逻辑对 `ext_revision_proposals` 中 published/superseded family 的回退查询。
-2. `extensions/business/revision.go` 的 `finalizeRevision` 只对 source/target enqueue `family_tag` 意图，从不插入 `ext_business_document_family_members`。该表的插入只发生在 `extensions/business/family.go:153` 的 `addFamilyMemberTx`、`family_backfill.go` 和 `family_suggestion_review.go`。
-3. `extensions/scripts/business_e2e.py:516-541` 只创建 revision source/user tag，没有建立业务族成员；`extensions/scripts/business_e2e.py:656-676` 却用 `ext_revision_proposals.family_id` 拼 `gov:family:`，并期待 source/target 都带 family tag。该断言在新语义下必然失败。
+2. `extensions/business/revision.go` 的 `finalizeRevision` 只对 source/target 入队 `family_tag` 意图，从不插入 `ext_business_document_family_members`；该表只由 `extensions/business/family.go:153` 的 `addFamilyMemberTx`、`family_backfill.go` 和 `family_suggestion_review.go` 写入。
+3. 旧 fixture 只创建 revision source 与人工标签，却用 `ext_revision_proposals.family_id` 期待 source/target 都带 `gov:family:` 标签，在新语义下必然失败。
 
-因此本项应记录为既有测试与新 family 投影语义不匹配，不能据此判定 E-03 的正式修订发布链失败。是否补建业务族 fixtures 或调整 `business_e2e.py` 的 M5-FAMILY-TAG 断言，需单独授权，不在本轮 E-03 范围内。
+修复遵循 `docs/design/ADR-Document-Family-2026-11-09.md`（§FAM-01：业务族成员由管理者显式创建/确认加入）：
+
+- `extensions/scripts/business_e2e.py` 在反馈与修订前调用 `family_create` 并 `family_member_add` 登记 revision source；目标文档发布后再次 `family_member_add`，让两个版本都属于同一个显式业务族。
+- M5-FAMILY-TAG 的等待条件改为直接观察两篇文档的原生标签出现同一个 `gov:family:` 标签 ID，不再用 outbox 行数代替投影结果；仍校验人工标签 `fixture-business-label` 未被删除，且新旧版本共享同一 family 标签 ID。
+- `extensions/scripts/governance_e2e.py` 的意图断言改为 `count(DISTINCT aggregate_id) = 2`：成员登记会追加 `family_tag` 意图，按 aggregate 去重才能表达“source/target 各一”的验收语义。
+- `run_family_cutover` 仍按 `ext_revision_proposals.family_id` 读取 legacy 族；该 legacy cutover 演练（`AGENTRAG_FAMILY_CUTOVER_E2E=1`）与本 fixture 互斥：本 fixture 已把两版本登记进业务族，cutover 需要仅有 legacy 历史的语料，本轮未运行该路径。
+
+2026-12-01 重跑结果（`tmp/e3-business-e2e-6.log`）：
+
+```
+[M5-FAMILY-TAG] PASS: real worker projected the registered business family to both versions and preserved the business tag
+[M5-FACTS] PASS: source superseded, single published proposal, two family projection intents and FK integrity
+[RESULT] Governance leak E2E PASS; exit=0; local fixtures only, no cloud model claim
+```
 
 ## 限制
 
 - 未执行真实生产安装版、真实模型服务或真实用户语料；本地模型夹具只验证控制流和引用传播。
 - 修订前后回答文本差异没有独立指标；本轮证明的是新版本入库/索引、新版本证据和旧 correction 归档，不可外推为答案质量提升。
-- M5-FAMILY-TAG 仍需在单独任务中修正测试或补齐业务族初始化；本轮未修改 `extensions/taggov/family.go`、`extensions/business/revision.go` 或 `business_e2e.py`。
+- M5-FAMILY-TAG 已通过显式业务族 fixture 修复；本轮未修改 `extensions/taggov/family.go` 或 `extensions/business/revision.go` 的产品语义。
+- legacy family cutover 演练（`AGENTRAG_FAMILY_CUTOVER_E2E=1`）需要仅有 legacy 历史的语料，与本次登记业务族的修订 fixture 互斥，本轮未运行；该场景仍由 FAM-03 的独立验收覆盖。
 - 所有 scratch、日志与临时二进制均在 `tmp/`，不属于交付物。

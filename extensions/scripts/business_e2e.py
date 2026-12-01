@@ -550,6 +550,13 @@ def run(http, kb, source, emit, extension_db):
             "business": business,
         })["data"]
 
+    # ADR-Document-Family §FAM-01: gov:family tags follow explicit business-family
+    # membership; revision publish does not auto-enroll the new version.
+    family = put("family_create", {"family_label": "Business revision fixture"})
+    family = put("family_member_add", {"document_id": revision_source["id"]}, record=family)
+    if family["status"] != "member_added":
+        raise RuntimeError("revision source could not join the business family")
+
     feedback = put("feedback_create", {"text": "Use the current effective revision", "topic": "e2e-revision", "risk": "medium"})
     if feedback["status"] != "pending_review":
         raise RuntimeError("feedback was not staged")
@@ -655,26 +662,33 @@ def run(http, kb, source, emit, extension_db):
     emit("[M5-PUBLISH-DEPENDENCY] PASS: an ineligible replacement rolls back cutover and the old document remains retrievable")
     keep_user_tag(target)
     with sqlite3.connect(extension_db) as db:
-        family, = db.execute("SELECT family_id FROM ext_revision_proposals WHERE tenant_id=? AND knowledge_base_id=? AND proposal_id=?", (str(kb["tenant_id"]), kb["id"], proposal["id"])).fetchone()
-    family_name = "gov:family:" + family
-    deadline = time.monotonic() + 25
+        legacy_family, = db.execute("SELECT family_id FROM ext_revision_proposals WHERE tenant_id=? AND knowledge_base_id=? AND proposal_id=?", (str(kb["tenant_id"]), kb["id"], proposal["id"])).fetchone()
+    family = put("family_member_add", {"document_id": target["id"]}, record=family)
+    if family["status"] != "member_added":
+        raise RuntimeError("published revision target could not join the business family")
+    family_name = "gov:family:" + family["id"]
+
+    def document_tags(document_id):
+        return {tag["name"]: tag["id"] for tag in http.api("GET", "/knowledge/" + document_id)["data"]["tags"]}
+
+    deadline = time.monotonic() + 30
+    observed = {}
     while True:
-        with sqlite3.connect(extension_db) as db:
-            projected, = db.execute("SELECT count(*) FROM ext_projection_outbox WHERE tenant_id=? AND knowledge_base_id=? AND projection_type='family_tag' AND aggregate_id IN (?,?) AND status='done'", (str(kb["tenant_id"]), kb["id"], revision_source["id"], target["id"])).fetchone()
-        if projected == 2:
+        observed = {document_id: document_tags(document_id) for document_id in (revision_source["id"], target["id"])}
+        if all(family_name in tags for tags in observed.values()):
             break
         if time.monotonic() >= deadline:
-            raise RuntimeError("real family projection did not complete for both versions")
+            raise RuntimeError("real family projection did not reach both versions: " + repr(observed))
         time.sleep(0.4)
     ids = set()
     for document_id in (revision_source["id"], target["id"]):
-        tags = {tag["name"]: tag["id"] for tag in http.api("GET", "/knowledge/" + document_id)["data"]["tags"]}
-        if tags.get(user_tag["name"]) != user_tag["id"] or not tags.get(family_name):
-            raise RuntimeError("native family projection lost a business tag or did not attach the family")
+        tags = observed[document_id]
+        if tags.get(user_tag["name"]) != user_tag["id"]:
+            raise RuntimeError("native family projection lost a business tag: " + document_id + " " + repr(sorted(tags)))
         ids.add(tags[family_name])
     if len(ids) != 1:
         raise RuntimeError("old/new native documents do not share the same family tag ID")
-    emit("[M5-FAMILY-TAG] PASS: real worker projected a shared native family ID to both versions and preserved the business tag")
+    emit("[M5-FAMILY-TAG] PASS: real worker projected the registered business family to both versions and preserved the business tag")
     edge = put("relation_declare", {"document_id": source["id"], "target_document_id": target["id"], "edge_type": "amends"})
     persisted = http.api("GET", base + "relation_list?id=" + edge["id"])["data"]
     if len(persisted) != 1 or persisted[0]["id"] != edge["id"] or persisted[0]["target_document_id"] != target["id"]:
@@ -708,7 +722,7 @@ def run(http, kb, source, emit, extension_db):
     http.api("PUT", target_route, {
         "expected_revision": current["revision"], "annotations": {"effective_until": "2000-01-01T00:00:00Z"},
     })
-    return guidance["id"], (family, revision_source["id"], target["id"], user_tag["id"])
+    return guidance["id"], (legacy_family, revision_source["id"], target["id"], user_tag["id"])
 
 
 def run_family_cutover(http, kb, emit, management_key, history, extension_db):
