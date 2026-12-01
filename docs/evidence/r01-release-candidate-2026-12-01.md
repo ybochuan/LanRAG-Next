@@ -1,6 +1,6 @@
 # R-01 正式候选验收（2026-12-01）
 
-本文件记录 R-01「候选发布」在 2026-12-01 的候选身份、构建方式、双驱动并发与恢复、Separate 回退演练、41→42 升级与重启幂等结果。验收范围见 `docs/design/LanRAG-Next-Unified-Roadmap.md:121-125`。
+本文件记录 R-01「候选发布」在 2026-12-01 的候选身份、构建方式、双驱动并发与恢复、Separate 回退演练、41→42 升级与重启幂等、安装包覆盖升级、生产库处置与桌面 WebView2 中英文复核结果。验收范围见 `docs/design/LanRAG-Next-Unified-Roadmap.md:121-125`。
 
 ## 1. 候选身份
 
@@ -77,6 +77,30 @@ desktop.test.exe -test.run=^TestDesktopSharedWAL$ -test.v
 - 停机重启：`taskkill /PID 7472`（不带 `/F`）后 6 秒内 launcher、desktop、host、supervisor 全部退出，8090 与 56596 无 LISTENING；再次启动后 `core.url` = `http://127.0.0.1:51604`，`/health` 200、`/readyz` 200，账本仍 `42/42`、quick/integrity `ok`、FK 0，原生数据保持 3 个知识库 / 45 个文档 / 942 个 chunk / 423 行向量 / 8 个模型，`storage-migration.log` 修订号仍为 `38f50b1487dd8ad1b122b81e9a0a5cfd45b9c2b56620d0fc3b1bdfb66cc5015c`（103 字节），迁移未重放。
 - 鉴权读回（文档列表、附件下载、hybrid-search）本轮未在候选实机上执行；同类路径由 E-03 隔离 Core/Host 的 ACL、附件与发布门禁用例覆盖（`docs/evidence/e3-feedback-closure-2026-11-30.md`），候选实机读回仍待桌面 UI 会话。
 
+## 5.2 安装包构建与覆盖升级（2026-12-01）
+
+- 安装脚本 `deploy/windows-lite.nsi`：`Unicode true`、`RequestExecutionLevel user`、默认安装到 `$LOCALAPPDATA\Programs\LanRAG Lite`，通过 `PAYLOAD_DIR`/`INSTALLER_OUT` 注入载荷与产物路径。
+- 构建（WSL）：`NSISDIR=/home/ybochuan/nsis-root2/usr/share/nsis /home/ybochuan/nsis-root2/usr/bin/makensis -DPAYLOAD_DIR='/mnt/d/LanRAG-Next/tmp/r01-20261130/candidate/LanRAG Lite' -DINSTALLER_OUT='/mnt/d/LanRAG-Next/tmp/r01-20261130/LanRAG-Lite-windows-amd64-setup.exe' deploy/windows-lite.nsi`，退出 0；产物 217,713,963 字节，SHA256 `60224418f3999afeffbbbcdeda8c4d928dabbfffde669b333ea26f3a41215973`。
+- 覆盖升级：`Start-Process -FilePath <setup.exe> -ArgumentList '/S','/D=D:\LanRAG Lite' -Wait -PassThru` 返回 `EXIT=0`；安装目录 `resources/REVISION` = `b6a81da6e27136b97460aff9e986cea848d4d4d1`。
+- 安装后二进制 SHA256 与候选逐一相同（Lite `f6a18ba5…`、Desktop `5a7a28df…`、host `dca8aeb4…`、supervisor `1bf2cac2…`），`resources/web/index.html` 与候选同为 `0b9f0e07…`；安装目录 775 个文件（覆盖安装保留上一版残留资源，属预期）。
+- 教训：NSIS `/D=` 必须作为最后一个参数且路径整体传入——bash 直接执行会把 `D:\LanRAG Lite` 拆成 `D:\LanRAG\` + `Lite` 并误建目录；`cmd /c` 调批处理对该安装器无效，需 PowerShell `Start-Process`。
+
+## 5.3 生产库处置（授权执行，2026-12-01）
+
+- 用户 m02746 授权后，安装版首次以真实 profile `%LOCALAPPDATA%\LanRAG Lite` 启动：`shared-storage/weknora.db` 由 41 升到 `schema_version=42`/`migration_rows=42`，`quick_check`/`integrity_check` 均 `ok`、`foreign_key_check` 0、`journal_mode=wal`；原生数据保持 3 个知识库 / 45 个文档 / 942 个 chunk / 423 行向量 / 8 个模型。
+- 根 `agentrag_ext.db` 仍为 41/41（Separate 账本未激活），与 Shared 激活后的既有语义一致。
+- 升级前已保留成对快照：`tmp/r01-20261130/backup/app`（657,355,342 字节）与 `tmp/r01-20261130/backup/data`（339,932,081 字节）；升级后真实库 mtime 仍为 2026-11-29，说明备份目录在升级后未被再次写入。
+- 该次启动 `core.url` = `http://127.0.0.1:64757`，Core `/health` 200、Host `/readyz` 200。
+
+## 5.4 桌面 WebView2 中英文复核（2026-12-01）
+
+- 方法：本机 144 DPI（150% 缩放），用 Win32 `SetForegroundWindow` + `WScript.Shell.SendKeys` + `mouse_event` 驱动安装版窗口，`CopyFromScreen` 抓图；PowerShell 进程必须先 `SetProcessDPIAware()`，否则点击坐标按 96 DPI 虚拟化会落到错误位置。UIA 树不暴露 WebView2 内容（仅 `Pane WeKnora` / `Pane WeKnora - Web 内容`），`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222` 不生效，故未使用 CDP。
+- zh-CN：安装版默认简体中文；窗口 1280×800 截图 `tmp/r01-20261130/shot-zh.png`（SHA256 `8b25f32bdb22248b64fbbecd4331a3eee49113f49c1611181a8b4fad84d5e8b5`），侧栏为「知识库 / 文档阅读中心 / 文档工作台 / 模型进程管理 / 工具箱」，文档工作台页签为「全部文档 / 待清理 / 任务 / 库级规则 / 业务族 / 关联关系 / 反馈资料 / 修订发布 / 关系图 / 治理健康」。
+- en-US：设置 → 常规设置 → 语言 → English，提示 `Language settings saved`；`shot-en-settings.png`（`ec6af368…`）显示 `Settings / General Settings / Language / Theme / Interface Font / Code Font / Font Size`；`shot-en-workbench.png`（`66a7cbd3…`）显示 `Document workbench / All documents / Cleanup / Tasks / KB rules / Business families / Relations / Feedback Materials / Revisions / Relation graph / Governance health` 与 `Version history / Content provenance / Document relations / Rendition provenance`；`shot-en-tasks.png`（`b03b6d14…`）显示 `Task center / Attachment names and references / Name needs review / Reference needs review / Document reviews`。
+- 停机重启后语言保持：完整结束进程树并重新启动安装版，`shot-restart-en.png`（`3b7e3c58…`）仍为英文（`Knowledge Base / Create Knowledge Base / No description / 6 documents`），说明 locale 写入 `localStorage['locale']` 后跨进程持久。
+- 数据不翻译：英文界面中知识库名「测试」、文档标题与正文引用保持原文，符合 `AGENTS.md` 8.5「真实业务数据不属于 UI 文案」。
+- 复核后已切回「简体中文」并确认提示 `语言设置已保存`（`shot-zh-restored.png`，`cd307311…`），未改变用户原有偏好；重启后账本仍 `42/42`、quick/integrity `ok`、FK 0，原生数据计数不变。
+
 ## 6. 门禁
 
 - 扩展模块：`gofmt -l .` 无输出；`go build -mod=readonly ./...`、`go vet -mod=readonly ./...` 退出 0；`go test -mod=readonly ./... -count=1` 全部包 `ok`、退出 0；`python scripts/check_module_boundary.py` 通过（334 imports，无 WeKnora 依赖/启用 workspace）；`python -m unittest discover -s scripts -p '*_test.py'` 84 项通过、4 跳过、退出 0。
@@ -85,9 +109,7 @@ desktop.test.exe -test.run=^TestDesktopSharedWAL$ -test.v
 
 ## 7. 未验证项
 
-- NSIS 安装包升级：本轮只构建便携目录，未执行 `makensis`，安装/覆盖升级路径未验证。
-- WebView2 界面：本会话没有 Windows UI 自动化，无法核对桌面端 zh-CN / en-US 渲染、硬刷新与布局；此前 U-01/U-02/U-03 记录同样标注「桌面 zh-CN/en-US 待确认」。
-- 生产库处置：`D:\LanRAG Lite` 与 `%LOCALAPPDATA%\LanRAG Lite` 保持原状（备份见 `tmp/r01-20261130/backup`），未按正式发布授权流程处理。
+- 安装包与 WebView2 复核已在 §5.2–§5.4 完成（覆盖升级、zh-CN/en-US、重启持久化），生产库已按授权升级到 42；仍缺 Windows 干净机（无既有 `D:\LanRAG Lite`）上的首次安装与卸载路径，本轮只验证覆盖升级。
 - 上游全量 `go test ./...` 与 `make test` 未运行；本轮只执行候选相关定向测试。
 - 真实历史数据回测不属于结项前提，未执行。
 
@@ -99,4 +121,8 @@ powershell -File tmp/r01-20261130/assemble-clean.ps1
 python tmp/r01-20261130/write-manifest.py tmp/r01-20261130/candidate --head <commit>
 python tmp/r01-20261130/inspect-ext-db.py <profile>/shared-storage/weknora.db
 python tmp/r01-20261130/launch-profile.py <profile-root> 90
+NSISDIR=/home/ybochuan/nsis-root2/usr/share/nsis /home/ybochuan/nsis-root2/usr/bin/makensis -DPAYLOAD_DIR='.../candidate/LanRAG Lite' -DINSTALLER_OUT='.../LanRAG-Lite-windows-amd64-setup.exe' deploy/windows-lite.nsi
+powershell -NoProfile -Command '$p = Start-Process -FilePath "...\LanRAG-Lite-windows-amd64-setup.exe" -ArgumentList "/S","/D=D:\LanRAG Lite" -Wait -PassThru; "EXIT=" + $p.ExitCode'
+powershell -File tmp/r01-20261130/key.ps1 -ClickX <screenX> -ClickY <screenY> -Keys '<keys>' -Shot <png>
+powershell -File tmp/r01-20261130/restart.ps1
 ```
