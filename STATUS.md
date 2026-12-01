@@ -18,7 +18,7 @@
 | U-01 | 查询已接入，前端回归和构建通过（2026-11-30） | P3。保留旧路由、筛选和返回状态，分页和附件展开接入 Q-01。 | 2026-11-30 |  |
 | U-02 | 任务中心已接入，前端回归和构建通过（2026-11-30） | P3。任务页签复用现有复核提醒、附件待办、清理记录、反馈审核和版本提案入口；按来源分组卡片展示状态、现有 ID、时间与 persona 允许动作，独立分页和失败重试；旧 tab=reviews 深链继续进入任务页。 | 2026-11-30 |  |
 | U-03 | 版本与阅读联动核验通过（2026-11-30） | P3。核对版本与阅读定位，解析或证据展示按实际用例推进；发布主件阅读历史固定到当前发布版本，版本历史定位发布版本节点，阅读返回恢复滚动与来源焦点；无新增界面。 | 2026-11-30 |  |
-| E-01 | Gold Set 工具链完成，真实评估待隔离环境（2026-11-30） | P4。新增 extensions/eval/goldset/v1/gold-set.json（11 个脱敏 case，覆盖 active、stale、replacement、attachment、weak_evidence、conflict、multi_turn_old、scope、unanswerable）和 ex… | 2026-11-30 |  |
+| E-01 | Gold Set 工具链与运行时映射打通，真实评估待隔离环境（2026-12-01） | P4。新增 extensions/eval/goldset/v1/gold-set.json（11 个脱敏 case，覆盖 active、stale、replacement、attachment、weak_evidence、conflict、multi_turn_old、scope、unanswerable）和 ex… | 2026-12-01 |  |
 | E-02 | 离线索引身份盘点完成（2026-11-30） | P4。只读读取 Native model/KB/chunks/Embedding 列与 parser 配置，识别同维度不同向量空间、同 ID 模型替换、维度不一致和未知模型/维度；未知情况只报告，不触发自动操作。 | 2026-11-30 |  |
 | E-03 | 反馈闭环隔离验收通过（2026-12-01） | P4。真实隔离问答的反馈引用绑定精确分块，重试只生成一条待审核记录；审核批准后冷静期结束可激活。manual/binary 两种正式修订发布均完成 active correction -> formal revision -> native indexing -> new version evidence，原字节不变… | 2026-12-01 |  |
 | R-01 | 候选验收通过，安装包与 WebView2 已复核（2026-12-01） | P5。候选 tmp/r01-20261130/candidate 由干净提交 b6a81da6e 按官方发布参数构建，含 manifest.json 与 SHA256SUMS.txt（696 个文件，sha256sum -c 通过）。 | 2026-12-01 |  |

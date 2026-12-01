@@ -9,6 +9,8 @@ Commands:
   validate  Validate a Gold Set and print a machine-readable coverage summary.
   prepare   Emit retrieval-eval and agentic-eval manifests plus a run metadata template.
   score     Combine retrieval/agentic reports into one machine-readable score report.
+  build-map Resolve a corpus binding into a runtime map (read-only DB or synthetic corpus).
+  dry-run   Offline preflight: map, evaluator manifests and a report; never calls Core/Host.
 
 The scorer is offline and read-only. It never starts Core/Host and never calls a
 model. Live evaluation must be run only against an isolated Core/Host corpus.
@@ -20,6 +22,7 @@ import argparse
 import json
 import math
 import re
+import sqlite3
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -365,6 +368,284 @@ def build_manifests(gold: dict[str, Any], mapping: dict[str, Any]) -> dict[str, 
     }
 
 
+BINDING_SCHEMA = "e1-corpus-binding/v1"
+DRY_RUN_SCHEMA = "e1-dry-run/v1"
+
+
+def validate_binding(document: Any, gold: Any) -> list[str]:
+    """Check that a corpus binding covers every symbolic identity the Gold Set uses."""
+    errors: list[str] = []
+    if not isinstance(document, dict):
+        return ["corpus binding: top-level object required"]
+    if document.get("schema_version") != BINDING_SCHEMA:
+        errors.append(f"corpus binding.schema_version: expected {BINDING_SCHEMA!r}")
+    knowledge_base = document.get("knowledge_base")
+    if not isinstance(knowledge_base, dict) or not isinstance(knowledge_base.get("symbol"), str) or not knowledge_base["symbol"].strip():
+        errors.append("corpus binding.knowledge_base.symbol: non-empty string required")
+    agent = document.get("agent")
+    if not isinstance(agent, dict) or not isinstance(agent.get("id"), str) or not agent["id"].strip():
+        errors.append("corpus binding.agent.id: non-empty string required")
+    documents = document.get("documents")
+    if not isinstance(documents, dict) or not documents:
+        errors.append("corpus binding.documents: non-empty object required")
+        return errors
+    chunk_owners: dict[str, list[str]] = {}
+    for symbol, spec in documents.items():
+        if not _symbolic(symbol, "corpus binding.documents key", errors):
+            continue
+        if not isinstance(spec, dict):
+            errors.append(f"corpus binding.documents[{symbol!r}]: object required")
+            continue
+        title = spec.get("title")
+        if not isinstance(title, str) or not title.strip():
+            errors.append(f"corpus binding.documents[{symbol!r}].title: non-empty string required")
+        chunks = spec.get("chunks", {})
+        if not isinstance(chunks, dict):
+            errors.append(f"corpus binding.documents[{symbol!r}].chunks: object required")
+            continue
+        for chunk_symbol, chunk_spec in chunks.items():
+            if not _symbolic(chunk_symbol, f"corpus binding.documents[{symbol!r}].chunks key", errors):
+                continue
+            chunk_owners.setdefault(chunk_symbol, []).append(symbol)
+            if not isinstance(chunk_spec, dict):
+                errors.append(f"corpus binding.documents[{symbol!r}].chunks[{chunk_symbol!r}]: object required")
+            elif not any(isinstance(chunk_spec.get(key), str) and chunk_spec[key].strip() for key in ("text", "contains")):
+                errors.append(
+                    f"corpus binding.documents[{symbol!r}].chunks[{chunk_symbol!r}]: text or contains required"
+                )
+    for chunk_symbol, owners in chunk_owners.items():
+        if len(owners) > 1:
+            errors.append(f"corpus binding.chunks[{chunk_symbol!r}]: declared under multiple documents {owners}")
+    if isinstance(gold, dict) and isinstance(gold.get("cases"), list):
+        for case in gold["cases"]:
+            if not isinstance(case, dict):
+                continue
+            for turn in [case] + list(case.get("follow_ups", []) or []):
+                if not isinstance(turn, dict):
+                    continue
+                for key in ("expected_documents", "forbidden_documents"):
+                    for symbol in turn.get(key, []) or []:
+                        if symbol not in documents:
+                            errors.append(f"corpus binding.documents: missing {symbol!r}")
+                for symbol in turn.get("expected_chunks", []) or []:
+                    if symbol not in chunk_owners:
+                        errors.append(f"corpus binding.chunks: missing {symbol!r}")
+    return errors
+
+
+def _connect_readonly(path: str) -> sqlite3.Connection:
+    connection = sqlite3.connect(f"file:{Path(path).as_posix()}?mode=ro", uri=True)
+    connection.row_factory = sqlite3.Row
+    connection.execute("PRAGMA query_only = ON")
+    return connection
+
+
+def synthetic_corpus(binding: dict[str, Any]) -> sqlite3.Connection:
+    """Build an in-memory corpus from a binding so the pipeline can dry-run offline."""
+    connection = sqlite3.connect(":memory:")
+    connection.row_factory = sqlite3.Row
+    connection.executescript(
+        """
+        CREATE TABLE knowledge_bases (id TEXT PRIMARY KEY, name TEXT, deleted_at TEXT);
+        CREATE TABLE knowledges (id TEXT PRIMARY KEY, knowledge_base_id TEXT, title TEXT, deleted_at TEXT);
+        CREATE TABLE chunks (id TEXT PRIMARY KEY, knowledge_id TEXT, content TEXT, chunk_type TEXT, deleted_at TEXT);
+        """
+    )
+    knowledge_base = binding["knowledge_base"]
+    connection.execute(
+        "INSERT INTO knowledge_bases (id, name) VALUES (?, ?)",
+        (knowledge_base["symbol"], knowledge_base.get("name") or knowledge_base["symbol"]),
+    )
+    for symbol, spec in binding["documents"].items():
+        document_id = f"demo-doc-{symbol}"
+        connection.execute(
+            "INSERT INTO knowledges (id, knowledge_base_id, title) VALUES (?, ?, ?)",
+            (document_id, knowledge_base["symbol"], spec["title"]),
+        )
+        for chunk_symbol, chunk_spec in (spec.get("chunks") or {}).items():
+            content = chunk_spec.get("text") or chunk_spec.get("contains") or chunk_symbol
+            connection.execute(
+                "INSERT INTO chunks (id, knowledge_id, content, chunk_type) VALUES (?, ?, ?, 'text')",
+                (f"demo-chunk-{chunk_symbol}", document_id, content),
+            )
+    connection.commit()
+    return connection
+
+
+def _resolve_knowledge_base(connection: sqlite3.Connection, binding: dict[str, Any], knowledge_base_id: str | None) -> str:
+    if knowledge_base_id:
+        row = connection.execute(
+            "SELECT id FROM knowledge_bases WHERE id = ? AND (deleted_at IS NULL OR deleted_at = '')",
+            (knowledge_base_id,),
+        ).fetchone()
+        if row is None:
+            raise ValueError(f"knowledge base {knowledge_base_id!r} not found")
+        return str(row["id"])
+    name = binding["knowledge_base"].get("name") or binding["knowledge_base"]["symbol"]
+    rows = connection.execute(
+        "SELECT id FROM knowledge_bases WHERE name = ? AND (deleted_at IS NULL OR deleted_at = '')",
+        (name,),
+    ).fetchall()
+    if not rows:
+        raise ValueError(f"knowledge base named {name!r} not found")
+    if len(rows) > 1:
+        raise ValueError(f"knowledge base name {name!r} is ambiguous ({len(rows)} matches)")
+    return str(rows[0]["id"])
+
+
+def _resolve_document(
+    connection: sqlite3.Connection,
+    knowledge_base_id: str,
+    symbol: str,
+    spec: dict[str, Any],
+    unresolved: list[dict[str, Any]],
+) -> str | None:
+    title = spec["title"]
+    rows = connection.execute(
+        "SELECT id FROM knowledges WHERE knowledge_base_id = ? AND title = ? AND (deleted_at IS NULL OR deleted_at = '')",
+        (knowledge_base_id, title),
+    ).fetchall()
+    if not rows:
+        rows = connection.execute(
+            "SELECT id FROM knowledges WHERE knowledge_base_id = ? AND title LIKE ? AND (deleted_at IS NULL OR deleted_at = '')",
+            (knowledge_base_id, f"%{title}%"),
+        ).fetchall()
+    if not rows:
+        unresolved.append({"symbol": symbol, "kind": "document", "reason": "not_found", "title": title, "candidates": []})
+        return None
+    if len(rows) > 1:
+        unresolved.append(
+            {
+                "symbol": symbol,
+                "kind": "document",
+                "reason": "ambiguous",
+                "title": title,
+                "candidates": [str(row["id"]) for row in rows][:10],
+            }
+        )
+        return None
+    return str(rows[0]["id"])
+
+
+def _resolve_chunk(
+    connection: sqlite3.Connection,
+    knowledge_id: str,
+    symbol: str,
+    spec: dict[str, Any],
+    unresolved: list[dict[str, Any]],
+) -> str | None:
+    exact = spec.get("text")
+    pattern = exact if isinstance(exact, str) and exact.strip() else spec.get("contains")
+    if not isinstance(pattern, str) or not pattern.strip():
+        unresolved.append({"symbol": symbol, "kind": "chunk", "reason": "empty_anchor", "candidates": []})
+        return None
+    rows = connection.execute(
+        "SELECT id, content FROM chunks WHERE knowledge_id = ? AND content LIKE ? AND (deleted_at IS NULL OR deleted_at = '')",
+        (knowledge_id, f"%{pattern}%"),
+    ).fetchall()
+    if not rows:
+        unresolved.append({"symbol": symbol, "kind": "chunk", "reason": "not_found", "anchor": pattern, "candidates": []})
+        return None
+    exact_rows = [row for row in rows if str(row["content"]) == str(exact)] if isinstance(exact, str) else []
+    if exact_rows:
+        return str(exact_rows[0]["id"])
+    if len(rows) > 1:
+        unresolved.append(
+            {
+                "symbol": symbol,
+                "kind": "chunk",
+                "reason": "ambiguous",
+                "anchor": pattern,
+                "candidates": [str(row["id"]) for row in rows][:10],
+            }
+        )
+        return None
+    return str(rows[0]["id"])
+
+
+def build_runtime_map(
+    binding: dict[str, Any],
+    connection: sqlite3.Connection,
+    knowledge_base_id: str | None = None,
+    synthetic: bool = False,
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """Resolve a corpus binding into a runtime map; unresolved symbols are reported, never guessed."""
+    resolved_kb = _resolve_knowledge_base(connection, binding, knowledge_base_id)
+    documents: dict[str, str] = {}
+    chunks: dict[str, str] = {}
+    unresolved: list[dict[str, Any]] = []
+    for symbol, spec in binding["documents"].items():
+        document_id = _resolve_document(connection, resolved_kb, symbol, spec, unresolved)
+        if document_id is None:
+            continue
+        documents[symbol] = document_id
+        for chunk_symbol, chunk_spec in (spec.get("chunks") or {}).items():
+            chunk_id = _resolve_chunk(connection, document_id, chunk_symbol, chunk_spec, unresolved)
+            if chunk_id is not None:
+                chunks[chunk_symbol] = chunk_id
+    runtime_map = {
+        "schema_version": MAP_SCHEMA,
+        "knowledge_base_id": resolved_kb,
+        "agent_id": binding["agent"]["id"],
+        "model_id": binding["agent"].get("model_id", ""),
+        "documents": documents,
+        "chunks": chunks,
+        "document_versions": {},
+        "corpus_mode": "synthetic" if synthetic else "database",
+        "notes": "generated by gold_set_eval.py build-map; real identifiers, do not commit",
+    }
+    return runtime_map, unresolved
+
+
+def dry_run(
+    gold: dict[str, Any],
+    binding: dict[str, Any],
+    runtime_map: dict[str, Any],
+    unresolved: list[dict[str, Any]],
+    out_dir: str,
+) -> dict[str, Any]:
+    """Validate the whole pipeline offline and emit manifests plus a preflight report."""
+    gold_errors = validate_gold_set(gold)
+    binding_errors = validate_binding(binding, gold)
+    map_errors = validate_runtime_map(runtime_map, gold)
+    errors = gold_errors + binding_errors + map_errors
+    if errors:
+        raise ValueError("; ".join(errors))
+    manifests = build_manifests(gold, runtime_map)
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    _write_json(str(out / "runtime-map.json"), runtime_map)
+    _write_json(str(out / "retrieval-manifest.json"), manifests["retrieval_manifest"])
+    _write_json(str(out / "agentic-manifest.json"), manifests["agentic_manifest"])
+    _write_json(str(out / "run-metadata.template.json"), manifests["run_metadata_template"])
+    preflight = {
+        "schema_version": DRY_RUN_SCHEMA,
+        "dry_run": True,
+        "live_core_calls": 0,
+        "metrics": None,
+        "corpus_mode": runtime_map.get("corpus_mode"),
+        "dataset_version": gold.get("dataset_version"),
+        "corpus_snapshot": gold.get("corpus", {}).get("snapshot"),
+        "knowledge_base_id": runtime_map["knowledge_base_id"],
+        "counts": {
+            "cases": len(gold.get("cases", [])),
+            "documents_resolved": len(runtime_map["documents"]),
+            "chunks_resolved": len(runtime_map["chunks"]),
+            "unresolved": len(unresolved),
+        },
+        "checks": {
+            "gold_set_valid": not gold_errors,
+            "binding_valid": not binding_errors,
+            "runtime_map_valid": not map_errors,
+            "manifests_written": 3,
+        },
+        "unresolved": unresolved,
+        "notes": "Offline preflight only: no Core/Host call, no model call, no recall or citation metric.",
+    }
+    _write_json(str(out / "preflight.json"), preflight)
+    return preflight
+
+
 def _average(values: Iterable[Any]) -> float | None:
     numbers = [float(value) for value in values if isinstance(value, (int, float)) and not isinstance(value, bool)]
     if not numbers:
@@ -706,6 +987,24 @@ def main(argv: list[str] | None = None) -> int:
     score_parser.add_argument("--output")
     score_parser.add_argument("--require-run-metadata", action="store_true")
 
+    build_map_parser = sub.add_parser("build-map", help="resolve a corpus binding into a runtime map")
+    build_map_parser.add_argument("--gold-set", required=True)
+    build_map_parser.add_argument("--binding", required=True)
+    build_map_parser.add_argument("--database", help="read-only Native SQLite database")
+    build_map_parser.add_argument("--synthetic-corpus", action="store_true", help="resolve against an in-memory demo corpus")
+    build_map_parser.add_argument("--knowledge-base-id")
+    build_map_parser.add_argument("--output", required=True)
+    build_map_parser.add_argument("--allow-partial", action="store_true")
+
+    dry_run_parser = sub.add_parser("dry-run", help="offline preflight: map, manifests and report")
+    dry_run_parser.add_argument("--gold-set", required=True)
+    dry_run_parser.add_argument("--binding", required=True)
+    dry_run_parser.add_argument("--database")
+    dry_run_parser.add_argument("--synthetic-corpus", action="store_true")
+    dry_run_parser.add_argument("--knowledge-base-id")
+    dry_run_parser.add_argument("--out-dir", required=True)
+    dry_run_parser.add_argument("--allow-partial", action="store_true")
+
     args = parser.parse_args(argv)
     try:
         if args.command == "validate":
@@ -750,6 +1049,57 @@ def main(argv: list[str] | None = None) -> int:
                 print(json.dumps({"written": args.output, "safety_pass": report["metrics"]["safety"]["pass"], "failures": len(report["failures"])}, ensure_ascii=False))
             else:
                 print(json.dumps(report, ensure_ascii=False, indent=2))
+            return 0
+        if args.command in ("build-map", "dry-run"):
+            if bool(args.database) == bool(args.synthetic_corpus):
+                parser.error(f"{args.command} requires exactly one of --database or --synthetic-corpus")
+            gold = _read_json(args.gold_set)
+            binding = _read_json(args.binding)
+            gold_errors = validate_gold_set(gold)
+            binding_errors = validate_binding(binding, gold)
+            if gold_errors or binding_errors:
+                raise ValueError("; ".join(gold_errors + binding_errors))
+            connection = synthetic_corpus(binding) if args.synthetic_corpus else _connect_readonly(args.database)
+            try:
+                runtime_map, unresolved = build_runtime_map(
+                    binding, connection, knowledge_base_id=args.knowledge_base_id, synthetic=args.synthetic_corpus
+                )
+            finally:
+                connection.close()
+            if unresolved and not args.allow_partial:
+                detail = "; ".join(f"{item['symbol']} ({item['kind']}: {item['reason']})" for item in unresolved)
+                raise ValueError(f"unresolved symbolic identities: {detail}")
+            if args.command == "build-map":
+                _write_json(args.output, runtime_map)
+                print(
+                    json.dumps(
+                        {
+                            "written": args.output,
+                            "knowledge_base_id": runtime_map["knowledge_base_id"],
+                            "documents": len(runtime_map["documents"]),
+                            "chunks": len(runtime_map["chunks"]),
+                            "unresolved": len(unresolved),
+                            "corpus_mode": runtime_map["corpus_mode"],
+                        },
+                        ensure_ascii=False,
+                    )
+                )
+                return 0
+            preflight = dry_run(gold, binding, runtime_map, unresolved, args.out_dir)
+            print(
+                json.dumps(
+                    {
+                        "written": args.out_dir,
+                        "dry_run": True,
+                        "live_core_calls": 0,
+                        "documents": preflight["counts"]["documents_resolved"],
+                        "chunks": preflight["counts"]["chunks_resolved"],
+                        "unresolved": preflight["counts"]["unresolved"],
+                        "corpus_mode": preflight["corpus_mode"],
+                    },
+                    ensure_ascii=False,
+                )
+            )
             return 0
     except ValueError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)

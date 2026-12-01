@@ -1,0 +1,107 @@
+{
+  "schema_version": "e1-corpus-binding/v1",
+  "description": "Gold Set 符号 ID 到隔离演示语料的绑定。只描述标题与片段锚点，不含任何真实 ID、密钥或正文；运行时由 build-map 解析成未提交的 runtime map。",
+  "corpus_snapshot": "goldset-demo-2026-11-30",
+  "knowledge_base": {
+    "symbol": "kb_demo_a",
+    "name": "Goldset Demo A"
+  },
+  "agent": {
+    "id": "agent_goldset_demo",
+    "model_id": "model_goldset_demo"
+  },
+  "documents": {
+    "doc_expense_current": {
+      "title": "费用报销管理办法（2024 修订）",
+      "chunks": {
+        "chunk_expense_current_approval": {
+          "contains": "报销审批时限为五个工作日"
+        },
+        "chunk_expense_current_standard": {
+          "contains": "住宿费标准为每人每晚六百元"
+        }
+      }
+    },
+    "doc_expense_v1": {
+      "title": "费用报销管理办法（2019 版）"
+    },
+    "doc_expense_draft": {
+      "title": "费用报销管理办法（征求意见稿）"
+    },
+    "doc_expense_conflict": {
+      "title": "费用报销实施细则"
+    },
+    "doc_procurement_current": {
+      "title": "采购管理办法",
+      "chunks": {
+        "chunk_procurement_current_filing": {
+          "contains": "合同签订后五个工作日内完成备案"
+        },
+        "chunk_procurement_current_supplier": {
+          "contains": "供应商准入须经采购委员会审议"
+        }
+      }
+    },
+    "doc_procurement_old": {
+      "title": "采购管理暂行办法"
+    },
+    "doc_travel_current": {
+      "title": "差旅费管理办法",
+      "chunks": {
+        "chunk_travel_current_local": {
+          "contains": "市内交通补贴为每人每日八十元"
+        }
+      }
+    },
+    "doc_travel_2023": {
+      "title": "差旅费管理办法（2023 修订）"
+    },
+    "doc_settlement_replacement": {
+      "title": "关于调整结算时间的通知（2024）",
+      "chunks": {
+        "chunk_settlement_replacement_scope": {
+          "contains": "自 2024 年 7 月 1 日起月结改为次月五日前"
+        }
+      }
+    },
+    "doc_settlement_original": {
+      "title": "关于结算时间的通知（2021）"
+    },
+    "doc_attachment_spec": {
+      "title": "接口参数表",
+      "chunks": {
+        "chunk_attachment_spec_timeout": {
+          "contains": "连接超时时间为 30 秒"
+        }
+      }
+    },
+    "doc_deploy_current": {
+      "title": "部署手册",
+      "chunks": {
+        "chunk_deploy_current_port": {
+          "contains": "服务默认监听 8443 端口"
+        }
+      }
+    },
+    "doc_deploy_retired_attachment": {
+      "title": "部署手册（旧版附件）"
+    },
+    "doc_budget_scope_a": {
+      "title": "事业部 A 年度预算",
+      "chunks": {
+        "chunk_budget_scope_a_authority": {
+          "contains": "事业部 A 预算调整由事业部总经理审批"
+        }
+      }
+    },
+    "doc_budget_scope_b": {
+      "title": "事业部 B 年度预算"
+    },
+    "doc_unverified_note": {
+      "title": "未核验说明"
+    },
+    "doc_rumor_memo": {
+      "title": "传闻备忘"
+    }
+  }
+}

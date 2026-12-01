@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import io
 import json
+import sqlite3
 import sys
 import tempfile
 import unittest
@@ -354,6 +355,213 @@ class GoldSetScoringTest(unittest.TestCase):
         self.assertEqual(case["agentic"]["forbidden_citation_count"], 1)
         self.assertFalse(case["agentic"]["version_ok"])
         self.assertFalse(report["metrics"]["safety"]["pass"])
+
+
+def corpus_binding(gold: dict) -> dict:
+    documents: dict[str, dict] = {}
+    for case in gold["cases"]:
+        for turn in [case] + list(case.get("follow_ups", []) or []):
+            expected = list(turn.get("expected_documents", []) or [])
+            forbidden = list(turn.get("forbidden_documents", []) or [])
+            for symbol in expected + forbidden:
+                documents.setdefault(symbol, {"title": f"标题 {symbol}"})
+            owner = (expected + forbidden)[0] if (expected or forbidden) else None
+            if owner is None:
+                continue
+            for chunk_symbol in turn.get("expected_chunks", []) or []:
+                documents[owner].setdefault("chunks", {})[chunk_symbol] = {"contains": f"片段 {chunk_symbol}"}
+    return {
+        "schema_version": goldset.BINDING_SCHEMA,
+        "corpus_snapshot": gold["corpus"]["snapshot"],
+        "knowledge_base": {"symbol": "kb_demo_a", "name": "Goldset Demo A"},
+        "agent": {"id": "agent-demo", "model_id": "model-demo"},
+        "documents": documents,
+    }
+
+
+def fixture_database(path: Path, binding: dict) -> None:
+    connection = sqlite3.connect(str(path))
+    try:
+        connection.executescript(
+            """
+            CREATE TABLE knowledge_bases (id TEXT PRIMARY KEY, name TEXT, deleted_at TEXT);
+            CREATE TABLE knowledges (id TEXT PRIMARY KEY, knowledge_base_id TEXT, title TEXT, deleted_at TEXT);
+            CREATE TABLE chunks (id TEXT PRIMARY KEY, knowledge_id TEXT, content TEXT, chunk_type TEXT, deleted_at TEXT);
+            """
+        )
+        knowledge_base = binding["knowledge_base"]
+        connection.execute(
+            "INSERT INTO knowledge_bases (id, name) VALUES (?, ?)",
+            (knowledge_base["symbol"], knowledge_base["name"]),
+        )
+        for symbol, spec in binding["documents"].items():
+            document_id = f"real-doc-{symbol}"
+            connection.execute(
+                "INSERT INTO knowledges (id, knowledge_base_id, title) VALUES (?, ?, ?)",
+                (document_id, knowledge_base["symbol"], spec["title"]),
+            )
+            for chunk_symbol, chunk_spec in (spec.get("chunks") or {}).items():
+                connection.execute(
+                    "INSERT INTO chunks (id, knowledge_id, content, chunk_type) VALUES (?, ?, ?, 'text')",
+                    (f"real-chunk-{chunk_symbol}", document_id, chunk_spec["contains"]),
+                )
+        connection.commit()
+    finally:
+        connection.close()
+
+
+class CorpusBindingTest(unittest.TestCase):
+    def test_binding_covers_gold_set_symbols(self) -> None:
+        gold = valid_gold()
+        self.assertEqual(goldset.validate_binding(corpus_binding(gold), gold), [])
+
+    def test_binding_missing_document_is_reported(self) -> None:
+        gold = valid_gold()
+        binding = corpus_binding(gold)
+        del binding["documents"]["doc_active"]
+        errors = goldset.validate_binding(binding, gold)
+        self.assertTrue(any("missing 'doc_active'" in error for error in errors), errors)
+
+    def test_binding_chunk_under_two_documents_is_rejected(self) -> None:
+        gold = valid_gold()
+        binding = corpus_binding(gold)
+        first, second = list(binding["documents"])[:2]
+        binding["documents"][second].setdefault("chunks", {})["chunk_active"] = {"contains": "重复片段"}
+        errors = goldset.validate_binding(binding, gold)
+        self.assertTrue(any("declared under multiple documents" in error for error in errors), errors)
+
+    def test_synthetic_corpus_resolves_every_symbol(self) -> None:
+        gold = valid_gold()
+        binding = corpus_binding(gold)
+        connection = goldset.synthetic_corpus(binding)
+        try:
+            mapping, unresolved = goldset.build_runtime_map(binding, connection, synthetic=True)
+        finally:
+            connection.close()
+        self.assertEqual(unresolved, [])
+        self.assertEqual(goldset.validate_runtime_map(mapping, gold), [])
+        self.assertEqual(mapping["corpus_mode"], "synthetic")
+        self.assertEqual(mapping["knowledge_base_id"], "kb_demo_a")
+
+    def test_database_map_uses_real_identifiers(self) -> None:
+        gold = valid_gold()
+        binding = corpus_binding(gold)
+        with tempfile.TemporaryDirectory() as tmp:
+            database = Path(tmp) / "native.db"
+            fixture_database(database, binding)
+            connection = goldset._connect_readonly(str(database))
+            try:
+                mapping, unresolved = goldset.build_runtime_map(binding, connection)
+            finally:
+                connection.close()
+        self.assertEqual(unresolved, [])
+        self.assertEqual(mapping["documents"]["doc_active"], "real-doc-doc_active")
+        self.assertEqual(mapping["chunks"]["chunk_active"], "real-chunk-chunk_active")
+        self.assertEqual(mapping["corpus_mode"], "database")
+
+    def test_ambiguous_title_is_reported_not_guessed(self) -> None:
+        gold = valid_gold()
+        binding = corpus_binding(gold)
+        with tempfile.TemporaryDirectory() as tmp:
+            database = Path(tmp) / "native.db"
+            fixture_database(database, binding)
+            connection = sqlite3.connect(str(database))
+            connection.execute(
+                "INSERT INTO knowledges (id, knowledge_base_id, title) VALUES ('dup-doc', 'kb_demo_a', ?)",
+                (binding["documents"]["doc_active"]["title"],),
+            )
+            connection.commit()
+            connection.close()
+            connection = goldset._connect_readonly(str(database))
+            try:
+                mapping, unresolved = goldset.build_runtime_map(binding, connection)
+            finally:
+                connection.close()
+        self.assertNotIn("doc_active", mapping["documents"])
+        reasons = {(item["symbol"], item["reason"]) for item in unresolved}
+        self.assertIn(("doc_active", "ambiguous"), reasons)
+
+    def test_cli_build_map_requires_exactly_one_source(self) -> None:
+        gold = valid_gold()
+        binding = corpus_binding(gold)
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            gold_path = tmp_path / "gold.json"
+            binding_path = tmp_path / "binding.json"
+            gold_path.write_text(json.dumps(gold, ensure_ascii=False), encoding="utf-8")
+            binding_path.write_text(json.dumps(binding, ensure_ascii=False), encoding="utf-8")
+            with self.assertRaises(SystemExit):
+                goldset.main([
+                    "build-map",
+                    "--gold-set", str(gold_path),
+                    "--binding", str(binding_path),
+                    "--database", str(tmp_path / "native.db"),
+                    "--synthetic-corpus",
+                    "--output", str(tmp_path / "map.json"),
+                ])
+
+    def test_cli_dry_run_writes_manifests_and_preflight(self) -> None:
+        gold = valid_gold()
+        binding = corpus_binding(gold)
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            gold_path = tmp_path / "gold.json"
+            binding_path = tmp_path / "binding.json"
+            out_dir = tmp_path / "out"
+            gold_path.write_text(json.dumps(gold, ensure_ascii=False), encoding="utf-8")
+            binding_path.write_text(json.dumps(binding, ensure_ascii=False), encoding="utf-8")
+            stdout = io.StringIO()
+            with redirect_stdout(stdout):
+                code = goldset.main([
+                    "dry-run",
+                    "--gold-set", str(gold_path),
+                    "--binding", str(binding_path),
+                    "--synthetic-corpus",
+                    "--out-dir", str(out_dir),
+                ])
+            self.assertEqual(code, 0)
+            self.assertEqual(
+                sorted(path.name for path in out_dir.iterdir()),
+                [
+                    "agentic-manifest.json",
+                    "preflight.json",
+                    "retrieval-manifest.json",
+                    "run-metadata.template.json",
+                    "runtime-map.json",
+                ],
+            )
+            preflight = json.loads((out_dir / "preflight.json").read_text(encoding="utf-8"))
+            self.assertTrue(preflight["dry_run"])
+            self.assertEqual(preflight["live_core_calls"], 0)
+            self.assertIsNone(preflight["metrics"])
+            self.assertEqual(preflight["counts"]["unresolved"], 0)
+            retrieval = json.loads((out_dir / "retrieval-manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(retrieval["knowledge_base_id"], "kb_demo_a")
+            self.assertTrue(any(query["expected_knowledge_ids"] for query in retrieval["queries"]))
+            printed = json.loads(stdout.getvalue())
+            self.assertTrue(printed["dry_run"])
+
+    def test_cli_dry_run_fails_on_unresolved_symbols(self) -> None:
+        gold = valid_gold()
+        binding = corpus_binding(gold)
+        del binding["documents"]["doc_active"]
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            gold_path = tmp_path / "gold.json"
+            binding_path = tmp_path / "binding.json"
+            gold_path.write_text(json.dumps(gold, ensure_ascii=False), encoding="utf-8")
+            binding_path.write_text(json.dumps(binding, ensure_ascii=False), encoding="utf-8")
+            stderr = io.StringIO()
+            with redirect_stderr(stderr):
+                code = goldset.main([
+                    "dry-run",
+                    "--gold-set", str(gold_path),
+                    "--binding", str(binding_path),
+                    "--synthetic-corpus",
+                    "--out-dir", str(tmp_path / "out"),
+                ])
+        self.assertEqual(code, 1)
+        self.assertIn("doc_active", stderr.getvalue())
 
 
 if __name__ == "__main__":
