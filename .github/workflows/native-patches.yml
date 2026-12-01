@@ -1,0 +1,39 @@
+name: Native patch replay
+
+on:
+  pull_request:
+    paths:
+      - "internal/**"
+      - "cmd/server/**"
+      - "cmd/desktop/**"
+      - "go.mod"
+      - "go.sum"
+      - "patches/native/**"
+      - "scripts/*native_patch*.py"
+      - ".gitattributes"
+      - ".github/workflows/native-patches.yml"
+  push:
+    branches: ["sync/v0.9.1"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+      - name: Test the replay guard
+        run: python -B -m unittest discover -s scripts -p 'test_native_patch_replay.py'
+      - name: Replay and build from both baselines
+        run: python -B scripts/verify_native_patches.py --build
