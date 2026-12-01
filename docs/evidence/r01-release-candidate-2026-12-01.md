@@ -67,6 +67,16 @@ desktop.test.exe -test.run=^TestDesktopSharedWAL$ -test.v
 - 升级后账本：`schema_version=42`、`migration_rows=42`、`quick_check=ok`、`integrity_check=ok`、`foreign_key_check=0`、`journal_mode=wal`；原生数据保持 3 个知识库 / 45 个文档 / 942 个 chunk / 423 行向量 / 8 个模型；根 `agentrag_ext.db` 仍为 41，未被二次写入。
 - 关闭（`taskkill /T /F`）后 8090/61458 端口释放，进程树全部退出；再次启动：`TICK 0 schema (42, 42)`、`MIGRATED=42 rows=42 after 1 s`，`storage-migration.log` 修订号仍为 `38f50b1487dd8ad1b122b81e9a0a5cfd45b9c2b56620d0fc3b1bdfb66cc5015c`（2 行），说明迁移未重复执行。
 
+## 5.1 候选运行时复验（Web、Host 崩溃自愈、停机重启与回环绑定）
+
+- 启动方式：用 `Start-Process` 分离启动候选（隔离 `LOCALAPPDATA`/`APPDATA` 指向 `tmp/r01-20261130/profile41b`）。此前后台作业方式会在作业结束时连带终止进程树，导致 `LAUNCHER_ALIVE=False`，属于启动方式差异，不是候选缺陷。
+- 进程归属（按 `ExecutablePath` 核对，避免与同名 Codex 宿主混淆）：`LanRAG Lite.exe` PID 16268、`LanRAG Desktop.exe` PID 7472、`extension-host.exe` PID 31720、`model-supervisor.exe` PID 17688，全部来自 `tmp/r01-20261130/candidate/LanRAG Lite`。
+- 探针：Core `/health` 200（`core.url` = `http://127.0.0.1:56596`）、Host `/readyz` 200 `{"status":"ready","scope":"local"}`、`/bridge/healthz` `{"status":"ok"}`、Web 根 200 且 4,809 字节（与候选 `resources/web/index.html` 一致，SHA256 `0b9f0e079845be6b3f0f0d6fb51f16297c9243d70fa2437b1bc2ab10d77cfb77`，与 `frontend/dist/index.html` 相同）、`/api/v1/ping` 401（鉴权生效）。
+- 回环绑定：Core 仅监听 `127.0.0.1:56596`、Host 仅监听 `127.0.0.1:8090`，无 `0.0.0.0` 监听。
+- Host 崩溃自愈：`taskkill /F /PID 31720` 后 `/readyz` 返回 000、Core `/health` 仍 200；约 4 秒后 Desktop 拉起新的 `extension-host.exe`（PID 26012，候选目录），`/readyz` 200、`/bridge/healthz` 200，宿主恢复 `{"status":"ready","scope":"local"}`。
+- 停机重启：`taskkill /PID 7472`（不带 `/F`）后 6 秒内 launcher、desktop、host、supervisor 全部退出，8090 与 56596 无 LISTENING；再次启动后 `core.url` = `http://127.0.0.1:51604`，`/health` 200、`/readyz` 200，账本仍 `42/42`、quick/integrity `ok`、FK 0，原生数据保持 3 个知识库 / 45 个文档 / 942 个 chunk / 423 行向量 / 8 个模型，`storage-migration.log` 修订号仍为 `38f50b1487dd8ad1b122b81e9a0a5cfd45b9c2b56620d0fc3b1bdfb66cc5015c`（103 字节），迁移未重放。
+- 鉴权读回（文档列表、附件下载、hybrid-search）本轮未在候选实机上执行；同类路径由 E-03 隔离 Core/Host 的 ACL、附件与发布门禁用例覆盖（`docs/evidence/e3-feedback-closure-2026-11-30.md`），候选实机读回仍待桌面 UI 会话。
+
 ## 6. 门禁
 
 - 扩展模块：`gofmt -l .` 无输出；`go build -mod=readonly ./...`、`go vet -mod=readonly ./...` 退出 0；`go test -mod=readonly ./... -count=1` 全部包 `ok`、退出 0；`python scripts/check_module_boundary.py` 通过（334 imports，无 WeKnora 依赖/启用 workspace）；`python -m unittest discover -s scripts -p '*_test.py'` 84 项通过、4 跳过、退出 0。
