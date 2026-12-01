@@ -21,7 +21,7 @@
 | E-01 | Gold Set 工具链完成，真实评估待隔离环境（2026-11-30） | P4。新增 extensions/eval/goldset/v1/gold-set.json（11 个脱敏 case，覆盖 active、stale、replacement、attachment、weak_evidence、conflict、multi_turn_old、scope、unanswerable）和 ex… | 2026-11-30 |  |
 | E-02 | 离线索引身份盘点完成（2026-11-30） | P4。只读读取 Native model/KB/chunks/Embedding 列与 parser 配置，识别同维度不同向量空间、同 ID 模型替换、维度不一致和未知模型/维度；未知情况只报告，不触发自动操作。 | 2026-11-30 |  |
 | E-03 | 反馈闭环隔离验收通过，M5-FAMILY-TAG 为既有基线不匹配（2026-11-30） | P4。真实隔离问答的反馈引用绑定精确分块，重试只生成一条待审核记录；审核批准后冷静期结束可激活。manual/binary 两种正式修订发布均完成 active correction -> formal revision -> native indexing -> new version evidence，原字节不变… | 2026-11-30 |  |
-| R-01 | 隔离产物与资源冒烟通过，正式候选待验收（2026-11-30） | P5。Core、Host、模型监督器与 Lite Web 已构建，两个运行形态均从 WEKNORA_WEB_DIR 返回本轮资源。 | 2026-11-30 |  |
+| R-01 | 候选已构建，双驱动与升级验收通过（2026-12-01） | P5。候选 tmp/r01-20261130/candidate 由干净提交 b6a81da6e 按官方发布参数构建，含 manifest.json 与 SHA256SUMS.txt（696 个文件，sha256sum -c 通过）。 | 2026-12-01 |  |
 
 ## 统一数据架构与信息治理专项 v2.1（2026-11-28）
 
