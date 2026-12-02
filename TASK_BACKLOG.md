@@ -11,10 +11,11 @@
 | TG-00 | 写入口和状态字典已盘点，`tag-shadow -inventory` 可检查目录、映射、关联、约束及 SQLite 消费者 | P5 Shared、Separate 离线样本均可读，文件摘要前后一致 | 待同批版本验收 | 当前 Shared 快照与 P6 停机备份均已只读核对。当前库没有存量标签和映射。旧备份第八码及 SQLite 外消费者待核对 |
 | TG-01 | 按本轮授权加入 SQLite 分类事务、原生入口保护和可信写路由，默认关闭 | 定向 Go 与 Shared／Separate 真实 Core、Host 冒烟通过。覆盖未授权、旧写协议、禁止删除、事务并发。待补前端批量交互及完整错配矩阵 | 待 TG-04 | 老库仍需先确认规范名称覆盖和冻结条件 |
 | TG-02 | `tag-shadow -reconcile` 已按文档和类别比较集合。分类写入和治理健康接口核验目录身份，来源未知、已改名和一 ID 多码的绑定进入阻塞 | Shared／Separate 双进程验证生命周期、业务族和关系两端，覆盖目录软删、旧阻塞队列重试、写入失败后重启和显式撤销。提交后响应丢失由定向测试覆盖 | 待 TG-04 | 只读快照有 6 份有效文档，七项目录均缺失，12 条生命周期投影阻塞。当前库的目录初始化和重试待单批放行，其他旧库的身份认领待有来源证据后处理 |
-| TG-03 | 三入口只读标识：知识库筛选、编辑、FAQ 与上传保留既有治理标签并锁定治理项，治理标签只读、不可切换也不提供创建；工作台健康面板先显示确认范围与阻塞数，阅读器显示状态来源并可跳转对应库文档的工作台详情，深链在所属库打开、跨库链接先切库、不劫持已打开视图。抽屉新增治理同步条带（关联状态、最近同步、受影响类别、未核验依据）与「查看治理健康」只读跳转，`extensions/outbox` 增加按文档聚合的 `LastSyncedAt` 只读查询，健康面板 `outbox` 增加按 `aggregate_id` 去重的 `blocked_documents` 并显示「涉及 n 份文档」。新增文案六语同步 | 前端定向回归覆盖保留既有治理关联、拒绝保留前缀、未核验状态与依据映射、跳转治理健康、切档丢弃旧读、健康面板范围与阻塞、深链不劫持视图；`npm run type-check`、`npm run build`、`npm run check-i18n`（16 项）退出 0，`npm test` 2685 项中 2680 通过、2 项跳过，3 项失败均为 cliIntegration 依赖 Git for Windows POSIX shell 的环境缺项 | 待同批版本验收 | 待验 |
-| TG-04 至 TG-07 | 按方案依赖推进。组合筛选、历史和逐库发布仍待实施 | 待实施 | 待验 | 待验 |
+| TG-03 | 三入口只读标识：知识库筛选、编辑、FAQ 与上传保留既有治理标签并锁定治理项，治理标签只读、不可切换也不提供创建；工作台健康面板先显示确认范围与阻塞数，阅读器显示状态来源并可跳转对应库文档的工作台详情，深链在所属库打开、跨库链接先切库、不劫持已打开视图。抽屉新增治理同步条带（关联状态、最近同步、受影响类别、未核验依据）与「查看治理健康」只读跳转，`extensions/outbox` 增加按文档聚合的 `LastSyncedAt` 只读查询，健康面板 `outbox` 增加按 `aggregate_id` 去重的 `blocked_documents` 并显示「涉及 n 份文档」。新增文案六语同步 | 前端定向回归覆盖保留既有治理关联、拒绝保留前缀、未核验状态与依据映射、跳转治理健康、切档丢弃旧读、健康面板范围与阻塞、深链不劫持视图；`npm run type-check`、`npm run build`、`npm run check-i18n`（16 项）退出 0，`npm test` 2685 项中 2680 通过、2 项跳过，3 项失败均为 cliIntegration 依赖 Git for Windows POSIX shell 的环境缺项 | 已安装 `b778fb4aa` 并核验（见 TG-04 记录） | 待验 |
+| TG-04 | 安装版构建与部署：按 Lite 参数重建 4 个可执行文件，前端 `dist` 覆盖 `resources/web`，写 `REVISION`／`SOURCE_STATUS`；未改源码 | 服务端 `index.html`、`GovernanceHealthPanel`／`LifecycleView` 产物哈希与 `dist` 一致，`/bridge/healthz` 为 ok；管理接口 `blocked=12`、`blocked_documents=6`、`tag_failures=12` 与桌面治理健康页数值一致，确认范围与阻塞数排在明细卡之前 | 已安装 `b778fb4aa` 并核验 | 待验：双模式对账、版本错配、回滚演练未执行 |
+| TG-05 至 TG-07 | 按方案依赖推进。组合筛选、历史和逐库发布仍待实施 | 待实施 | 待验 | 待验 |
 
-[TG-00 至 TG-02 首批验收记录](docs/evidence/native-tag-governance-tg00-tg02-2026-12-02.md) · [TG-02 对账与恢复验收](docs/evidence/native-tag-governance-tg02-reconcile-2026-12-02.md) · [TG-03 三入口与阅读中心验收](docs/evidence/native-tag-governance-tg03-2026-12-02.md)。
+[TG-00 至 TG-02 首批验收记录](docs/evidence/native-tag-governance-tg00-tg02-2026-12-02.md) · [TG-02 对账与恢复验收](docs/evidence/native-tag-governance-tg02-reconcile-2026-12-02.md) · [TG-03 三入口与阅读中心验收](docs/evidence/native-tag-governance-tg03-2026-12-02.md) · [TG-04 安装与核验](docs/evidence/native-tag-governance-tg04-2026-12-02.md)。
 
 ## 联合路线图：工作台 v1.1 与架构治理 v3.1（2026-11-30）
 
