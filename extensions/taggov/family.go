@@ -17,22 +17,22 @@ const familyNamespace = "gov:family:"
 
 var errFamilyProjectionUnmanaged = errors.New("document has no business family projection")
 
-func (p *Projector) projectFamily(ctx context.Context, scope Scope) error {
+func (p *Projector) projectFamily(ctx context.Context, scope Scope, operation string) error {
 	var projected string
-	err := p.writer.ApplyResolved(ctx, scope, familyNamespace, func(ctx context.Context) ([]Tag, error) {
+	err := p.writer.applyIntent(ctx, scope, familyNamespace, operation, func(ctx context.Context) ([]Tag, string, error) {
 		var err error
 		projected, err = p.publishedFamily(ctx, scope)
 		if err != nil {
-			return nil, err
+			return nil, "", err
 		}
 		if projected == "" {
-			return nil, nil
+			return nil, "membership:removed", nil
 		}
 		tag, err := p.mapping.resolve(ctx, scope, familyNamespace+projected, true)
 		if err != nil {
-			return nil, err
+			return nil, "", err
 		}
-		return []Tag{tag}, nil
+		return []Tag{tag}, "membership:" + projected, nil
 	})
 	if errors.Is(err, errFamilyProjectionUnmanaged) {
 		return nil
@@ -53,23 +53,28 @@ func (p *Projector) projectFamily(ctx context.Context, scope Scope) error {
 func (p *Projector) publishedFamily(ctx context.Context, scope Scope) (string, error) {
 	var family string
 	err := p.db.View(ctx, func(tx *sql.Tx) error {
-		tenant := strconv.FormatUint(scope.TenantID, 10)
-		if err := tx.QueryRowContext(ctx, `SELECT COALESCE((SELECT business_family_id FROM ext_business_document_family_members
-			WHERE tenant_id=? AND knowledge_base_id=? AND document_id=?),'')`, tenant, scope.KnowledgeBaseID, scope.DocumentID).Scan(&family); err != nil {
-			return err
-		}
-		if family != "" {
-			return nil
-		}
-		var removed bool
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM ext_business_family_member_history
-			WHERE tenant_id=? AND knowledge_base_id=? AND document_id=? AND status='removed')`, tenant, scope.KnowledgeBaseID, scope.DocumentID).Scan(&removed); err != nil {
-			return err
-		}
-		if !removed {
-			return errFamilyProjectionUnmanaged
-		}
-		return nil
+		var err error
+		family, err = publishedFamilyTx(ctx, tx, scope)
+		return err
 	})
 	return family, err
+}
+
+func publishedFamilyTx(ctx context.Context, tx *sql.Tx, scope Scope) (string, error) {
+	tenant := strconv.FormatUint(scope.TenantID, 10)
+	var family string
+	err := tx.QueryRowContext(ctx, `SELECT COALESCE((SELECT business_family_id FROM ext_business_document_family_members
+		WHERE tenant_id=? AND knowledge_base_id=? AND document_id=?),'')`, tenant, scope.KnowledgeBaseID, scope.DocumentID).Scan(&family)
+	if err != nil || family != "" {
+		return family, err
+	}
+	var removed bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM ext_business_family_member_history
+		WHERE tenant_id=? AND knowledge_base_id=? AND document_id=? AND status='removed')`, tenant, scope.KnowledgeBaseID, scope.DocumentID).Scan(&removed); err != nil {
+		return "", err
+	}
+	if !removed {
+		return "", errFamilyProjectionUnmanaged
+	}
+	return "", nil
 }

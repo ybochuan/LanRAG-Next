@@ -17,7 +17,7 @@ const GOVERNANCE_PREFIX = 'gov:';
 
 /** True when the stored tag name belongs to the governance namespace. */
 export function isGovernanceTag(name: string | null | undefined): boolean {
-  return String(name ?? '').startsWith(GOVERNANCE_PREFIX);
+  return String(name ?? '').trim().toLowerCase().startsWith(GOVERNANCE_PREFIX);
 }
 
 /** Shorten a long identifier (family id, relation type) for display. */
@@ -41,6 +41,8 @@ export function describeTag(name: string | null | undefined, t: TagTranslate): T
     return { label: raw, raw, governance: false, mapped: true };
   }
 
+  // A reserved spelling can also be a legacy collision. Only canonical spellings get a display mapping.
+  if (!raw.startsWith(GOVERNANCE_PREFIX)) return { label: raw, raw, governance: true, mapped: false, kind: 'unknown' };
   const rest = raw.slice(GOVERNANCE_PREFIX.length);
   const separator = rest.indexOf(':');
   const namespace = separator >= 0 ? rest.slice(0, separator) : rest;

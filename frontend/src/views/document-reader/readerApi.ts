@@ -16,6 +16,7 @@ export interface NativeReaderDocument {
   file_path?: string
   updated_at?: string
   type?: string
+  tags?: { id: string; name: string }[] | null
 }
 
 type ReaderErrorCode = 'missing' | 'changed' | 'unsupported' | 'unverified' | 'stale' | 'tooLarge'

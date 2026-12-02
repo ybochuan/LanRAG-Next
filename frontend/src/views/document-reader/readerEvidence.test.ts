@@ -7,6 +7,8 @@ import * as vue from 'vue'
 import * as model from './model'
 import * as filePreview from '../../utils/filePreview'
 import type * as readerApi from './readerApi'
+import * as governanceDisplay from '../../utils/governanceDisplay'
+import * as tagDisplay from '../../utils/tagDisplay'
 
 const currentDoc = { kb: 'library', id: 'parent' }
 const metadata = { id: 'parent', knowledge_base_id: 'library', file_name: 'parent.pdf', file_type: 'pdf', type: 'file', file_hash: 'parent-hash' }
@@ -318,4 +320,77 @@ test('replacement comparison opens the two business documents instead of version
   assert.match(button, /id: step\.old_document_id/)
   assert.match(button, /id: step\.new_document_id/)
   assert.doesNotMatch(button, /old_version_node_id|new_version_node_id/)
+})
+
+const governanceDetail = (state: string) => ({ snapshot: { current: { state, last_event_id: `evt-${state}` }, effective_state: state } })
+
+type PendingDetail = { kb: string; id: string; resolve: (detail: unknown) => void; reject: (error: Error) => void }
+
+function readerPane(t: TestContext, calls: PendingDetail[]) {
+  const props = vue.reactive({ doc: { kb: 'library', id: 'parent' }, fullscreenOwner: true })
+  const run = runComponent<{
+    result: vue.Ref<unknown>
+    governance: vue.Ref<{ state?: string; inherited: boolean } | undefined>
+    governancePending: vue.Ref<boolean>
+  }>('ReaderPane', 'result,governance,governancePending', props, {
+    '@/api/lifecycle': {
+      documentDetail: (kb: string, id: string) => new Promise((resolve: (detail: unknown) => void, reject: (error: Error) => void) => { calls.push({ kb, id, resolve, reject }) }),
+    },
+    '@/utils/governanceDisplay': governanceDisplay,
+    '@/utils/tagDisplay': tagDisplay,
+    './useReaderQuickAnswer': { useReaderQuickAnswer: () => ({ openQuestion: () => {} }) },
+    './readerApi': {
+      readCurrentFile: () => new Promise(() => {}), readCorrectionFile: () => new Promise(() => {}),
+      readerError: () => 'unsupported', zrimoFormat: () => 'docx', isZrimoReadable: () => false,
+    },
+    './ZrimoReader.vue': {},
+  })
+  t.after(() => run.scope.stop())
+  return { run, props }
+}
+
+test('the reader pane shows the governance of the displayed document and ignores a superseded read', async t => {
+  const calls: PendingDetail[] = []
+  const { run, props } = readerPane(t, calls)
+  const file = (id: string) => ({ blob: new Blob(['x']), metadata: { id, knowledge_base_id: 'library', tags: [{ id: 'tag', name: '合同' }] } })
+
+  run.state.result.value = file('parent')
+  assert.equal(calls.length, 1)
+  assert.deepEqual({ kb: calls[0].kb, id: calls[0].id }, { kb: 'library', id: 'parent' })
+  assert.equal(run.state.governancePending.value, true)
+  calls[0].resolve(governanceDetail('active'))
+  await nextTask()
+  assert.equal(run.state.governance.value?.state, 'active')
+  assert.equal(run.state.governancePending.value, false)
+
+  props.doc = { kb: 'library', id: 'child' }
+  run.state.result.value = file('child')
+  assert.equal(calls.length, 2)
+  assert.deepEqual({ kb: calls[1].kb, id: calls[1].id }, { kb: 'library', id: 'child' })
+  const governanceAfterSwitch = run.state.governance.value
+  assert.equal(governanceAfterSwitch, undefined, 'switching documents must clear the previous state')
+  assert.equal(run.state.governancePending.value, true)
+  calls[1].resolve(governanceDetail('pending'))
+  await nextTask()
+  calls[0].resolve(governanceDetail('archived'))
+  await nextTask()
+  assert.equal(run.state.governance.value?.state, 'pending', 'a superseded read must not overwrite the current document')
+})
+
+test('a failed lifecycle read leaves the pane unverified instead of keeping the previous state', async t => {
+  const calls: PendingDetail[] = []
+  const { run, props } = readerPane(t, calls)
+  const file = (id: string) => ({ blob: new Blob(['x']), metadata: { id, knowledge_base_id: 'library', tags: [{ id: 'tag', name: '合同' }] } })
+
+  run.state.result.value = file('parent')
+  calls[0].resolve(governanceDetail('active'))
+  await nextTask()
+  assert.equal(run.state.governance.value?.state, 'active')
+
+  props.doc = { kb: 'library', id: 'child' }
+  run.state.result.value = file('child')
+  calls[1].reject(new Error('lifecycle read model unavailable'))
+  await nextTask()
+  assert.equal(run.state.governancePending.value, false, 'a failed read must stop the loading state')
+  assert.equal(run.state.governance.value, undefined, 'a failed read must not keep the previous document state')
 })

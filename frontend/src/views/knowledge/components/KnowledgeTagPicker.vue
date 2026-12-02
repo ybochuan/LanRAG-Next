@@ -22,18 +22,18 @@
             <t-checkbox :checked="selectedIds.includes(tag.id)" :disabled="busy" @change="toggle(tag.id)"><span :title="tagDisplayTitle(tag.name, t)">{{ tagDisplayName(tag.name, t) }}</span></t-checkbox>
             <t-popup attach="body" trigger="click" placement="bottom-right" :visible="menuTagId === tag.id"
               @visible-change="(visible: boolean) => { if (visible) menuTagId = tag.id; else if (menuTagId === tag.id) menuTagId = '' }">
-              <button type="button" class="tag-picker-more" :class="{ 'is-open': menuTagId === tag.id }" :disabled="busy"
-                :aria-label="`${tagDisplayTitle(tag.name, t)} · ${$t('knowledgeBase.columnActions')}`" :aria-expanded="menuTagId === tag.id"><t-icon name="ellipsis" size="16px" /></button>
+              <t-button variant="text" shape="square" size="small" class="tag-picker-more" :class="{ 'is-open': menuTagId === tag.id }" :disabled="busy"
+                :aria-label="`${tagDisplayTitle(tag.name, t)} · ${$t('knowledgeBase.columnActions')}`" :aria-expanded="menuTagId === tag.id"><t-icon name="ellipsis" size="16px" /></t-button>
               <template #content>
                 <div class="tag-picker-menu">
-                  <button type="button" @click="startEdit(tag)">{{ $t('knowledgeBase.tagEditAction') }}</button>
+                  <t-button variant="text" size="small" @click="startEdit(tag)">{{ $t('knowledgeBase.tagEditAction') }}</t-button>
                   <t-tooltip v-if="isUsed(tag)" :content="$t('knowledgeBase.tagPickerInUse')">
-                    <span><button type="button" disabled>{{ $t('knowledgeBase.tagDeleteAction') }}</button></span>
+                    <span><t-button variant="text" size="small" disabled>{{ $t('knowledgeBase.tagDeleteAction') }}</t-button></span>
                   </t-tooltip>
                   <t-popconfirm v-else attach="body" :content="$t('knowledgeBase.tagPickerDeleteConfirm', { name: tagDisplayName(tag.name, t) })"
                     :confirm-btn="{ content: $t('common.delete'), theme: 'danger', loading: busy }"
                     :cancel-btn="{ content: $t('common.cancel') }" @confirm="removeTag(tag)">
-                    <button type="button" class="tag-picker-delete" :disabled="busy">{{ $t('knowledgeBase.tagDeleteAction') }}</button>
+                    <t-button theme="danger" variant="text" size="small" :disabled="busy">{{ $t('knowledgeBase.tagDeleteAction') }}</t-button>
                   </t-popconfirm>
                 </div>
               </template>
@@ -41,11 +41,22 @@
           </template>
         </div>
       </template>
-      <button v-if="canCreate && !loading" type="button" class="tag-picker-create" :disabled="busy" @click="createTag">
+      <template v-if="governanceTags.length">
+        <div class="tag-picker-group-title" role="heading" aria-level="3">{{ $t('knowledgeBase.tagGovernanceGroup') }}</div>
+        <div v-for="tag in governanceTags" :key="tag.id" class="tag-picker-row">
+          <t-tag variant="light" :title="tagDisplayTitle(tag.name, t)">
+            <template #icon><t-icon name="lock-on" size="14px" /></template>
+            {{ tagDisplayName(tag.name, t) }}
+          </t-tag>
+          <span class="tag-picker-group-count">{{ $t('knowledgeBase.tagGovernanceReadOnly') }}</span>
+        </div>
+      </template>
+      <t-alert v-if="reservedQuery" theme="info">{{ $t('knowledgeBase.tagGovernanceReserved') }}</t-alert>
+      <t-button v-if="canCreate && !loading" size="small" variant="text" class="tag-picker-create" :disabled="busy" @click="createTag">
         <t-icon :name="busy ? 'loading' : 'add'" size="16px" />
         <span :title="query.trim()">{{ $t('knowledgeBase.tagCreateAction') }} “{{ query.trim() }}”</span>
-      </button>
-      <p v-if="!loading && !tags.length && !canCreate" class="tag-picker-empty">{{ $t(query.trim() ? 'knowledgeBase.tagEmptyResult' : 'knowledgeBase.noTags') }}</p>
+      </t-button>
+      <p v-if="!loading && !tags.length && !canCreate && !reservedQuery" class="tag-picker-empty">{{ $t(query.trim() ? 'knowledgeBase.tagEmptyResult' : 'knowledgeBase.noTags') }}</p>
       <t-button v-if="hasMore" variant="text" theme="default" size="small" :loading="loading" @click="load(false)">{{ $t('tenant.loadMore') }}</t-button>
     </div>
   </div>
@@ -56,7 +67,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { MessagePlugin } from 'tdesign-vue-next';
 import { listKnowledgeTags, createKnowledgeBaseTag, updateKnowledgeBaseTag, deleteKnowledgeBaseTag } from '@/api/knowledge-base';
-import { tagDisplayName, tagDisplayTitle } from '@/utils/tagDisplay';
+import { isGovernanceTag, tagDisplayName, tagDisplayTitle } from '@/utils/tagDisplay';
 
 type Tag = { id: string; seq_id: number; name: string; knowledge_count?: number; chunk_count?: number };
 const props = defineProps<{ kbId: string; selectedIds: string[] }>();
@@ -77,10 +88,13 @@ const menuTagId = ref('');
 const editingName = ref('');
 let requestVersion = 0;
 let debounce: ReturnType<typeof setTimeout> | undefined;
-const canCreate = computed(() => query.value.trim() && !tags.value.some(tag => tag.name === query.value.trim()));
+const reservedQuery = computed(() => isGovernanceTag(query.value));
+const canCreate = computed(() => query.value.trim() && !reservedQuery.value && !tags.value.some(tag => tag.name === query.value.trim()));
+const ordinaryTags = computed(() => tags.value.filter(tag => !isGovernanceTag(tag.name)));
+const governanceTags = computed(() => tags.value.filter(tag => isGovernanceTag(tag.name)));
 const selectedTagIds = computed(() => new Set(props.selectedIds));
-const selectedTags = computed(() => tags.value.filter(tag => selectedTagIds.value.has(tag.id)));
-const unselectedTags = computed(() => tags.value.filter(tag => !selectedTagIds.value.has(tag.id)));
+const selectedTags = computed(() => ordinaryTags.value.filter(tag => selectedTagIds.value.has(tag.id)));
+const unselectedTags = computed(() => ordinaryTags.value.filter(tag => !selectedTagIds.value.has(tag.id)));
 const orderedTags = computed(() => [...selectedTags.value, ...unselectedTags.value]);
 const isUsed = (tag: Tag) => !!(tag.knowledge_count || tag.chunk_count);
 const reportError = (error: any) => MessagePlugin.error(error?.message || t('common.operationFailed'));
@@ -113,13 +127,19 @@ watch(() => props.kbId, () => { void load(); }, { immediate: true });
 onBeforeUnmount(() => { clearTimeout(debounce); requestVersion++; emit('busy-change', false); });
 
 function toggle(id: string) {
+  if (!ordinaryTags.value.some(tag => tag.id === id)) return;
   emit('update:selectedIds', props.selectedIds.includes(id) ? props.selectedIds.filter(value => value !== id) : [...props.selectedIds, id]);
 }
-function startEdit(tag: Tag) { menuTagId.value = ''; editingId.value = tag.id; editingName.value = tag.name; }
+function startEdit(tag: Tag) {
+  if (isGovernanceTag(tag.name)) return;
+  menuTagId.value = '';
+  editingId.value = tag.id;
+  editingName.value = tag.name;
+}
 function cancelEdit() { if (!busy.value) { editingId.value = ''; editingName.value = ''; } }
 async function createTag() {
   const name = query.value.trim();
-  if (!name || busy.value || loading.value) return;
+  if (!canCreate.value || busy.value || loading.value) return;
   busy.value = true;
   try {
     const res: any = await createKnowledgeBaseTag(props.kbId, { name });
@@ -133,7 +153,8 @@ async function createTag() {
 }
 async function saveName(tag: Tag) {
   const name = editingName.value.trim();
-  if (busy.value) return;
+  if (busy.value || isGovernanceTag(tag.name)) return;
+  if (isGovernanceTag(name)) { MessagePlugin.warning(t('knowledgeBase.tagGovernanceReserved')); return; }
   if (!name) { MessagePlugin.warning(t('knowledgeBase.tagNameRequired')); return; }
   if (name === tag.name) { cancelEdit(); return; }
   busy.value = true;
@@ -147,7 +168,7 @@ async function saveName(tag: Tag) {
   finally { busy.value = false; }
 }
 async function removeTag(tag: Tag) {
-  if (busy.value || isUsed(tag)) return;
+  if (busy.value || isUsed(tag) || isGovernanceTag(tag.name)) return;
   busy.value = true;
   try {
     // Do not force deletion: force also deletes the associated knowledge content.
@@ -173,7 +194,6 @@ async function removeTag(tag: Tag) {
 .tag-picker-group-count { color: var(--td-text-color-placeholder); font-variant-numeric: tabular-nums; }
 .tag-picker-row {
   display: flex; align-items: center; gap: 4px; min-width: 0; box-sizing: border-box; min-height: 34px; padding: 2px 4px; border-radius: var(--app-radius-xs);
-  &:hover { background: var(--td-bg-color-container-hover); }
   > .t-checkbox { flex: 1; min-width: 0; margin: 0; }
   :deep(.t-checkbox__label) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; }
   > .t-button, > .t-popup { flex-shrink: 0; }
@@ -183,29 +203,18 @@ async function removeTag(tag: Tag) {
 }
 .tag-picker-empty { padding: 12px 4px; margin: 0; font-size: var(--app-text-sm); color: var(--td-text-color-placeholder); }
 .tag-picker-more {
-  display: flex; align-items: center; justify-content: center; width: 26px; height: 26px;
-  padding: 0; border: 0; border-radius: var(--app-radius-xs); background: transparent;
-  color: var(--td-text-color-placeholder); cursor: pointer; opacity: 0;
-  &:hover, &.is-open { background: var(--td-bg-color-secondarycontainer); color: var(--td-text-color-primary); }
+  opacity: 0;
 }
 .tag-picker-row:hover .tag-picker-more, .tag-picker-row:focus-within .tag-picker-more, .tag-picker-more.is-open { opacity: 1; }
 .tag-picker-more:focus-visible, .tag-picker-create:focus-visible { outline: 2px solid var(--app-focus-border); outline-offset: 2px; }
 @media (hover: none) { .tag-picker-more { opacity: 1; } }
 .tag-picker-menu {
   min-width: 112px; display: flex; flex-direction: column; gap: 2px;
-  button { width: 100%; display: block; border: 0; border-radius: var(--app-radius-xs); background: transparent; padding: 6px 10px;
-    font: inherit; font-size: var(--app-text-base); font-weight: 400; line-height: 20px; text-align: left; color: var(--td-text-color-primary); cursor: pointer; }
-  button:hover:enabled { background: var(--td-bg-color-container-hover); color: var(--td-brand-color); }
-  button:disabled { color: var(--td-text-color-disabled); cursor: not-allowed; }
-  .tag-picker-delete:hover:enabled { color: var(--td-error-color); }
+  .t-button { width: 100%; justify-content: flex-start; }
 }
 .tag-picker-create {
-  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px;
-  padding: 4px; border: 0; border-radius: var(--app-radius-xs); background: transparent;
-  font: inherit; font-size: var(--app-text-md); text-align: left; color: var(--td-text-color-secondary); cursor: pointer;
+  justify-content: flex-start; gap: 8px; width: 100%;
   .t-icon { color: var(--td-brand-color); flex-shrink: 0; }
   span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  &:hover:enabled { background: var(--td-bg-color-container-hover); color: var(--td-text-color-primary); }
-  &:disabled { cursor: wait; }
 }
 </style>

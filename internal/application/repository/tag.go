@@ -227,8 +227,34 @@ func (r *knowledgeTagRepository) BatchCountReferences(
 // DeleteUnusedTags deletes tags that are not referenced by any knowledge or chunk.
 // Returns the number of deleted tags.
 func (r *knowledgeTagRepository) DeleteUnusedTags(ctx context.Context, tenantID uint64, kbID string) (int64, error) {
+	if types.ProtectNativeTags(tenantID, kbID) {
+		var deleted int64
+		err := nativeTagTransaction(r.db.WithContext(ctx), func(tx *gorm.DB) error {
+			var tags []types.KnowledgeTag
+			if err := tx.Select("id", "name").Where("tenant_id = ? AND knowledge_base_id = ?", tenantID, kbID).Find(&tags).Error; err != nil {
+				return err
+			}
+			var kept []string
+			for _, tag := range tags {
+				if types.ReservedGovernanceTagName(tag.Name) {
+					kept = append(kept, tag.ID)
+				}
+			}
+			if len(kept) != 0 {
+				tx = tx.Where("id NOT IN ?", kept)
+			}
+			var err error
+			deleted, err = deleteUnusedTags(tx, tenantID, kbID)
+			return err
+		})
+		return deleted, err
+	}
+	return deleteUnusedTags(r.db.WithContext(ctx), tenantID, kbID)
+}
+
+func deleteUnusedTags(tx *gorm.DB, tenantID uint64, kbID string) (int64, error) {
 	// Delete tags that have no references in both knowledges and chunks tables (excluding soft-deleted records)
-	result := r.db.WithContext(ctx).
+	result := tx.
 		Where("tenant_id = ? AND knowledge_base_id = ?", tenantID, kbID).
 		Where("id NOT IN (SELECT DISTINCT ktr.tag_id FROM knowledge_tag_relations ktr JOIN knowledges k ON ktr.knowledge_id = k.id AND k.deleted_at IS NULL AND k.tenant_id = ? AND k.knowledge_base_id = ?)", tenantID, kbID).
 		Where("id NOT IN (SELECT DISTINCT tag_id FROM chunks WHERE tenant_id = ? AND knowledge_base_id = ? AND tag_id IS NOT NULL AND tag_id != '' AND deleted_at IS NULL)", tenantID, kbID).

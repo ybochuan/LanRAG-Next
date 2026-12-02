@@ -1609,6 +1609,11 @@ func (s *knowledgeService) getOrCreateTagInTarget(
 		tagIDMapping[srcTagID] = "" // Cache empty result to avoid repeated lookups
 		return ""
 	}
+	if (types.ProtectNativeTags(srcTenantID, srcTag.KnowledgeBaseID) || types.ProtectNativeTags(dstTenantID, dstKnowledgeBaseID)) &&
+		types.ReservedGovernanceTagName(srcTag.Name) {
+		tagIDMapping[srcTagID] = ""
+		return ""
+	}
 
 	// Try to find existing tag with same name in target KB
 	dstTag, err := s.tagRepo.GetByName(ctx, dstTenantID, dstKnowledgeBaseID, srcTag.Name)

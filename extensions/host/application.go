@@ -59,7 +59,7 @@ type workerDependencies struct {
 	business        *business.Service
 	runs            *provenance.Runs
 	ledger          *provenance.Ledger
-	tagHealth       *taggov.Preconditioner
+	tagHealth       management.TagHealth
 	feedback        *feedbackNotifier
 	machine         *lifecycle.Machine
 	lifecycleScopes []lifecycle.PolicyScope
@@ -178,7 +178,33 @@ func (a *hostApplication) buildWorkerDependencies(ctx context.Context, cfg Confi
 	g.ledger = provenance.New(a.db, lineage.NewAuthority(g.sources, g.runs))
 	apiStore := taggov.NewHTTPStore(client)
 	g.tagHealth = taggov.NewPreconditioner(apiStore)
-	a.writer, err = taggov.NewWriter(apiStore, 64)
+	var writerStore taggov.Store = apiStore
+	var catalog taggov.Catalog = apiStore
+	if cfg.NativeTagWriteKey != "" {
+		managed := taggov.NewManagedStore(apiStore, a.db, cfg.NativeTagWriteKey)
+		writerStore, catalog = managed, managed
+		g.tagHealth = taggov.NewManagedPreconditioner(a.db, cfg.NativeDBPath)
+		settled := make(map[string]bool)
+		a.workers = append(a.workers, hostWorker{name: "native_tag_directory", run: periodicWorker(2*time.Second, func(ctx context.Context) {
+			for _, kb := range cfg.KnowledgeBaseIDs {
+				if settled[kb] || ctx.Err() != nil {
+					continue
+				}
+				if err := managed.InitializeLifecycleDirectory(ctx, cfg.TenantID, kb); err != nil {
+					if ctx.Err() == nil {
+						report("native_tag_directory_blocked")
+					}
+					var permanent interface{ Permanent() bool }
+					if errors.As(err, &permanent) && permanent.Permanent() {
+						settled[kb] = true // Retry directory conflicts only after operator review and restart.
+					}
+					continue
+				}
+				settled[kb] = true
+			}
+		})})
+	}
+	a.writer, err = taggov.NewWriter(writerStore, 64)
 	if err != nil {
 		return g, errors.New("tag writer initialization failed")
 	}
@@ -194,7 +220,7 @@ func (a *hostApplication) buildWorkerDependencies(ctx context.Context, cfg Confi
 		Source: source, Sink: ingest.NewLifecycleObserver(a.db, time.Now), Interval: cfg.ReconcileInterval,
 		Ready: client.Health, Wake: g.ingestWake, Report: func(err error) { report(err.Error()) },
 	}
-	projector := taggov.NewProjector(a.db, lifecycle.NewStore(a.db), taggov.NewMapping(a.db, apiStore), a.writer)
+	projector := taggov.NewProjector(a.db, lifecycle.NewStore(a.db), taggov.NewMapping(a.db, catalog), a.writer)
 	reviewService := review.NewService(a.db, time.Now)
 	alert := newReviewNotifier(cfg.UpstreamURL, cfg.ManagementKey)
 	g.feedback = newFeedbackNotifier(cfg.UpstreamURL, cfg.ManagementKey)

@@ -38,6 +38,8 @@ type update struct {
 	namespace string
 	tags      []Tag
 	resolve   func(context.Context) ([]Tag, error)
+	intent    func(context.Context) ([]Tag, string, error)
+	operation string
 	result    chan error
 }
 
@@ -89,6 +91,13 @@ func (w *Writer) ApplyResolved(ctx context.Context, scope Scope, namespace strin
 		return fmt.Errorf("invalid resolved tag projection")
 	}
 	return w.enqueue(update{ctx: ctx, scope: scope, namespace: namespace, resolve: resolve, result: make(chan error, 1)})
+}
+
+func (w *Writer) applyIntent(ctx context.Context, scope Scope, namespace, operation string, resolve func(context.Context) ([]Tag, string, error)) error {
+	if !validScope(scope) || !validNamespace(namespace) || operation == "" || resolve == nil {
+		return fmt.Errorf("invalid tag projection intent")
+	}
+	return w.enqueue(update{ctx: ctx, scope: scope, namespace: namespace, intent: resolve, operation: operation, result: make(chan error, 1)})
 }
 
 func (w *Writer) enqueue(job update) error {
@@ -144,9 +153,14 @@ func (w *Writer) run() {
 }
 
 func (w *Writer) apply(job update) error {
-	if job.resolve != nil {
+	var fact string
+	if job.intent != nil || job.resolve != nil {
 		var err error
-		job.tags, err = job.resolve(job.ctx)
+		if job.intent != nil {
+			job.tags, fact, err = job.intent(job.ctx)
+		} else {
+			job.tags, err = job.resolve(job.ctx)
+		}
 		if err != nil {
 			return err
 		}
@@ -159,6 +173,11 @@ func (w *Writer) apply(job update) error {
 	current, err := w.store.ReadTags(job.ctx, job.scope)
 	if err != nil {
 		return fmt.Errorf("read tags: %w", err)
+	}
+	if managed, ok := w.store.(interface {
+		applyManaged(context.Context, Scope, string, string, string, []Tag, []Tag) error
+	}); ok {
+		return managed.applyManaged(job.ctx, job.scope, job.namespace, job.operation, fact, current, job.tags)
 	}
 	ids := make([]string, 0, len(current)+len(job.tags))
 	seen := make(map[string]bool)

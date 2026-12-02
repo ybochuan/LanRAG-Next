@@ -148,6 +148,38 @@ func TestBlockedItemsStayOutOfDeadAndRetryTogether(t *testing.T) {
 	}
 }
 
+// Blocked counts parked projections; operators also need how many documents that
+// backlog touches, so two parked rows for one document must not read as two.
+func TestStatsCountBlockedDocumentsOncePerAggregate(t *testing.T) {
+	db, s := fixture(t)
+	ctx := context.Background()
+	for _, item := range []struct{ id, doc string }{{"one", "doc-a"}, {"two", "doc-a"}, {"three", "doc-b"}} {
+		if err := db.Write(ctx, func(tx *sql.Tx) error {
+			return EnqueueTx(ctx, tx, Item{ID: item.id, TenantID: 7, KnowledgeBaseID: "kb-a",
+				ProjectionType: "tag_projection", AggregateType: "document", AggregateID: item.doc,
+				CausationType: "lifecycle_event", CausationID: item.id, Payload: []byte(`{"state":"active"}`), CreatedAt: testTime})
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := 0; i < 3; i++ {
+		item, err := s.Claim(ctx, testTime, time.Minute)
+		if err != nil || item == nil {
+			t.Fatalf("claim %d=%v %v", i, item, err)
+		}
+		if err := s.Block(ctx, item.ID, item.LeaseToken, testTime, errors.New("tag_precondition: missing gov:state:active")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stats, err := s.Stats(ctx, Scope{7, "kb-a"}, testTime)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stats.Blocked != 3 || stats.BlockedDocuments != 2 {
+		t.Fatalf("blocked=%d documents=%d", stats.Blocked, stats.BlockedDocuments)
+	}
+}
+
 func TestConcurrentClaimersCannotOwnTheSameLiveItem(t *testing.T) {
 	db, s := fixture(t)
 	enqueue(t, db, "one")
@@ -222,5 +254,44 @@ func TestScopedClaimLeavesForeignPendingAndExpiredLeasesUntouched(t *testing.T) 
 		return nil
 	}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestLastSyncedAtReportsOnlyTheNewestCompletedProjection(t *testing.T) {
+	db, s := fixture(t)
+	ctx := context.Background()
+	scope := Scope{TenantID: 7, KnowledgeBaseID: "kb-a"}
+	if _, ok, err := s.LastSyncedAt(ctx, scope, "doc-a"); err != nil || ok {
+		t.Fatalf("unsynced aggregate reported synced: ok=%v err=%v", ok, err)
+	}
+	enqueue(t, db, "one")
+	first, err := s.Claim(ctx, testTime, 5*time.Minute)
+	if err != nil || first == nil {
+		t.Fatalf("claim=%v %v", first, err)
+	}
+	at := testTime.Add(30 * time.Second)
+	if err := s.Complete(ctx, first.ID, first.LeaseToken, at); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok, err := s.LastSyncedAt(ctx, scope, "doc-a"); err != nil || !ok || !got.Equal(at) {
+		t.Fatalf("synced=%v ok=%v err=%v", got, ok, err)
+	}
+	enqueue(t, db, "two")
+	second, err := s.Claim(ctx, at.Add(time.Second), 5*time.Minute)
+	if err != nil || second == nil {
+		t.Fatalf("second claim=%v %v", second, err)
+	}
+	later := at.Add(90 * time.Second)
+	if err := s.Complete(ctx, second.ID, second.LeaseToken, later); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok, _ := s.LastSyncedAt(ctx, scope, "doc-a"); !ok || !got.Equal(later) {
+		t.Fatalf("newest projection not reported: %v ok=%v", got, ok)
+	}
+	if _, ok, err := s.LastSyncedAt(ctx, scope, "doc-b"); err != nil || ok {
+		t.Fatalf("another aggregate leaked: ok=%v err=%v", ok, err)
+	}
+	if _, _, err := s.LastSyncedAt(ctx, scope, "  "); err == nil {
+		t.Fatal("blank aggregate accepted")
 	}
 }

@@ -128,6 +128,9 @@ func validateFAQTagScope(tag *types.KnowledgeTag, tenantID uint64, kbID string) 
 	if tag.TenantID != tenantID || tag.KnowledgeBaseID != kbID {
 		return apperrors.NewForbiddenError("标签不属于当前知识库")
 	}
+	if types.ProtectNativeTags(tenantID, kbID) && types.ReservedGovernanceTagName(tag.Name) {
+		return apperrors.NewConflictError("governed_tag_conflict")
+	}
 	return nil
 }
 
@@ -142,6 +145,8 @@ func (s *knowledgeService) validateFAQImportTags(
 	for _, entry := range entries {
 		if entry.TagID != 0 {
 			req.ByTag[entry.TagID] = types.FAQEntryFieldsUpdate{}
+		} else if types.ProtectNativeTags(kb.TenantID, kb.ID) && types.ReservedGovernanceTagName(entry.TagName) {
+			return apperrors.NewConflictError("governed_tag_conflict")
 		}
 	}
 	_, err := s.planFAQFields(ctx, kb, req)

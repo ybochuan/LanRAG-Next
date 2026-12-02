@@ -6,6 +6,16 @@
       <div ref="toolbar" class="reader-pane-tools" />
       <slot name="actions" :metadata="result?.metadata" />
     </header>
+    <div v-if="pinned || (!doc.kind && result)" class="reader-governance">
+      <t-tag v-if="pinned" size="small" variant="light">{{ $t('knowledgeBase.tagGovernanceHistorical') }}</t-tag>
+      <template v-else>
+        <t-tag size="small" variant="light" :theme="governance?.state === 'active' ? 'success' : 'default'">
+          {{ governance?.state ? $t('workbench.states.' + governance.state) : $t(governancePending ? 'common.loading' : 'knowledgeBase.tagGovernanceUnverified') }}
+        </t-tag>
+        <span v-if="governance?.state">{{ $t(governance.inherited ? 'knowledgeBase.tagGovernanceFromParent' : 'knowledgeBase.tagGovernanceFromRecord') }}</span>
+        <t-tag v-for="tag in ordinaryTags" :key="tag.id" size="small" variant="outline" :title="tag.name">{{ tag.name }}</t-tag>
+      </template>
+    </div>
     <t-alert v-if="citationStatus" :theme="citationRequest?.unavailable || located?.found === false ? 'warning' : 'info'">
       {{ t(citationStatus) }}
     </t-alert>
@@ -39,6 +49,9 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { documentDetail } from '@/api/lifecycle'
+import { detailLifecycleState } from '@/utils/governanceDisplay'
+import { isGovernanceTag } from '@/utils/tagDisplay'
 import { useDocumentReaderStore, type ReaderCitation } from '@/stores/documentReader'
 import type { SourceLocateRequest } from '@/utils/sourceLocator'
 import type { SourceLocateResult } from '@/components/document-preview.vue'
@@ -56,6 +69,26 @@ const { t } = useI18n()
 const toolbar = ref<HTMLElement>()
 const result = shallowRef<Awaited<ReturnType<typeof readCurrentFile>>>()
 const loading = ref(false)
+const governance = shallowRef<ReturnType<typeof detailLifecycleState>>()
+const governancePending = ref(false)
+const ordinaryTags = computed(() => (result.value?.metadata.tags ?? []).filter(tag => !isGovernanceTag(tag.name)))
+watch([result, () => readerKey(props.doc), () => session.scope], async ([file], _, onCleanup) => {
+  governance.value = undefined
+  governancePending.value = false
+  const { kb, id, kind, version } = props.doc
+  if (!file || kind || version || file.metadata.id !== id || file.metadata.knowledge_base_id !== kb) return
+  let current = true
+  onCleanup(() => { current = false })
+  governancePending.value = true
+  try {
+    const detail = await documentDetail(kb, id, true)
+    if (current) governance.value = detailLifecycleState(detail)
+  } catch {
+    // Reading the original is independent of the lifecycle read model.
+  } finally {
+    if (current) governancePending.value = false
+  }
+}, { flush: 'sync' })
 const error = ref<ReturnType<typeof readerError>>()
 const retry = ref(0)
 const generation = ref(0)
@@ -139,6 +172,8 @@ watch(() => [readerKey(props.doc), session.scope, retry.value, props.sourceMode,
 .reader-pane { min-width: 0; min-height: 0; }
 .reader-pane--active { border-color: var(--td-brand-color); }
 .reader-pane :deep(.t-card__body) { display: flex; box-sizing: border-box; flex-direction: column; gap: var(--td-comp-margin-s); height: 100%; min-height: 0; padding: var(--td-comp-paddingTB-s) var(--td-comp-paddingLR-m); }
+.reader-governance { display: flex; flex-wrap: wrap; align-items: center; gap: var(--td-comp-margin-xs); color: var(--td-text-color-secondary); font-size: var(--td-font-size-body-small); }
+.reader-governance :deep(.t-tag) { max-width: 100%; }
 .reader-pane-header { display: flex; align-items: flex-start; gap: var(--td-comp-margin-xs); }
 .reader-pane-header h3 { flex: 1; min-width: 0; margin: 0; overflow: hidden; overflow-wrap: anywhere; font-size: var(--td-font-size-title-medium); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .reader-pane--compare .reader-pane-header h3 { -webkit-line-clamp: 1; }

@@ -75,6 +75,9 @@ func (s *knowledgeService) createKnowledgeFromFile(ctx context.Context,
 	if kb.Type == types.KnowledgeBaseTypeFAQ {
 		return nil, werrors.NewBadRequestError("FAQ 知识库不支持文件上传，请使用 FAQ 导入功能")
 	}
+	if err := s.preflightNewKnowledgeTags(ctx, kb, tagIDs); err != nil {
+		return nil, err
+	}
 
 	if err := s.checkStorageEngineConfigured(ctx, kb); err != nil {
 		return nil, err
@@ -356,6 +359,9 @@ func (s *knowledgeService) createKnowledgeFromURL(ctx context.Context,
 		logger.Errorf(ctx, "Failed to get knowledge base: %v", err)
 		return nil, err
 	}
+	if err := s.preflightNewKnowledgeTags(ctx, kb, tagIDs); err != nil {
+		return nil, err
+	}
 
 	if err := s.checkStorageEngineConfigured(ctx, kb); err != nil {
 		return nil, err
@@ -572,6 +578,9 @@ func (s *knowledgeService) createKnowledgeFromFileURLWithReplacement(
 	}
 
 	// Validate URL format and security (static check only, no HEAD request)
+	if err := s.preflightNewKnowledgeTags(ctx, kb, tagIDs); err != nil {
+		return nil, err
+	}
 	if !isValidURL(fileURL) || !secutils.IsValidURL(fileURL) {
 		logger.Error(ctx, "Invalid or unsafe file URL format")
 		return nil, ErrInvalidURL
@@ -811,6 +820,9 @@ func (s *knowledgeService) CreateKnowledgeFromManual(ctx context.Context,
 	tenantID := ctx.Value(types.TenantIDContextKey).(uint64)
 	now := time.Now()
 	title := safeTitle
+	if err := s.preflightNewKnowledgeTags(ctx, kb, payload.TagIDs); err != nil {
+		return nil, err
+	}
 	if title == "" {
 		title = fmt.Sprintf("Knowledge-%s", now.Format("20060102-150405"))
 	}

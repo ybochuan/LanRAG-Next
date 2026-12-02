@@ -72,24 +72,24 @@ func (p *Projector) Handle(ctx context.Context, item outbox.Item) (err error) {
 		err = errors.Join(err, recordErr)
 	}()
 	if family {
-		return p.projectFamily(ctx, scope)
+		return p.projectFamily(ctx, scope, item.ID)
 	}
 	if relation {
-		return p.projectRelation(ctx, scope)
+		return p.projectRelation(ctx, scope, item.ID)
 	}
 	lcScope := lifecycle.Scope{TenantID: scope.TenantID, KnowledgeBaseID: scope.KnowledgeBaseID, DocumentID: scope.DocumentID}
 	var projectedEvent string
-	err = p.writer.ApplyResolved(ctx, scope, "gov:state:", func(ctx context.Context) ([]Tag, error) {
+	err = p.writer.applyIntent(ctx, scope, "gov:state:", item.ID, func(ctx context.Context) ([]Tag, string, error) {
 		current, err := p.lifecycle.Current(ctx, lcScope)
 		if err != nil {
-			return nil, err
+			return nil, "", err
 		}
 		projectedEvent = current.LastEventID
 		tag, err := p.mapping.Resolve(ctx, scope, "gov:state:"+string(current.State))
 		if err != nil {
-			return nil, err
+			return nil, "", err
 		}
-		return []Tag{tag}, nil
+		return []Tag{tag}, projectedEvent, nil
 	})
 	if err != nil {
 		return err

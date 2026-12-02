@@ -19,6 +19,7 @@ export interface DocumentGovernanceView {
   verified: boolean
   missing_facts?: string[]
   degraded_reason?: string
+  last_synced_at?: string
 }
 export interface DocumentRow {document_id:string;parent_document_id?:string;parent_title?:string;attachment_sequence?:number;attachment_count?:number;matching_attachments?:number;search_match?:boolean;title?:string;native_title?:string;display_name?:string;mapping_status?:string;annex_original?:string;state:LifecycleState;last_event_id:string;annotations:Annotations;business_family?:DocumentFamily;degraded?:boolean;degraded_reason?:string;governance?:DocumentGovernanceView}
 export type CleanupStatus='pending_cleanup'|'awaiting_confirmation'|'held'|'cleaned'|'failed'|'cancelled'
@@ -29,7 +30,7 @@ export interface Overview {counts:Record<LifecycleState,number>;total:number;pag
 export interface WorkbenchSort {by:'title'|'state'|'family'|'effective_until';order:'asc'|'desc'}
 interface AttachmentPage {list_mode:'children'|'orphans';documents:DocumentRow[];total:number;page:number;page_size:number}
 export interface GovernanceTagHealth {ready:boolean;missing:string[];error?:string}
-export interface GovernanceOutboxHealth {pending:number;processing:number;dead:number;blocked:number;oldest_pending_seconds:number}
+export interface GovernanceOutboxHealth {pending:number;processing:number;dead:number;blocked:number;blocked_documents:number;oldest_pending_seconds:number}
 export interface GovernanceTagFailures {total:number;last_reason?:string;last_occurred_at?:string}
 export interface GovernanceHealth {knowledge_base_id:string;tags:GovernanceTagHealth;outbox:GovernanceOutboxHealth;tag_failures:GovernanceTagFailures}
 export interface LifecycleEvent {event_id:string;from_state:string;to_state:string;reason:string;occurred_at:string;source_event_id?:string}

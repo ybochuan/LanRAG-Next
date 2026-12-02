@@ -62,6 +62,11 @@ func (m *Mapping) resolve(ctx context.Context, scope Scope, name string, createF
 	if !governed {
 		return Tag{}, errors.New("canonical governance tag name required")
 	}
+	if catalog, ok := m.catalog.(interface {
+		resolveManagedTag(context.Context, Scope, string) (Tag, error)
+	}); ok {
+		return catalog.resolveManagedTag(ctx, scope, name)
+	}
 	selected, err := m.catalogTag(ctx, scope, name)
 	if err != nil {
 		return Tag{}, err

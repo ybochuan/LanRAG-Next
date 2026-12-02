@@ -1277,7 +1277,9 @@ func (s *knowledgeService) calculateReplaceOperations(ctx context.Context,
 			logger.Warnf(ctx, "Failed to batch load tags by seq_ids: %v", err)
 		} else {
 			for _, tag := range tags {
-				tagSeqIDToUUID[tag.SeqID] = tag.ID
+				if validateFAQTagScope(tag, tenantID, kbID) == nil {
+					tagSeqIDToUUID[tag.SeqID] = tag.ID
+				}
 			}
 		}
 	}
@@ -1286,7 +1288,7 @@ func (s *knowledgeService) calculateReplaceOperations(ctx context.Context,
 	tagNameToUUID := make(map[string]string)
 	if len(tagNameSet) > 0 && kbID != "" {
 		for name := range tagNameSet {
-			if tag, err := s.tagRepo.GetByName(ctx, tenantID, kbID, name); err == nil && tag != nil {
+			if tag, err := s.tagRepo.GetByName(ctx, tenantID, kbID, name); err == nil && validateFAQTagScope(tag, tenantID, kbID) == nil {
 				tagNameToUUID[name] = tag.ID
 			}
 		}

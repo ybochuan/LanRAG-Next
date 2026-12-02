@@ -159,7 +159,8 @@
                     </span>
                   </span>
                 </div>
-                <div class="tag-tile__actions" @click.stop>
+                <t-tag v-if="isGovernanceTag(tag.name)" size="small" variant="light">{{ $t('knowledgeBase.tagGovernanceReadOnly') }}</t-tag>
+                <div v-else class="tag-tile__actions" @click.stop>
                   <t-button
                     variant="text"
                     shape="square"
@@ -216,7 +217,7 @@ import {
   updateKnowledgeBaseTag,
   deleteKnowledgeBaseTag,
 } from '@/api/knowledge-base/index';
-import { tagDisplayName, tagDisplayTitle } from '@/utils/tagDisplay';
+import { isGovernanceTag, tagDisplayName, tagDisplayTitle } from '@/utils/tagDisplay';
 
 type TagRow = {
   id: string;
@@ -366,6 +367,10 @@ const submitCreateTag = async () => {
     MessagePlugin.warning(t('knowledgeBase.tagNameRequired'));
     return;
   }
+  if (isGovernanceTag(name)) {
+    MessagePlugin.warning(t('knowledgeBase.tagGovernanceReserved'));
+    return;
+  }
   creatingTagLoading.value = true;
   try {
     await createKnowledgeBaseTag(props.kbId, { name });
@@ -381,6 +386,7 @@ const submitCreateTag = async () => {
 };
 
 const startEditTag = (tag: TagRow) => {
+  if (isGovernanceTag(tag.name)) return;
   cancelCreateTag();
   editingTagId.value = tag.id;
   editingTagName.value = tag.name;
@@ -403,7 +409,12 @@ const submitEditTag = async () => {
     return;
   }
   const current = tags.value.find((tag) => tag.id === editingTagId.value);
-  if (current && name === current.name) {
+  if (!current || isGovernanceTag(current.name)) return;
+  if (isGovernanceTag(name)) {
+    MessagePlugin.warning(t('knowledgeBase.tagGovernanceReserved'));
+    return;
+  }
+  if (name === current.name) {
     cancelEditTag();
     return;
   }
@@ -422,7 +433,7 @@ const submitEditTag = async () => {
 };
 
 const deleteTag = async (tag: TagRow) => {
-  if (!props.kbId) return;
+  if (!props.kbId || isGovernanceTag(tag.name)) return;
   cancelCreateTag();
   cancelEditTag();
   try {

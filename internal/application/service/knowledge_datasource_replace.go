@@ -92,7 +92,7 @@ func (s *knowledgeService) ReplaceKnowledgeFromDataSource(ctx context.Context, k
 		stored["datasource_id"] != metadata["datasource_id"] || stored["external_id"] != metadata["external_id"] {
 		return nil, fmt.Errorf("datasource knowledge identity changed")
 	}
-	if err := s.validateKnowledgeTagIDs(plan.ctx, previous.TenantID, previous.KnowledgeBaseID, tagIDs); err != nil {
+	if err := s.validateKnowledgeTagIDs(plan.ctx, previous.TenantID, previous.KnowledgeBaseID, tagIDs, types.ProtectNativeTags(previous.TenantID, previous.KnowledgeBaseID)); err != nil {
 		return nil, err
 	}
 	resources, err := attachmentResourceSnapshot(plan.ctx, s.resourceCatalog, plan.knowledge, plan.imageInfo)

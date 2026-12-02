@@ -678,7 +678,7 @@ import { formatFileSize, getFileIcon } from '@/utils/files'
 import { getUploadFileKey } from '../utils/uploadSources'
 import { listKnowledgeTags, mergeImageActions, fetchImageAttrSchema, FALLBACK_IMAGE_ATTR_SCHEMA, type ImageActionsConfig, type ImageAttrSchema } from '@/api/knowledge-base'
 import { imageAttrDisplay, imageAttrConditionDisplay } from '@/utils/imageAttrDisplay'
-import { tagDisplayName } from '@/utils/tagDisplay'
+import { isGovernanceTag, tagDisplayName } from '@/utils/tagDisplay'
 import KbUploadSourceDropdown from './KbUploadSourceDropdown.vue'
 import ImagePipelineSettings from '../ImagePipelineSettings.vue'
 import {
@@ -1503,7 +1503,9 @@ async function loadTags() {
   try {
     const response: any = await listKnowledgeTags(kbId, { page: 1, page_size: 1000 })
     const tags = response?.data?.data || []
-    availableTags.value = tags.map((tag: any) => ({
+    const protectedIds = new Set(tags.filter((tag: { name: string }) => isGovernanceTag(tag.name)).map((tag: { id: string }) => String(tag.id)))
+    selectedTagIds.value = selectedTagIds.value.filter(id => !protectedIds.has(id))
+    availableTags.value = tags.filter((tag: { name: string }) => !isGovernanceTag(tag.name)).map((tag: any) => ({
       id: String(tag.id),
       name: String(tag.name || ''),
     }))

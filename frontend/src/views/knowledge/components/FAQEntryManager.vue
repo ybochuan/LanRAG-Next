@@ -291,7 +291,7 @@
                   <!-- Card Footer -->
                   <div class="faq-card-footer">
                     <div class="faq-card-tag" @click.stop>
-                      <template v-if="canEdit && tagList.length">
+                      <template v-if="canEdit && regularTags.length && !lockedFaqTag(entry.tag_id, entry.tag_name)">
                         <t-dropdown :options="tagDropdownOptions" trigger="click"
                           @click="(data: any) => handleEntryTagChange(entry.id, data.value as string)">
                           <t-tag size="small" variant="light-outline" class="faq-tag-chip">
@@ -337,7 +337,7 @@
                       <t-icon :name="entry.expanded ? 'chevron-up' : 'chevron-down'" size="14px" />
                     </button>
                     <div class="faq-list-tag" @click.stop>
-                      <t-dropdown v-if="canEdit && tagList.length" :options="tagDropdownOptions" trigger="click"
+                      <t-dropdown v-if="canEdit && regularTags.length && !lockedFaqTag(entry.tag_id, entry.tag_name)" :options="tagDropdownOptions" trigger="click"
                         @click="(data: any) => handleEntryTagChange(entry.id, data.value as string)">
                         <t-tag size="small" variant="light" :title="getTagName(entry.tag_id) || $t('knowledgeBase.untagged')">
                           <span class="faq-list-tag-text">{{ getTagName(entry.tag_id) || $t('knowledgeBase.untagged') }}</span>
@@ -562,7 +562,10 @@
                 <p class="desc">{{ $t('knowledgeEditor.faq.tagDesc') }}</p>
               </div>
               <div class="setting-control">
-                <t-select v-model="editorForm.tag_id" class="full-width-input" :options="tagSelectOptions" clearable
+                <t-tag v-if="editorGovernanceTag" size="small" variant="light">
+                  {{ tagDisplayName(editorGovernanceTag, t) }} · {{ $t('knowledgeBase.tagGovernanceReadOnly') }}
+                </t-tag>
+                <t-select v-else v-model="editorForm.tag_id" class="full-width-input" :options="tagSelectOptions" clearable
                   :placeholder="$t('knowledgeEditor.faq.tagPlaceholder')" />
               </div>
             </div>
@@ -869,7 +872,7 @@
 
 <script setup lang="ts">
 import { useAssistantDataChange } from '@/utils/assistantDataChange'
-import { tagDisplayName } from '@/utils/tagDisplay'
+import { isGovernanceTag, tagDisplayName } from '@/utils/tagDisplay'
 import AssistantActionButton from '@/components/assistant/AssistantActionButton.vue'
 import { ref, reactive, watch, onMounted, computed, nextTick, onUnmounted, h } from 'vue'
 import KnowledgeTagFilter from './KnowledgeTagFilter.vue'
@@ -911,6 +914,7 @@ interface FAQEntry {
   knowledge_id: string
   knowledge_base_id: string
   tag_id?: number
+  tag_name?: string
   is_enabled: boolean
   is_recommended: boolean
   standard_question: string
@@ -1115,7 +1119,8 @@ const tagMapBySeqId = computed<Record<number, any>>(() => {
   return map
 })
 
-const regularTags = computed(() => tagList.value)
+const lockedFaqTag = (id?: number | null, name?: string) => isGovernanceTag(name) || (!!id && isGovernanceTag(tagMapBySeqId.value[id]?.name))
+const regularTags = computed(() => tagList.value.filter(tag => !isGovernanceTag(tag.name)))
 const tagDropdownOptions = computed(() =>
   regularTags.value.map((tag: any) => ({ content: tagDisplayName(tag.name, t), value: String(tag.seq_id) })),
 )
@@ -1173,6 +1178,7 @@ const loadKnowledgeList = async () => {
 const editorVisible = ref(false)
 const editorMode = ref<'create' | 'edit'>('create')
 const currentEntryId = ref<number | null>(null)
+const editorGovernanceTag = ref('')
 const editorForm = reactive<FAQEntryPayload>({
   standard_question: '',
   similar_questions: [],
@@ -1417,7 +1423,7 @@ const handleEntryTagChange = async (entryId: number, value?: string) => {
   const targetEntry = entries.value.find((item) => item.id === entryId)
   const previousTagId = targetEntry ? targetEntry.tag_id : undefined
   const normalizedValue = value ? Number(value) : null
-  if (normalizedValue === previousTagId) {
+  if (normalizedValue === previousTagId || lockedFaqTag(previousTagId, targetEntry?.tag_name) || lockedFaqTag(normalizedValue)) {
     return
   }
   try {
@@ -1630,6 +1636,8 @@ const openEditor = (entry?: FAQEntry) => {
   if (entry) {
     editorMode.value = 'edit'
     currentEntryId.value = entry.id
+    const name = entry.tag_name || tagMapBySeqId.value[entry.tag_id || 0]?.name
+    editorGovernanceTag.value = isGovernanceTag(name) ? name : ''
     editorForm.standard_question = entry.standard_question
     editorForm.similar_questions = [...(entry.similar_questions || [])]
     editorForm.negative_questions = [...(entry.negative_questions || [])]
@@ -1638,6 +1646,7 @@ const openEditor = (entry?: FAQEntry) => {
   } else {
     editorMode.value = 'create'
     currentEntryId.value = null
+    editorGovernanceTag.value = ''
     resetEditorForm()
   }
   answerInput.value = ''
@@ -1755,7 +1764,12 @@ const openBatchTagDialog = () => {
 
 const handleBatchTag = async () => {
   if (!canEdit.value || !selectedRowKeys.value.length || !props.kbId || batchActionLoading.value) return
-  const selectedIds = [...selectedRowKeys.value]
+  const protectedIds = new Set(entries.value.filter(entry => lockedFaqTag(entry.tag_id, entry.tag_name)).map(entry => entry.id))
+  const selectedIds = selectedRowKeys.value.filter(id => !protectedIds.has(id))
+  if (!selectedIds.length || lockedFaqTag(Number(batchTagValue.value))) {
+    MessagePlugin.warning(t('knowledgeBase.tagGovernanceReadOnly'))
+    return
+  }
   batchTagLoading.value = true
   try {
     const updates: Record<number, number | null> = {}

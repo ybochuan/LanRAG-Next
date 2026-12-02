@@ -10,7 +10,7 @@ import * as businessModel from '../business/model'
 import { readerRoute } from '../document-reader/model'
 import type { WorkbenchReturn } from '@/stores/documentReader'
 
-function mountSetup(api: Record<string, unknown>, routeQuery: Record<string, string> = {}) {
+function mountSetup(api: Record<string, unknown>, routeQuery: Record<string, string> = {}, knowledgeBases = [{ id: 'kb', name: '测试库' }]) {
   const scope = vue.effectScope()
   const route = vue.reactive({ query: routeQuery, hash: '#panel', fullPath: '/platform/documents?kb=kb#panel' })
   const captured: WorkbenchReturn[] = []
@@ -21,6 +21,7 @@ function mountSetup(api: Record<string, unknown>, routeQuery: Record<string, str
   const router = {
     options: { history: { state: {}, replace: (...args: unknown[]) => marks.push(args) } },
     push: async (to: unknown) => { pushes.push(to) },
+    replace: async (to: unknown) => { pushes.push(to) },
     resolve: () => ({ fullPath: route.fullPath }),
   }
   const source = parse(readFileSync(new URL('./LifecycleView.vue', import.meta.url), 'utf8')).descriptor.scriptSetup!.content
@@ -33,7 +34,7 @@ function mountSetup(api: Record<string, unknown>, routeQuery: Record<string, str
     '@/api/lineage': {},
     '../feedback/model': {},
     '../business/model': businessModel,
-    '@/api/knowledge-base': { listKnowledgeBases: async () => ({ success: true, data: [{ id: 'kb', name: '测试库' }] }) },
+    '@/api/knowledge-base': { listKnowledgeBases: async () => ({ success: true, data: knowledgeBases }) },
     '@/api/lifecycle': {
       overview: async () => ({
         counts: {}, total: 0, page: 1, page_size: 20, documents: [],
@@ -60,7 +61,7 @@ function mountSetup(api: Record<string, unknown>, routeQuery: Record<string, str
     'vue-i18n': { useI18n: () => ({ t: (key: string, params?: Record<string, unknown>) => translate(key, params), locale: { value: 'zh-CN' } }) },
     './model': model,
   }
-  const state = scope.run(() => new Function('require', 'defineProps', 'setInterval', 'clearInterval', 'window', 'document', 'exports', `${code}\nreturn {kb,tab,data,busy,error,reviewItems,reviewError,reviewBusy,reviewsLoaded,taskQueuesLoaded,taskBusy,taskCleanupItems,taskCleanupPage,taskCleanupError,taskFeedbackItems,taskFeedbackPage,taskFeedbackHasMore,taskFeedbackError,taskRevisionItems,taskRevisionPage,taskRevisionHasMore,taskRevisionError,taskQueues,loadTaskCleanup,loadTaskFeedback,loadTaskRevisions,loadTaskQueues,refreshTasks,retryTaskQueue,moveTaskQueue,openTaskRecord,attachmentTaskList,attachmentTaskError,attachmentTaskDocuments,taskReasonLabel,collapsedTaskSections,isTaskSectionCollapsed,toggleTaskSection,openPendingAttachment,loadOverview,loadReviews,loadAll,loadKnowledgeBases,filter,titleQuery,openDocument,submitDocument,reloadDocument,applyDateConflictDraft,dateForm,dateConflictDraft,documentConflict,cleanupItems,loadCleanup,confirmCleanup,cleanupPage,cleanupTotal,cleanupFilter,cleanupActionCount,cleanupSelected,cleanupSelectionCount,cleanupSelectable,cleanupPageAllSelected,cleanupPageIndeterminate,toggleCleanupSelection,toggleCleanupPageSelection,clearCleanupSelection,batchCleanup,allDocuments,loadMoreDocuments,documentPageError,nextDocumentPage,documentGroups,mainDocumentCount,attachmentCount,isDocumentExpanded,toggleDocument,loadDocumentAttachments,sortDocuments,attachmentMatchesQuery,ruleForm,ruleDirty,ruleOutdated,resetRuleForm,submitRules,navigateReader,detailTab,selectedID,selectedKB,viewLocked,supplementBusy};`)(
+  const state = scope.run(() => new Function('require', 'defineProps', 'setInterval', 'clearInterval', 'window', 'document', 'exports', `${code}\nreturn {kb,tab,data,busy,error,reviewItems,reviewError,reviewBusy,reviewsLoaded,taskQueuesLoaded,taskBusy,taskCleanupItems,taskCleanupPage,taskCleanupError,taskFeedbackItems,taskFeedbackPage,taskFeedbackHasMore,taskFeedbackError,taskRevisionItems,taskRevisionPage,taskRevisionHasMore,taskRevisionError,taskQueues,loadTaskCleanup,loadTaskFeedback,loadTaskRevisions,loadTaskQueues,refreshTasks,retryTaskQueue,moveTaskQueue,openTaskRecord,attachmentTaskList,attachmentTaskError,attachmentTaskDocuments,taskReasonLabel,collapsedTaskSections,isTaskSectionCollapsed,toggleTaskSection,openPendingAttachment,loadOverview,loadReviews,loadAll,loadKnowledgeBases,filter,titleQuery,openDocument,openLinkedDocument,showWorkspace,submitDocument,reloadDocument,applyDateConflictDraft,dateForm,dateConflictDraft,documentConflict,cleanupItems,loadCleanup,confirmCleanup,cleanupPage,cleanupTotal,cleanupFilter,cleanupActionCount,cleanupSelected,cleanupSelectionCount,cleanupSelectable,cleanupPageAllSelected,cleanupPageIndeterminate,toggleCleanupSelection,toggleCleanupPageSelection,clearCleanupSelection,batchCleanup,allDocuments,loadMoreDocuments,documentPageError,nextDocumentPage,documentGroups,mainDocumentCount,attachmentCount,isDocumentExpanded,toggleDocument,loadDocumentAttachments,sortDocuments,attachmentMatchesQuery,ruleForm,ruleDirty,ruleOutdated,resetRuleForm,submitRules,navigateReader,detail,governanceSync,detailTab,selectedID,selectedKB,viewLocked,supplementBusy};`)(
     (id: string) => modules[id], () => ({}), () => 0, () => {}, {}, { activeElement: null, querySelector: () => null }, {},
   ))
   return { state, route, captured, pushes, marks, warnings, guards, stop: () => scope.stop() }
@@ -772,4 +773,90 @@ test('drawer-embedded workspaces expand forms inline and teleport remaining dial
     assert.ok(dialogs > 0, label + ' must expose dialog markup to verify')
     assert.equal(attached, dialogs, label + ' dialogs must teleport to body so the drawer transform cannot trap them')
   }
+})
+
+test('a workbench deep link opens the document inside the current knowledge base and clears the parameter', async () => {
+  const opened: string[] = []
+  const view = mountSetup({
+    documentDetail: async (kb: string, id: string) => { opened.push(`${kb}:${id}`); throw new Error('detail unavailable') },
+  }, { kb: 'kb', document: 'doc-1' })
+  try {
+    view.state.kb.value = 'kb'
+    view.state.tab.value = 'documents'
+    await vue.nextTick()
+    assert.deepEqual(opened, ['kb:doc-1'], 'the linked document must load through the current knowledge base')
+    assert.deepEqual(view.pushes[0], { name: 'documents', query: { kb: 'kb' } }, 'the consumed document parameter must be removed')
+  } finally { view.stop() }
+})
+
+test('a cross-library workbench deep link switches the knowledge base before opening the document', async () => {
+  const opened: string[] = []
+  const view = mountSetup({
+    documentDetail: async (kb: string, id: string) => { opened.push(`${kb}:${id}`); throw new Error('detail unavailable') },
+  }, { kb: 'kb', document: 'doc-1' }, [{ id: 'kb', name: '测试库' }, { id: 'kb-b', name: '第二库' }])
+  try {
+    view.state.kb.value = 'kb'
+    view.state.tab.value = 'documents'
+    await vue.nextTick()
+    assert.deepEqual(opened, ['kb:doc-1'])
+    await view.state.loadKnowledgeBases()
+    opened.length = 0
+    view.pushes.length = 0
+    view.route.query = { kb: 'kb-b', document: 'doc-b' }
+    await vue.nextTick()
+    await vue.nextTick()
+    assert.equal(view.state.kb.value, 'kb-b', 'the link must switch to the knowledge base it names')
+    assert.deepEqual(opened, ['kb-b:doc-b'], 'the linked document must open inside the linked knowledge base')
+    assert.deepEqual(view.pushes[0], { name: 'documents', query: { kb: 'kb-b' } })
+  } finally { view.stop() }
+})
+
+test('the drawer states verification, last sync and affected categories from the governance record', () => {
+  const view = mountSetup({})
+  try {
+    assert.equal(view.state.governanceSync.value, undefined, 'no governance record must not invent a sync state')
+    view.state.detail.value = { governance: { verified: false, missing_facts: ['lifecycle_current', 'family_fact'], last_synced_at: '2026-12-02T10:00:00Z' } }
+    const synced = view.state.governanceSync.value
+    assert.equal(synced.verified, false)
+    assert.equal(synced.lastSynced, '2026-12-02T10:00:00Z')
+    assert.deepEqual(synced.affected, [
+      { key: 'lifecycle_current', label: translate('workbench.lifecycle.governanceFact.lifecycleCurrent') },
+      { key: 'family_fact', label: 'family_fact' },
+    ], 'unknown fact keys stay readable instead of being dropped')
+    view.state.detail.value = { governance: { verified: true } }
+    assert.deepEqual(view.state.governanceSync.value, { verified: true, lastSynced: '', affected: [], basis: '' })
+  } finally { view.stop() }
+})
+
+test('the drawer names the unverified basis and opens the governance health view', () => {
+  const view = mountSetup({})
+  try {
+    view.state.detail.value = { governance: { verified: false, degraded_reason: 'lifecycle_inconsistent,native_database_unavailable', missing_facts: [] } }
+    assert.equal(view.state.governanceSync.value.basis, [
+      translate('workbench.lifecycle.governanceBasisLifecycleInconsistent'),
+      translate('workbench.lifecycle.governanceBasisNativeDatabaseUnavailable'),
+    ].join(translate('workbench.lifecycle.degradedSeparator')), 'each reason is translated and joined like the overview message')
+    view.state.detail.value = { governance: { verified: false, degraded_reason: 'custom_gap' } }
+    assert.equal(view.state.governanceSync.value.basis, 'custom_gap', 'an unknown reason stays readable instead of being hidden')
+    view.state.detail.value = { governance: { verified: true, degraded_reason: 'lifecycle_inconsistent' } }
+    assert.equal(view.state.governanceSync.value.basis, '', 'a verified record reports no basis')
+    view.state.kb.value = 'kb-1'
+    view.state.showWorkspace('governance-health')
+    assert.deepEqual(view.pushes.at(-1), { name: 'documents', query: { kb: 'kb-1', view: 'governance-health' } }, 'the strip opens governance health for the same knowledge base')
+  } finally { view.stop() }
+})
+
+test('a workbench deep link does not hijack an open workspace view', async () => {
+  const opened: string[] = []
+  const view = mountSetup({
+    documentDetail: async (kb: string, id: string) => { opened.push(`${kb}:${id}`); throw new Error('detail unavailable') },
+  }, { kb: 'kb', document: 'doc-1', view: 'families' })
+  try {
+    view.state.kb.value = 'kb'
+    view.state.tab.value = 'documents'
+    view.state.openLinkedDocument()
+    await vue.nextTick()
+    assert.deepEqual(opened, [])
+    assert.equal(view.pushes.length, 0)
+  } finally { view.stop() }
 })

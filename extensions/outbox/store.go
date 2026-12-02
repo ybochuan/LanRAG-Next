@@ -52,6 +52,7 @@ type Stats struct {
 	Processing       int
 	Dead             int
 	Blocked          int
+	BlockedDocuments int
 	OldestPendingAge time.Duration
 }
 
@@ -331,8 +332,9 @@ func (s *Store) Stats(ctx context.Context, scope Scope, now time.Time) (Stats, e
 		err := tx.QueryRowContext(ctx, `SELECT COALESCE(SUM(status='pending'),0),COALESCE(SUM(status='processing'),0),
 			COALESCE(SUM(status='dead' AND (last_error IS NULL OR last_error NOT LIKE 'blocked:%')),0),
 			COALESCE(SUM(status='dead' AND last_error LIKE 'blocked:%'),0),
-			MIN(CASE WHEN status IN ('pending','processing') THEN created_at END) FROM ext_projection_outbox WHERE tenant_id=? AND knowledge_base_id=?`,
-			strconv.FormatUint(scope.TenantID, 10), scope.KnowledgeBaseID).Scan(&stats.Pending, &stats.Processing, &stats.Dead, &stats.Blocked, &oldest)
+			MIN(CASE WHEN status IN ('pending','processing') THEN created_at END),
+			COALESCE(COUNT(DISTINCT CASE WHEN status='dead' AND last_error LIKE 'blocked:%' THEN aggregate_id END),0) FROM ext_projection_outbox WHERE tenant_id=? AND knowledge_base_id=?`,
+			strconv.FormatUint(scope.TenantID, 10), scope.KnowledgeBaseID).Scan(&stats.Pending, &stats.Processing, &stats.Dead, &stats.Blocked, &oldest, &stats.BlockedDocuments)
 		if err != nil {
 			return err
 		}
@@ -342,4 +344,29 @@ func (s *Store) Stats(ctx context.Context, scope Scope, now time.Time) (Stats, e
 		return nil
 	})
 	return stats, err
+}
+
+// LastSyncedAt reports when the newest projection for one aggregate was
+// acknowledged. It is a display-only read: a missing row means no projection has
+// completed yet, which is different from a failed or pending one.
+func (s *Store) LastSyncedAt(ctx context.Context, scope Scope, aggregateID string) (time.Time, bool, error) {
+	if err := scope.validate(); err != nil {
+		return time.Time{}, false, err
+	}
+	if strings.TrimSpace(aggregateID) == "" {
+		return time.Time{}, false, errors.New("aggregate id required")
+	}
+	var processed sql.NullInt64
+	err := s.db.View(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, `SELECT MAX(processed_at) FROM ext_projection_outbox
+			WHERE tenant_id=? AND knowledge_base_id=? AND aggregate_type='document' AND aggregate_id=? AND status='done' AND processed_at IS NOT NULL`,
+			strconv.FormatUint(scope.TenantID, 10), scope.KnowledgeBaseID, aggregateID).Scan(&processed)
+	})
+	if err != nil {
+		return time.Time{}, false, err
+	}
+	if !processed.Valid {
+		return time.Time{}, false, nil
+	}
+	return time.UnixMilli(processed.Int64).UTC(), true, nil
 }

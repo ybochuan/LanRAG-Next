@@ -10,6 +10,9 @@
         <section v-if="visible" class="tag-popover-panel" :aria-label="$t('knowledgeBase.tagEditDialogHeading')">
           <KnowledgeTagPicker :kb-id="kbId" :selected-ids="selectedIds" @update:selected-ids="selectedIds = $event"
             @busy-change="busy = $event" @changed="emit('changed', $event)" />
+          <router-link v-if="hasGovernanceTags && !disabled" :to="{ name: 'documents', query: { kb: kbId, document: knowledgeId } }" custom v-slot="{ href, navigate }">
+            <t-button tag="a" :href="href" variant="text" size="small" :disabled="busy || saving" @click="navigate">{{ $t('knowledgeBase.tagGovernanceOpenWorkbench') }}</t-button>
+          </router-link>
           <footer class="tag-popover-footer">
             <span>{{ $t('knowledgeBase.tagSelectedCount', { count: selectedIds.length }) }}</span>
             <t-button size="small" variant="text" theme="default" :disabled="busy || saving" @click="changeVisible(false)">{{ $t('common.cancel') }}</t-button>
@@ -22,15 +25,16 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { MessagePlugin } from 'tdesign-vue-next';
 import { updateKnowledgeTagBatch } from '@/api/knowledge-base';
+import { isGovernanceTag } from '@/utils/tagDisplay';
 import KnowledgeTagPicker from './KnowledgeTagPicker.vue';
 const props = defineProps<{
   kbId: string;
   knowledgeId: string;
-  tags: { id: string }[];
+  tags: { id: string; name?: string }[];
   visible: boolean;
   disabled?: boolean;
 }>();
@@ -39,6 +43,7 @@ const emit = defineEmits<{
   changed: [payload?: { deletedTagId?: string }];
 }>();
 const { t } = useI18n();
+const hasGovernanceTags = computed(() => props.tags.some(tag => isGovernanceTag(tag.name)));
 const selectedIds = ref<string[]>([]);
 const busy = ref(false);
 const saving = ref(false);

@@ -88,7 +88,11 @@ func (s *Server) executeLifecycle(ctx context.Context, r Request) (any, error) {
 		if err := s.enrichDocumentFamilies(ctx, r, docs); err != nil {
 			return nil, errDatabase
 		}
-		return map[string]any{"snapshot": snap, "events": events, "events_truncated": truncated, "evaluation_status": evaluation, "business_family": docs[0].BusinessFamily, "governance": docs[0].governanceView(r, false), "can_write": r.CanWrite}, nil
+		view := docs[0].governanceView(r, false)
+		if synced, ok, e := outbox.NewStore(s.db).LastSyncedAt(ctx, outbox.Scope{TenantID: r.TenantID, KnowledgeBaseID: r.KnowledgeBaseID}, scope.DocumentID); e == nil && ok {
+			view.LastSyncedAt = &synced
+		}
+		return map[string]any{"snapshot": snap, "events": events, "events_truncated": truncated, "evaluation_status": evaluation, "business_family": docs[0].BusinessFamily, "governance": view, "can_write": r.CanWrite}, nil
 	case "rules", "put_rules":
 		if r.Action == "put_rules" {
 			if err := c.PutRules(ctx, lifecycle.PolicyScope{TenantID: r.TenantID, KnowledgeBaseID: r.KnowledgeBaseID}, r.Rules, r.ExpectedRevision); err != nil {

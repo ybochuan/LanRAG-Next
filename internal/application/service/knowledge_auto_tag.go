@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -175,6 +176,13 @@ func (s *KnowledgeAutoTagService) Handle(ctx context.Context, task *asynq.Task) 
 		s.tracker().FailSpan(ctx, span, "AUTO_TAG_LIST_TAGS_FAILED", err.Error(), err)
 		return fmt.Errorf("list auto tag candidates: %w", err)
 	}
+	candidatesTruncated := totalTags > int64(len(tags))
+	protected := types.ProtectNativeTags(payload.TenantID, payload.KnowledgeBaseID)
+	if protected {
+		tags = slices.DeleteFunc(tags, func(tag *types.KnowledgeTag) bool {
+			return types.ReservedGovernanceTagName(tag.Name)
+		})
+	}
 	if len(tags) == 0 {
 		return skip("no_candidate_tags", nil)
 	}
@@ -182,7 +190,6 @@ func (s *KnowledgeAutoTagService) Handle(ctx context.Context, task *asynq.Task) 
 	// set yields a stable prefix. Classifying that prefix keeps the feature
 	// working on large knowledge bases instead of disabling it outright, which
 	// is what dropping the task did before.
-	candidatesTruncated := totalTags > int64(len(tags))
 	if candidatesTruncated {
 		logger.Warnf(ctx,
 			"[KnowledgeAutoTag] Knowledge base %s has %d tags; classifying the first %d only",
@@ -199,6 +206,11 @@ func (s *KnowledgeAutoTagService) Handle(ctx context.Context, task *asynq.Task) 
 		return fmt.Errorf("get existing knowledge tags: %w", err)
 	}
 	existingTags := existing[payload.KnowledgeID]
+	if protected {
+		existingTags = slices.DeleteFunc(existingTags, func(tag *types.KnowledgeTag) bool {
+			return types.ReservedGovernanceTagName(tag.Name)
+		})
+	}
 	if len(existingTags) > 0 && config.ShouldSkipIfTagged() {
 		return skip("knowledge_already_tagged", types.JSONMap{
 			"existing_tag_count": len(existingTags),

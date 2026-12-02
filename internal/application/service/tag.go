@@ -149,6 +149,9 @@ func (s *knowledgeTagService) CreateTag(
 	if err != nil {
 		return nil, err
 	}
+	if types.ProtectNativeTags(kb.TenantID, kbID) && types.ReservedGovernanceTagName(name) {
+		return nil, werrors.NewConflictError("governed_tag_conflict")
+	}
 
 	// Check if tag with same name already exists
 	existingTag, err := s.repo.GetByName(ctx, kb.TenantID, kbID, name)
@@ -205,6 +208,10 @@ func (s *knowledgeTagService) UpdateTag(
 	if err != nil {
 		return nil, err
 	}
+	if types.ProtectNativeTags(tenantID, tag.KnowledgeBaseID) &&
+		(types.ReservedGovernanceTagName(tag.Name) || name != nil && types.ReservedGovernanceTagName(*name)) {
+		return nil, werrors.NewConflictError("governed_tag_conflict")
+	}
 
 	if name != nil {
 		newName := strings.TrimSpace(*name)
@@ -246,6 +253,9 @@ func (s *knowledgeTagService) DeleteTag(ctx context.Context, id string, force bo
 	kb, ctx, err := s.requireTagWrite(ctx, tag)
 	if err != nil {
 		return err
+	}
+	if types.ProtectNativeTags(tenantID, kb.ID) && types.ReservedGovernanceTagName(tag.Name) {
+		return werrors.NewConflictError("governed_tag_conflict")
 	}
 	if err := s.validateTagDeleteExclusions(ctx, kb, excludeIDs); err != nil {
 		return err
@@ -489,6 +499,9 @@ func (s *knowledgeTagService) FindOrCreateTagByName(ctx context.Context, kbID st
 	}
 
 	tenantID := kb.TenantID
+	if types.ProtectNativeTags(tenantID, kbID) && types.ReservedGovernanceTagName(name) {
+		return nil, werrors.NewConflictError("governed_tag_conflict")
+	}
 
 	// 先尝试查找现有标签
 	tag, err := s.repo.GetByName(ctx, tenantID, kbID, name)

@@ -17,7 +17,23 @@ func (r *knowledgeRepository) SetKnowledgeTags(
 	knowledgeID string,
 	tagIDs []string,
 ) error {
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	db := r.db.WithContext(ctx)
+	transaction := func(apply func(*gorm.DB) error) error {
+		if types.NativeTagProtectionEnabled() {
+			return nativeTagTransaction(db, apply)
+		}
+		return db.Transaction(apply)
+	}
+	return transaction(func(tx *gorm.DB) error {
+		if types.NativeTagProtectionEnabled() {
+			knowledge, err := loadTagMutationDocument(tx, knowledgeID)
+			if err != nil {
+				return err
+			}
+			if types.ProtectNativeTags(knowledge.TenantID, knowledge.KnowledgeBaseID) {
+				return replaceOrdinaryTags(tx, knowledge, tagIDs)
+			}
+		}
 		// Delete all existing tag relations for this knowledge
 		if err := tx.Where("knowledge_id = ?", knowledgeID).
 			Delete(&types.KnowledgeTagRelation{}).Error; err != nil {
@@ -100,6 +116,17 @@ func (r *knowledgeRepository) AddKnowledgeTagRelations(
 		}
 		if tagCount != int64(len(unique)) {
 			return fmt.Errorf("one or more tags do not belong to tenant %d and knowledge base %s", tenantID, kbID)
+		}
+		if types.ProtectNativeTags(tenantID, kbID) {
+			tags, err := liveNativeTags(tx, tenantID, kbID, unique)
+			if err != nil {
+				return err
+			}
+			for _, tag := range tags {
+				if types.ReservedGovernanceTagName(tag.Name) {
+					return governedTagConflict()
+				}
+			}
 		}
 
 		now := time.Now()

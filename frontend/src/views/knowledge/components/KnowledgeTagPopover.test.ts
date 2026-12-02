@@ -5,6 +5,7 @@ import test from 'node:test'
 import ts from 'typescript'
 import { compileScript, parse } from '@vue/compiler-sfc'
 import * as vue from 'vue'
+import * as tagDisplay from '../../../utils/tagDisplay.ts'
 
 const source = readFileSync(new URL('./KnowledgeTagPopover.vue', import.meta.url), 'utf8')
 const { descriptor } = parse(source)
@@ -40,13 +41,15 @@ const all = (el: Host, predicate: (node: Host) => boolean): Host[] => [
 ]
 
 
-async function fixture(fail = false) {
-  const state = vue.reactive({ visible: false, kbId: 'kb', knowledgeId: 'doc', tags: [{ id: 'a' }] })
+async function fixture(fail = false, tags: { id: string; name?: string }[] = [{ id: 'a' }]) {
+  const state = vue.reactive({ visible: false, kbId: 'kb', knowledgeId: 'doc', tags })
   const requests: unknown[] = []
+  const pushes: unknown[] = []
   let changes = 0
   const exports: { default?: vue.Component } = {}
   runInNewContext(compiled, { exports, require(name: string) {
     if (name === 'vue') return vue
+    if (name === '@/utils/tagDisplay') return tagDisplay
     if (name === 'vue-i18n') return { useI18n: () => ({ t: translate }) }
     if (name === 'tdesign-vue-next') return { MessagePlugin: { success() {}, error() {} } }
     if (name === '@/api/knowledge-base') return { updateKnowledgeTagBatch: async (data: unknown) => {
@@ -65,12 +68,16 @@ async function fixture(fail = false) {
     props: ['visible'], setup: (props, { slots }) => () => vue.h('popup', {}, props.visible ? slots.content?.() : []),
   }))
   app.component('t-button', vue.defineComponent({ setup: (_props, { slots }) => () => vue.h('button', {}, slots.default?.()) }))
+  app.component('router-link', vue.defineComponent({
+    props: ['to'],
+    setup: (props, { slots }) => () => slots.default?.({ href: '#/documents', navigate: () => { pushes.push(props.to) } }),
+  }))
   app.mount(root)
   const settle = async () => { for (let i=0;i<5;i++) await vue.nextTick() }
   const find = (predicate: (el: Host) => boolean) => { const el = all(root,predicate)[0]; assert.ok(el); return el }
   const fire = async (el: Host, event = 'onClick', value?: unknown) => { await el.props[event](value); await settle() }
   state.visible = true; await settle()
-  return { state, requests, changes: () => changes, root, find, fire, settle, close: () => app.unmount() }
+  return { state, requests, pushes, changes: () => changes, root, find, fire, settle, close: () => app.unmount() }
 }
 
 test('the trigger shrinks to the chip and the panel stays compact', () => {
@@ -111,4 +118,24 @@ test('a failed save preserves the popup and draft for retry', async t => {
   assert.equal(f.state.visible, true)
   assert.equal(f.changes(), 0)
   assert.deepEqual([...f.find(el => el.type === 'picker').props.selectedIds], ['b'])
+})
+
+test('saving keeps existing governance associations instead of dropping them', async t => {
+  const f = await fixture(false, [{ id: 'a' }, { id: 'gov', name: 'gov:lifecycle-state:active' }]); t.after(f.close)
+  assert.deepEqual([...f.find(el => el.type === 'picker').props.selectedIds], ['a', 'gov'])
+  await f.fire(f.find(el => el.type === 'button' && textOf(el) === 'common.confirm'))
+  assert.deepEqual(f.requests, [{ updates: { doc: ['a', 'gov'] } }], 'the saved set must still contain the governance tag')
+  assert.equal(f.changes(), 1)
+})
+
+test('governance tags expose a read-only workbench link and ordinary tags do not', async t => {
+  const plain = await fixture(); t.after(plain.close)
+  const label = 'knowledgeBase.tagGovernanceOpenWorkbench'
+  assert.equal(all(plain.root, el => el.type === 'button' && textOf(el) === label).length, 0,
+    'a document without governance tags must not offer the workbench link')
+
+  const f = await fixture(false, [{ id: 'a' }, { id: 'gov', name: 'gov:lifecycle-state:active' }]); t.after(f.close)
+  await f.fire(f.find(el => el.type === 'button' && textOf(el) === label))
+  assert.deepEqual(JSON.parse(JSON.stringify(f.pushes)), [{ name: 'documents', query: { kb: 'kb', document: 'doc' } }])
+  assert.equal(f.requests.length, 0, 'opening the workbench must not save tag edits')
 })

@@ -1015,6 +1015,7 @@ func (s *knowledgeService) validateKnowledgeTagIDs(
 	tenantID uint64,
 	kbID string,
 	tagIDs []string,
+	ordinaryOnly bool,
 ) error {
 	unique := make([]string, 0, len(tagIDs))
 	seen := make(map[string]struct{}, len(tagIDs))
@@ -1048,6 +1049,9 @@ func (s *knowledgeService) validateKnowledgeTagIDs(
 		if tag.KnowledgeBaseID != kbID {
 			return werrors.NewBadRequestError("标签不属于当前知识库")
 		}
+		if ordinaryOnly && types.ReservedGovernanceTagName(tag.Name) {
+			return werrors.NewConflictError("governed_tag_conflict")
+		}
 	}
 	return nil
 }
@@ -1075,7 +1079,7 @@ func (s *knowledgeService) setAndAttachKnowledgeTags(
 	knowledge *types.Knowledge,
 	tagIDs []string,
 ) error {
-	if err := s.validateKnowledgeTagIDs(ctx, tenantID, kbID, tagIDs); err != nil {
+	if err := s.validateKnowledgeTagIDs(ctx, tenantID, kbID, tagIDs, types.ProtectNativeTags(tenantID, kbID)); err != nil {
 		return err
 	}
 	if len(tagIDs) > 0 {
@@ -1099,9 +1103,12 @@ func (s *knowledgeService) UpdateKnowledgeTag(ctx context.Context, knowledgeID s
 		return err
 	}
 	tenantID := knowledge.TenantID
+	if types.ProtectNativeTags(tenantID, knowledge.KnowledgeBaseID) && types.IsNativeTagWriter(ctx) {
+		return werrors.NewConflictError("native_tag_writer_requires_classified_protocol")
+	}
 
 	// Validate all tag IDs
-	if err := s.validateKnowledgeTagIDs(ctx, tenantID, knowledge.KnowledgeBaseID, tagIDs); err != nil {
+	if err := s.validateKnowledgeTagIDs(ctx, tenantID, knowledge.KnowledgeBaseID, tagIDs, false); err != nil {
 		return err
 	}
 
@@ -1171,9 +1178,15 @@ func (s *knowledgeService) UpdateKnowledgeTagBatch(
 
 	// Validate tag ownership per knowledge
 	for _, knowledge := range knowledgeList {
+		if types.ProtectNativeTags(knowledge.TenantID, knowledge.KnowledgeBaseID) && types.IsNativeTagWriter(ctx) {
+			return werrors.NewConflictError("native_tag_writer_requires_classified_protocol")
+		}
 		tagIDs, exists := updates[knowledge.ID]
 		if !exists {
 			continue
+		}
+		if tagIDs == nil && types.ProtectNativeTags(knowledge.TenantID, knowledge.KnowledgeBaseID) {
+			return werrors.NewBadRequestError("tag IDs must be an explicit array")
 		}
 		for _, tagID := range tagIDs {
 			if tagID == "" {

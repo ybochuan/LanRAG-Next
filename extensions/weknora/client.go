@@ -128,6 +128,22 @@ func ValidID(id string) bool {
 // JSON performs one bounded request. It accepts only native success envelopes;
 // HTTP/JSON/transport errors never include the response body, URL or credentials.
 func (c *Client) JSON(ctx context.Context, method, path string, query url.Values, body, result any) error {
+	return c.json(ctx, method, path, query, nil, body, result)
+}
+
+// NativeTagJSON uses a dedicated machine credential for a local Core write.
+func (c *Client) NativeTagJSON(ctx context.Context, method, path, key string, body, result any) error {
+	uri, err := url.Parse(c.base)
+	if err != nil || len(key) < 32 || strings.ContainsAny(key, "\r\n") ||
+		!net.ParseIP(uri.Hostname()).IsLoopback() {
+		return errors.New("native tag writes require a loopback IP and operation credential")
+	}
+	return c.json(ctx, method, path, nil, map[string]string{
+		"X-AgentRAG-Bridge-Version": "1", "X-AgentRAG-Native-Tag-Key": key,
+	}, body, result)
+}
+
+func (c *Client) json(ctx context.Context, method, path string, query url.Values, headers map[string]string, body, result any) error {
 	if !strings.HasPrefix(path, "/api/v1/") {
 		return errors.New("invalid API path")
 	}
@@ -150,6 +166,9 @@ func (c *Client) JSON(ctx context.Context, method, path string, query url.Values
 	r.Header.Set("X-API-Key", c.key)
 	r.Header.Set("X-Tenant-ID", strconv.FormatUint(c.tenant, 10))
 	r.Header.Set("Accept", "application/json")
+	for name, value := range headers {
+		r.Header.Set(name, value)
+	}
 	if body != nil {
 		r.Header.Set("Content-Type", "application/json")
 	}

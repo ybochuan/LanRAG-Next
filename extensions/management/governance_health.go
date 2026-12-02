@@ -22,11 +22,12 @@ type tagHealthView struct {
 }
 
 type outboxHealthView struct {
-	Pending        int   `json:"pending"`
-	Processing     int   `json:"processing"`
-	Dead           int   `json:"dead"`
-	Blocked        int   `json:"blocked"`
-	OldestPendingS int64 `json:"oldest_pending_seconds"`
+	Pending          int   `json:"pending"`
+	Processing       int   `json:"processing"`
+	Dead             int   `json:"dead"`
+	Blocked          int   `json:"blocked"`
+	BlockedDocuments int   `json:"blocked_documents"`
+	OldestPendingS   int64 `json:"oldest_pending_seconds"`
 }
 
 type tagFailureView struct {
@@ -77,7 +78,7 @@ func (s *Server) governanceHealth(ctx context.Context, r Request) (any, error) {
 		"knowledge_base_id": r.KnowledgeBaseID,
 		"tags":              tagState,
 		"outbox": outboxHealthView{
-			Pending: stats.Pending, Processing: stats.Processing, Dead: stats.Dead, Blocked: stats.Blocked,
+			Pending: stats.Pending, Processing: stats.Processing, Dead: stats.Dead, Blocked: stats.Blocked, BlockedDocuments: stats.BlockedDocuments,
 			OldestPendingS: int64(stats.OldestPendingAge / time.Second),
 		},
 		"tag_failures": failures,

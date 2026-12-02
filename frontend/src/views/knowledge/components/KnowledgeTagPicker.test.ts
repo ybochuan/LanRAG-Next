@@ -42,9 +42,10 @@ const all = (el: Host, predicate: (node: Host) => boolean): Host[] => [
 const hasClass = (el: Host, name: string) => String(el.props.class || '').split(' ').includes(name)
 
 
-async function fixture() {
+async function fixture(includeGovernance = false) {
   const calls: { create: unknown[][]; rename: unknown[][]; remove: unknown[][] } = { create: [], rename: [], remove: [] }
   let rows = [{ id: 'used', seq_id: 1, name: 'Used', knowledge_count: 2 }, { id: 'free', seq_id: 2, name: 'Free', knowledge_count: 0 }]
+  if (includeGovernance) rows.push({ id: 'locked', seq_id: 9, name: 'Gov:state:active', knowledge_count: 1 })
   const exports: { default?: vue.Component } = {}
   runInNewContext(compiled, { exports, setTimeout, clearTimeout, require(name: string) {
     if (name === 'vue') return vue
@@ -67,7 +68,7 @@ async function fixture() {
     }
     throw new Error('Unexpected import: ' + name)
   } })
-  const selectedIds = vue.ref<string[]>([])
+  const selectedIds = vue.ref<string[]>(includeGovernance ? ['locked'] : [])
   const changes: unknown[] = []
   const root = node('root')
   const app = renderer.createApp({ setup: () => () => vue.h(exports.default!, {
@@ -76,7 +77,7 @@ async function fixture() {
     onChanged: (payload: unknown) => changes.push(payload),
   }) })
   app.config.globalProperties.$t = translate as typeof app.config.globalProperties.$t
-  for (const [name, type] of [['t-input', 'input'], ['t-button', 'button'], ['t-checkbox', 'checkbox'], ['t-popconfirm', 'popconfirm'], ['t-tooltip', 'tooltip'], ['t-icon', 'icon'], ['t-loading', 'loading']]) {
+  for (const [name, type] of [['t-input', 'input'], ['t-button', 'button'], ['t-checkbox', 'checkbox'], ['t-popconfirm', 'popconfirm'], ['t-tooltip', 'tooltip'], ['t-icon', 'icon'], ['t-loading', 'loading'], ['t-tag', 'tag'], ['t-alert', 'alert']]) {
     app.component(name!, vue.defineComponent({ setup: (_props, { slots }) => () => vue.h(type!, {}, slots.default?.()) }))
   }
   app.component('t-popup', vue.defineComponent({
@@ -153,4 +154,17 @@ test('used tags cannot be deleted; unused deletion never requests cascading cont
   assert.deepEqual(JSON.parse(JSON.stringify(f.calls.remove)), [['kb', 2]])
   assert.deepEqual([...f.selectedIds.value], ['used'])
   assert.equal(all(f.root, el => hasClass(el, 'tag-picker-row')).length, 1)
+})
+
+test('governance tags stay bound but cannot be toggled or created through the picker', async t => {
+  const f = await fixture(true); t.after(f.close)
+  assert.equal(all(f.root, el => el.type === 'checkbox').length, 2)
+  assert.equal(all(f.root, el => el.type === 'popup').length, 2)
+  assert.ok(textOf(f.root).includes('knowledgeBase.tagGovernanceReadOnly'))
+  await f.fire(f.find(el => el.type === 'checkbox'), 'onChange', true)
+  assert.deepEqual([...f.selectedIds.value], ['locked', 'used'])
+  await f.search('  gOv:state:pending  ')
+  assert.ok(textOf(f.root).includes('knowledgeBase.tagGovernanceReserved'))
+  assert.equal(all(f.root, el => hasClass(el, 'tag-picker-create')).length, 0)
+  assert.equal(f.calls.create.length, 0)
 })

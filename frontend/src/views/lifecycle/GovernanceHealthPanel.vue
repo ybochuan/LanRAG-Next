@@ -7,7 +7,7 @@
       </div>
       <div class="health-actions">
         <t-button variant="outline" :loading="loading" @click="load">{{ $t('workbench.common.refresh') }}</t-button>
-        <t-button v-if="canWrite" theme="primary" :loading="retrying" :disabled="!health || health.outbox.blocked === 0" @click="retry">{{ $t('workbench.workspace.retryBlocked') }}</t-button>
+        <t-button v-if="canWrite" theme="primary" :loading="retrying" :disabled="!canRetry" @click="retry">{{ $t('workbench.workspace.retryBlocked') }}</t-button>
       </div>
     </header>
 
@@ -15,6 +15,15 @@
     <t-alert v-if="notice" theme="success" role="status">{{ notice }}</t-alert>
     <p v-if="loading && !health" class="health-loading" role="status"><t-loading size="small" :loading="true" /> {{ $t('workbench.workspace.governanceHealthLoading') }}</p>
     <t-empty v-else-if="!health && !error" :description="$t('workbench.workspace.governanceHealthEmpty')" />
+
+    <div v-if="health" class="health-scope" role="group" :aria-label="$t('workbench.workspace.healthScope')">
+      <span class="health-scope-label">{{ $t('workbench.workspace.healthScope') }}</span>
+      <t-tag variant="outline">{{ health.knowledge_base_id }}</t-tag>
+      <t-tag :theme="health.outbox.blocked > 0 ? 'warning' : 'success'" variant="light">
+        {{ $t('workbench.workspace.outboxBlocked') }} {{ health.outbox.blocked }}
+      </t-tag>
+      <span class="health-scope-hint">{{ $t('workbench.workspace.healthScopeHint') }}</span>
+    </div>
 
     <div v-if="health" class="health-grid">
       <t-card :bordered="true" :title="$t('workbench.workspace.tagHealthTitle')">
@@ -26,7 +35,7 @@
         <template v-else>
           <p class="health-hint">{{ $t('workbench.workspace.tagsMissingHint') }}</p>
           <div class="health-tag-row">
-            <t-tag v-for="tag in health.tags.missing" :key="tag" theme="warning" variant="light">{{ tag }}</t-tag>
+            <t-tag v-for="tag in health.tags.missing" :key="tag" :title="tagDisplayTitle(tag, t)" theme="warning" variant="light">{{ tagDisplayName(tag, t) }}</t-tag>
           </div>
         </template>
       </t-card>
@@ -38,6 +47,8 @@
             <strong class="health-metric-value" :class="{ 'health-metric-value--alert': metric.alert }">{{ metric.value }}</strong>
           </div>
         </div>
+        <p v-if="health.outbox.blocked > 0" class="health-hint">{{ $t('workbench.workspace.outboxBlockedDocuments', { n: health.outbox.blocked_documents }) }}</p>
+        <p v-if="canWrite && health.outbox.blocked > 0 && !health.tags.ready" class="health-hint">{{ $t('knowledgeBase.tagGovernanceRetryAfterReady') }}</p>
         <p class="health-hint">{{ $t('workbench.workspace.outboxOldestPending') }}: {{ health.outbox.oldest_pending_seconds }}s</p>
       </t-card>
 
@@ -57,6 +68,8 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import * as api from '@/api/lifecycle'
+import { confirmAction } from '@/utils/confirm'
+import { tagDisplayName, tagDisplayTitle } from '@/utils/tagDisplay'
 import { errorMessage } from './model'
 
 const props = defineProps<{ scope: string; canWrite?: boolean }>()
@@ -68,6 +81,9 @@ const retrying = ref(false)
 const error = ref('')
 const notice = ref('')
 let fence = 0
+let scopeVersion = 0
+const canRetry = computed(() => props.canWrite && !loading.value && !error.value &&
+  health.value?.knowledge_base_id === props.scope && health.value.tags.ready === true && !health.value.tags.error && health.value.outbox.blocked > 0)
 
 const metrics = computed(() => health.value ? [
   { key: 'pending', labelKey: 'workbench.workspace.outboxPending', value: health.value.outbox.pending, alert: false },
@@ -98,26 +114,38 @@ async function load() {
 }
 
 async function retry() {
-  if (!props.canWrite || retrying.value) return
+  if (!canRetry.value || retrying.value) return
+  const version = scopeVersion
+  const scope = props.scope
   retrying.value = true
-  error.value = ''
-  notice.value = ''
   try {
-    const result = await api.retryBlocked(props.scope)
+    const confirmed = await confirmAction({
+      title: t('workbench.workspace.retryBlocked'),
+      body: t('knowledgeBase.tagGovernanceRetryConfirm', { count: health.value?.outbox.blocked ?? 0 }),
+      confirmText: t('common.confirm'),
+      cancelText: t('common.cancel'),
+    })
+    if (!confirmed || version !== scopeVersion || !canRetry.value) return
+    error.value = ''
+    notice.value = ''
+    const result = await api.retryBlocked(scope)
+    if (version !== scopeVersion) return
     notice.value = t('workbench.workspace.retryBlockedDone', { n: result.retried })
     await load()
   } catch (cause) {
-    error.value = errorMessage(cause, t)
+    if (version === scopeVersion) error.value = errorMessage(cause, t)
   } finally {
-    retrying.value = false
+    if (version === scopeVersion) retrying.value = false
   }
 }
 
 watch(() => props.scope, () => {
+  scopeVersion++
+  retrying.value = false
   health.value = undefined
   notice.value = ''
   void load()
-}, { immediate: true })
+}, { immediate: true, flush: 'sync' })
 </script>
 
 <style scoped>
@@ -129,6 +157,9 @@ watch(() => props.scope, () => {
 .health-loading { display: flex; align-items: center; gap: 8px; color: var(--td-text-color-secondary); }
 .health-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
 .health-tag-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.health-scope { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; background: var(--td-bg-color-secondarycontainer); border-radius: var(--td-radius-medium); }
+.health-scope-label { font-size: var(--td-font-size-body-small); color: var(--td-text-color-secondary); }
+.health-scope-hint { margin-left: auto; font-size: var(--td-font-size-body-small); color: var(--td-text-color-secondary); }
 .health-inline-alert { margin-top: 8px; }
 .health-hint { margin: 8px 0 0; color: var(--td-text-color-secondary); font-size: var(--td-font-size-body-small); line-height: 1.6; }
 .health-reason { margin: 8px 0 0; color: var(--td-text-color-primary); font-size: var(--td-font-size-body-small); overflow-wrap: anywhere; }

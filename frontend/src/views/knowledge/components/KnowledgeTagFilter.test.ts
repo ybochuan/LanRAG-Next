@@ -13,7 +13,7 @@ const script = compileScript(descriptor, { id: 'tag-filter-test', inlineTemplate
 const compiled = ts.transpileModule(script.content, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText
-const translate = (key: string, values?: { count: number }) => values ? `${key}:${values.count}` : key
+const translate = (key: string, values?: { count: number }) => key === 'workbench.states.active' ? 'Active' : values ? `${key}:${values.count}` : key
 const exports: { default?: vue.Component } = {}
 runInNewContext(compiled, {
   exports,
@@ -188,4 +188,17 @@ test('external selection and tag pages update labels without dropping unloaded s
   assert.equal(f.one('doc-tag-filter-trigger').props.title, 'Alpha')
   f.state.tags[0]!.name = 'Renamed'; await vue.nextTick()
   assert.equal(f.one('doc-tag-filter-trigger').props.title, 'Renamed')
+})
+
+test('governance filter stays selectable and separate from a same-caption ordinary tag', async t => {
+  const f = fixture('documents'); t.after(f.close)
+  f.state.tags.push({ id: 'ordinary-active', name: 'Active', knowledge_count: 1, chunk_count: 0 },
+    { id: 'governed-active', name: 'gov:state:active', knowledge_count: 1, chunk_count: 0 })
+  await f.open()
+  assert.deepEqual(f.elements('tag-filter-group').map(textOf), ['knowledgeBase.tagOrdinaryGroup', 'knowledgeBase.tagGovernanceGroup'])
+  const governance = f.elements('tag-filter-chip').find(el => el.props.title === 'gov:state:active (1)')
+  assert.ok(governance)
+  await f.fire(governance)
+  assert.deepEqual(f.events.changes, [['governed-active']])
+  assert.equal(governance.props['aria-pressed'], true)
 })

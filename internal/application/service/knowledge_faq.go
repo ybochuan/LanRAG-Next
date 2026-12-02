@@ -863,8 +863,8 @@ func (s *knowledgeService) UpdateFAQEntryTag(ctx context.Context, kbID string, e
 		if err != nil {
 			return err
 		}
-		if tag.KnowledgeBaseID != kb.ID {
-			return werrors.NewBadRequestError("标签不属于当前知识库")
+		if err := validateFAQTagScope(tag, tenantID, kb.ID); err != nil {
+			return err
 		}
 		resolvedTagID = tag.ID
 	}
@@ -1782,7 +1782,7 @@ func (s *knowledgeService) buildFAQTagResolver(
 
 	nameToUUID := make(map[string]string)
 	for _, name := range names {
-		if tag, err := s.tagRepo.GetByName(ctx, tenantID, kbID, name); err == nil && tag != nil {
+		if tag, err := s.tagRepo.GetByName(ctx, tenantID, kbID, name); err == nil && validateFAQTagScope(tag, tenantID, kbID) == nil {
 			nameToUUID[name] = tag.ID
 		}
 	}

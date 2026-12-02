@@ -127,11 +127,11 @@
            <span v-if="group.count" class="attachment-count">{{ $t('workbench.list.attachmentCount',{n:group.count}) }}</span>
           </div>
            <div class="document-compact-meta">
-            <t-tag class="compact-state" variant="light" size="small" :theme="stateTagTheme(group.parent.state)">{{ label(group.parent.state) }}</t-tag>
+            <t-tag class="compact-state" variant="light" size="small" :theme="stateTagTheme(rowLifecycle(group.parent))">{{ governanceLabel(rowLifecycle(group.parent)) }}</t-tag>
             <span class="compact-effective">{{ $t('workbench.list.colEffectiveUntil') }} {{ day(group.parent.annotations.effective_until) }}</span>
            </div>
           </td>
-          <td class="document-secondary document-state"><t-tag variant="light" size="small" :theme="stateTagTheme(group.parent.state)">{{ label(group.parent.state) }}</t-tag></td>
+          <td class="document-secondary document-state"><t-tag variant="light" size="small" :theme="stateTagTheme(rowLifecycle(group.parent))">{{ governanceLabel(rowLifecycle(group.parent)) }}</t-tag></td>
           <td class="document-secondary document-family">{{ group.parent.business_family?.label || $t('workbench.list.unassigned') }}</td>
           <td class="document-secondary document-effective" :title="date(group.parent.annotations.effective_until)">{{ day(group.parent.annotations.effective_until) }}</td>
          </tr>
@@ -150,12 +150,12 @@
                 </div>
                 <small v-if="child.annex_original && child.annex_original !== child.title" class="attachment-original">{{ $t('workbench.list.originalFile',{name:child.annex_original}) }}</small>
                 <div class="document-compact-meta">
-                 <t-tag class="compact-state" variant="light" size="small" :theme="stateTagTheme(child.state)">{{ label(child.state) }}</t-tag>
+                 <t-tag class="compact-state" variant="light" size="small" :theme="stateTagTheme(rowLifecycle(child))">{{ governanceLabel(rowLifecycle(child)) }}</t-tag>
                  <span class="compact-effective">{{ $t('workbench.list.colEffectiveUntil') }} {{ day(child.annotations.effective_until) }}</span>
                 </div>
                </div>
               </div>
-              <div class="attachment-child-state"><t-tag variant="light" size="small" :theme="stateTagTheme(child.state)">{{ label(child.state) }}</t-tag></div>
+              <div class="attachment-child-state"><t-tag variant="light" size="small" :theme="stateTagTheme(rowLifecycle(child))">{{ governanceLabel(rowLifecycle(child)) }}</t-tag></div>
               <div class="attachment-child-family">{{ child.business_family?.label || $t('workbench.list.unassigned') }}</div>
               <div class="attachment-child-effective" :title="date(child.annotations.effective_until)">{{ day(child.annotations.effective_until) }}</div>
              </div>
@@ -279,7 +279,8 @@
   <SettingDrawer :visible="!!selectedID" :title="selectedTitle || selectedID" icon="file" width="860px" :min-width="560" :max-width="1280" storage-key="setting-drawer:width:lifecycle-detail" hide-footer @update:visible="onDrawerVisible">
    <template #subtitle>
     <span v-if="detail" class="drawer-meta">
-     <t-tag :theme="stateTagTheme(detail.snapshot.effective_state || detail.snapshot.current.state)" variant="light" size="small">{{ label(detail.snapshot.effective_state || detail.snapshot.current.state) }}</t-tag>
+     <t-tag :theme="stateTagTheme(detailLifecycle?.state)" variant="light" size="small">{{ governanceLabel(detailLifecycle?.state) }}</t-tag>
+     <span v-if="detailLifecycle?.state">{{ $t(detailLifecycle.inherited ? 'knowledgeBase.tagGovernanceFromParent' : 'knowledgeBase.tagGovernanceFromRecord') }}</span>
      <span>{{ detail.business_family?.label || $t('workbench.list.unassigned') }}</span>
     </span>
     <span v-else>{{ $t('workbench.lifecycle.documentDetails') }}</span>
@@ -301,6 +302,28 @@
      <div v-if="detailBusy && !detail" role="status" class="wb-loading"><t-loading size="small" :loading="true" /> <span>{{ $t('workbench.lifecycle.loadingDocument') }}</span></div>
      <t-alert v-if="detailError" theme="error" role="alert">{{ detailError }} <t-button variant="text" size="small" :disabled="detailLocked" @click="reloadDocument">{{ $t('workbench.common.reload') }}</t-button></t-alert>
      <template v-if="detail">
+      <section v-if="governanceSync" class="governance-sync" :aria-label="$t('workbench.lifecycle.governanceSync')">
+       <div class="governance-sync-item">
+        <span class="governance-sync-label">{{ $t('workbench.lifecycle.associationState') }}</span>
+        <t-tag :theme="governanceSync.verified ? 'success' : 'warning'" variant="light" size="small">{{ governanceSync.verified ? $t('workbench.lifecycle.associationVerified') : $t('workbench.lifecycle.associationUnverified') }}</t-tag>
+       </div>
+       <div class="governance-sync-item">
+        <span class="governance-sync-label">{{ $t('workbench.lifecycle.lastSynced') }}</span>
+        <span class="governance-sync-value">{{ governanceSync.lastSynced ? date(governanceSync.lastSynced) : $t('workbench.lifecycle.lastSyncedNever') }}</span>
+       </div>
+       <div class="governance-sync-item">
+        <span class="governance-sync-label">{{ $t('workbench.lifecycle.affectedCategories') }}</span>
+        <span v-if="!governanceSync.affected.length" class="governance-sync-value">{{ $t('workbench.lifecycle.affectedCategoriesNone') }}</span>
+        <span v-else class="governance-sync-tags">
+         <t-tag v-for="fact in governanceSync.affected" :key="fact.key" theme="warning" variant="light" size="small" :title="fact.key">{{ fact.label }}</t-tag>
+        </span>
+       </div>
+       <div v-if="!governanceSync.verified && governanceSync.basis" class="governance-sync-item">
+        <span class="governance-sync-label">{{ $t('workbench.lifecycle.governanceBasis') }}</span>
+        <span class="governance-sync-value">{{ governanceSync.basis }}</span>
+       </div>
+       <t-button class="governance-sync-link" variant="text" size="small" :disabled="detailLocked" @click="showWorkspace('governance-health')">{{ $t('workbench.lifecycle.governanceHealthLink') }}</t-button>
+      </section>
       <template v-if="detailTab==='life'">
        <h3>{{ $t('workbench.lifecycle.validityAndReview') }}</h3>
        <p class="source-note">{{ $t('workbench.lifecycle.timezoneNote',{timezone}) }}</p>
@@ -367,6 +390,7 @@ import { correctionRoute } from '../feedback/model'
 import { actionLabel, actionsFor, httpStatus, shortID, statusLabel } from '../business/model'
 import { listKnowledgeBases } from '@/api/knowledge-base'
 import * as api from '@/api/lifecycle'
+import { detailLifecycleState, verifiedLifecycleState } from '@/utils/governanceDisplay'
 import ResourceIcon from '@/components/icons/ResourceIcon.vue'
 import SettingDrawer from '@/components/settings/SettingDrawer.vue'
 import { confirmAction } from '@/utils/confirm'
@@ -700,7 +724,29 @@ const day=(value?:string|null)=>value?new Date(value).toLocaleDateString(locale.
 const label=(state:string)=>state?(states.includes(state as api.LifecycleState)?stateLabel(state as api.LifecycleState,t):state):t('workbench.states.initial')
 // Map lifecycle state onto a TDesign tag theme so the workbench badge uses the
 // native component palette instead of bespoke colours.
-const stateTagTheme=(state:string)=>({active:'success',scheduled:'primary',pending:'warning',stale:'warning',failed:'danger',archived:'default',superseded:'default'} as Record<string,string>)[state]||'default'
+const rowLifecycle = (row: api.DocumentRow) => verifiedLifecycleState(row.governance, row)
+const detailLifecycle = computed(() => detail.value ? detailLifecycleState(detail.value) : undefined)
+const governanceLabel = (state?: api.LifecycleState) => state ? label(state) : t('knowledgeBase.tagGovernanceUnverified')
+// The drawer strip states what the governance record claims, when it was last
+// projected and which categories are still missing, so an operator never reads
+// the lifecycle badge alone.
+const GOVERNANCE_FACT_KEYS: Record<string,string> = { lifecycle_current: 'workbench.lifecycle.governanceFact.lifecycleCurrent' }
+const GOVERNANCE_BASIS_KEYS: Record<string,string> = {
+  lifecycle_inconsistent: 'workbench.lifecycle.governanceBasisLifecycleInconsistent',
+  native_database_unavailable: 'workbench.lifecycle.governanceBasisNativeDatabaseUnavailable',
+}
+const governanceSync = computed(() => {
+  const view = detail.value?.governance
+  if (!view) return undefined
+  const reasons = (view.degraded_reason || '').split(',').filter(Boolean)
+  return {
+    verified: view.verified === true,
+    lastSynced: view.last_synced_at || '',
+    affected: (view.missing_facts || []).map(key => ({ key, label: GOVERNANCE_FACT_KEYS[key] ? t(GOVERNANCE_FACT_KEYS[key]) : key })),
+    basis: view.verified === true ? '' : reasons.map(reason => GOVERNANCE_BASIS_KEYS[reason] ? t(GOVERNANCE_BASIS_KEYS[reason]) : reason).join(t('workbench.lifecycle.degradedSeparator')),
+  }
+})
+const stateTagTheme=(state?:string)=>({active:'success',scheduled:'primary',pending:'warning',stale:'warning',failed:'danger',archived:'default',superseded:'default'} as Record<string,string>)[state ?? '']||'default'
 const mappingTagTheme=(status:string)=>({candidate:'warning',unmatched:'default'} as Record<string,string>)[status]||'primary'
 const mappingTagHint=(status:string)=>status==='candidate'?t('workbench.lifecycle.mappingCandidate'):status==='unmatched'?t('workbench.lifecycle.mappingUnmatched'):t('workbench.lifecycle.mappingMatched')
 const degradedMessage=computed(()=>{
@@ -862,6 +908,14 @@ function openTaskRecord(queue:TaskQueueKey,item:TaskQueueCard){
  if(queue==='cleanup'){showList('cleanup');return}
  if(queue==='feedback'){void router.push({name:'documents',query:{kb:kb.value,view:'feedback-materials',feedbackTab:'review',record:item.recordId}});return}
  void router.push({name:'documents',query:{kb:kb.value,view:'revisions',record:item.recordId}})
+}
+function openLinkedDocument(){
+ const document=route.query.document
+ if(workspaceView.value||tab.value!=='documents'||route.query.kb!==kb.value||
+   route.query.attachment==='1'||typeof document!=='string'||!document||selectedID.value||!kb.value)return
+ const query={...route.query};delete query.document
+ void router.replace({name:'documents',query})
+ void openDocument(document,undefined,'life',kb.value)
 }
 function openPendingAttachment(){
  const document=route.query.document
@@ -1113,6 +1167,7 @@ watch([tab,kb],([value,scope],[,previousScope])=>{if(!scope||scope!==previousSco
 function scopeFromQuery(value:unknown){return knowledgeBases.value.find(row=>row.id===value)?.id||knowledgeBases.value[0]?.id||''}
 async function loadKnowledgeBases(){const token=kbFence.begin();kb.value='';knowledgeBases.value=[];loadingKB.value=true;error.value='';try{const response=await listKnowledgeBases();if(!kbFence.current(token))return;if(!response.success)throw new Error();knowledgeBases.value=response.data||[];kb.value=scopeFromQuery(route.query.kb)}catch{if(kbFence.current(token))error.value=t('workbench.lifecycle.knowledgeBasesError')}finally{if(kbFence.current(token))loadingKB.value=false}}
 watch(()=>auth.effectiveTenantId,()=>void loadKnowledgeBases())
+watch(()=>[route.query.document, kb.value],openLinkedDocument,{flush:'post'})
 watch(()=>route.query,query=>{
  tab.value=listTab(query.tab)
  filter.value=listState(query.state)
@@ -1210,6 +1265,14 @@ onBeforeUnmount(()=>{clearTimeout(searchTimer);attachmentQueryVersion++;kbFence.
 .detail-tab.is-active { color:var(--td-brand-color); border-bottom-color:var(--td-brand-color); font-weight:600; }
 .detail-tab-divider { width:1px; height:16px; background:var(--td-component-stroke); margin:0 4px; flex:none; }
 .detail-drawer-body { padding-top:16px; }
+/* Governance sync strip: states the record's claim, its last projection and the
+   still-missing categories before any tab content is read. */
+.governance-sync { display:flex; flex-wrap:wrap; gap:8px 24px; padding:12px 16px; margin:0 0 16px; background:var(--td-bg-color-secondarycontainer); border-radius:var(--td-radius-medium); }
+.governance-sync-item { display:flex; align-items:center; gap:8px; min-width:0; }
+.governance-sync-label { color:var(--td-text-color-secondary); font-size:var(--td-font-size-body-small); }
+.governance-sync-value { color:var(--td-text-color-primary); font-size:var(--td-font-size-body-medium); }
+.governance-sync-tags { display:flex; flex-wrap:wrap; gap:4px; }
+.governance-sync-link { margin-left:auto; align-self:center; }
 /* One heading scale for every section in the drawer, whatever component hosts
    it; the document title in the header keeps its own size. */
 .detail-drawer-body h2:not(#document-title),

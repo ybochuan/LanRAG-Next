@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { tagDisplayName, tagDisplayTitle } from '@/utils/tagDisplay'
+import { isGovernanceTag, tagDisplayName, tagDisplayTitle } from '@/utils/tagDisplay'
 
 type FilterTag = { id: string; name: string; knowledge_count?: number; chunk_count?: number }
 const props = defineProps<{
@@ -25,6 +25,10 @@ const { t } = useI18n()
 const visible = ref(false)
 const hovered = ref(false)
 const tagMap = computed(() => new Map(props.tags.map(tag => [tag.id, tag])))
+const tagGroups = computed(() => [
+  { key: 'tagOrdinaryGroup', tags: props.tags.filter(tag => !isGovernanceTag(tag.name)) },
+  { key: 'tagGovernanceGroup', tags: props.tags.filter(tag => isGovernanceTag(tag.name)) },
+].filter(group => group.tags.length))
 const isPlaceholder = computed(() => props.selectedIds.length === 0 && cleared.value)
 const label = computed(() => {
   if (!props.selectedIds.length) return t(cleared.value ? 'knowledgeBase.tagFilterPlaceholder' : 'knowledgeBase.allTags')
@@ -87,20 +91,26 @@ const manage = () => {
             </div>
           </template>
           <template v-else>
-            <div class="tag-filter-chips">
-              <button
-                v-for="tag in tags"
+            <template v-for="group in tagGroups" :key="group.key">
+              <div class="tag-filter-group" role="heading" aria-level="3">{{ $t('knowledgeBase.' + group.key) }}</div>
+              <div class="tag-filter-chips">
+              <t-button
+                v-for="tag in group.tags"
                 :key="tag.id"
-                type="button"
+                size="small"
+                :variant="selectedIds.includes(tag.id) ? 'light-outline' : 'outline'"
+                :theme="selectedIds.includes(tag.id) ? 'primary' : 'default'"
                 class="tag-filter-chip"
+                :aria-pressed="selectedIds.includes(tag.id)"
                 :class="{ active: selectedIds.includes(tag.id) }"
                 :title="`${tagDisplayTitle(tag.name, t)} (${countOf(tag)})`"
                 @click="toggle(tag.id)"
               >
                 <span class="tag-filter-chip__label">{{ tagDisplayName(tag.name, t) }}</span>
                 <span class="tag-filter-chip__count">{{ countOf(tag) }}</span>
-              </button>
-            </div>
+              </t-button>
+              </div>
+            </template>
             <div v-if="!tags.length" class="tag-empty-state">
               {{ $t('knowledgeBase.tagEmptyResult') }}
             </div>
@@ -297,25 +307,7 @@ const manage = () => {
   gap: 6px;
 }
 
-.tag-filter-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 24px;
-  padding: 0 8px;
-  border: 1px solid var(--td-component-stroke);
-  border-radius: var(--app-radius-xs);
-  background: transparent;
-  color: var(--td-text-color-secondary);
-  font-size: var(--app-text-xs);
-  cursor: pointer;
-}
-
-.tag-filter-chip.active {
-  border-color: color-mix(in srgb, var(--td-brand-color) 35%, var(--td-component-stroke));
-  color: var(--td-brand-color);
-  background-color: color-mix(in srgb, var(--td-brand-color) 6%, transparent);
-}
+.tag-filter-chip { gap: 4px; }
 
 .tag-filter-chip__label {
   max-width: 120px;
@@ -466,4 +458,6 @@ const manage = () => {
   font-size: var(--app-text-sm);
 }
 
+.tag-filter-group { margin: 0 0 6px; color: var(--td-text-color-secondary); font-size: var(--td-font-size-body-small); }
+.tag-filter-chips + .tag-filter-group { margin-top: 10px; }
 </style>

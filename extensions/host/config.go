@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -24,6 +26,7 @@ type Config struct {
 	CorrectionSourcesKey string                        `json:"-"`
 	BeforeGenerateKey    string                        `json:"-"`
 	IngestEventKey       string                        `json:"-"`
+	NativeTagWriteKey    string                        `json:"-"`
 	Parser               *parser.NativeConfig          `json:"-"` // Optional authenticated native PDF route.
 	FamilyEmbedder       *business.LocalFamilyEmbedder `json:"-"`
 	Mode                 string
@@ -66,6 +69,12 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 	c.CorrectionSourcesKey = getenv("AGENTRAG_CORRECTION_SOURCES_KEY")
 	c.BeforeGenerateKey = getenv("AGENTRAG_BEFORE_GENERATE_KEY")
 	c.IngestEventKey = getenv("AGENTRAG_INGEST_EVENT_KEY")
+	if getenv("AGENTRAG_NATIVE_TAG_GOVERNANCE") == "1" {
+		c.NativeTagWriteKey = getenv("AGENTRAG_NATIVE_TAG_WRITE_KEY")
+		if len(c.NativeTagWriteKey) < 32 || strings.TrimSpace(getenv("DB_DRIVER")) != "sqlite" {
+			return c, errors.New("native tag governance requires SQLite and a dedicated write credential")
+		}
+	}
 	embedder, err := business.LoadFamilyEmbedder(getenv)
 	if err != nil {
 		return c, err
@@ -219,6 +228,17 @@ func defaultDBPath() string {
 
 // Validate is also required for programmatically constructed configurations.
 func (c Config) Validate() error {
+	if k := c.NativeTagWriteKey; k != "" && (c.Mode != "worker" || c.NativeDBPath == "" || len(k) < 32 || strings.ContainsAny(k, "\r\n") ||
+		k == c.APIKey || k == c.ManagementKey || k == c.CorrectionSourcesKey || k == c.BeforeGenerateKey || k == c.IngestEventKey ||
+		(c.Parser != nil && (k == c.Parser.APIKey || k == c.Parser.UpstreamKey))) {
+		return errors.New("native tag governance requires SQLite worker mode and a distinct write credential")
+	}
+	if c.NativeTagWriteKey != "" {
+		u, err := url.Parse(c.UpstreamURL)
+		if err != nil || !net.ParseIP(u.Hostname()).IsLoopback() {
+			return errors.New("native tag governance requires a loopback IP origin")
+		}
+	}
 	if k := c.IngestEventKey; k != "" && (c.Mode != "worker" || len(k) < 32 || k == c.APIKey || k == c.ManagementKey ||
 		k == c.CorrectionSourcesKey || k == c.BeforeGenerateKey || (c.Parser != nil && (k == c.Parser.APIKey || k == c.Parser.UpstreamKey))) {
 		return errors.New("ingest event hook requires worker mode and a distinct credential of at least 32 bytes")

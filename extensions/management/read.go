@@ -53,6 +53,7 @@ type documentGovernanceView struct {
 	Verified        bool            `json:"verified"`
 	MissingFacts    []string        `json:"missing_facts,omitempty"`
 	DegradedReason  string          `json:"degraded_reason,omitempty"`
+	LastSyncedAt    *time.Time      `json:"last_synced_at,omitempty"`
 }
 
 func (d document) governanceView(r Request, nativeDegraded bool) *documentGovernanceView {

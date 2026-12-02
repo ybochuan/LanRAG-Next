@@ -416,7 +416,10 @@ function returnToWorkbench() {
   if (target && router.options.history.state.readerOrigin === target.id) {
     if (router.options.history.state.back === target.path) router.back()
     else void router.push({ ...target.target, state: { readerReturn: target.id } })
-  } else void router.push({ name: 'documents', query: { kb: left.value?.kb } })
+  } else {
+    const document = activeSide.value === 'B' ? right.value ?? left.value : left.value
+    void router.push({ name: 'documents', query: { kb: document?.kb, document: document && !document.kind && !document.version ? document.id : undefined } })
+  }
 }
 function canDownload(kb: string) {
   const base = knowledgeBases.value.find(item => item.id === kb)
