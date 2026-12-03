@@ -388,18 +388,12 @@ weknora chat "設計ドキュメントを要約して"
 
 ## 開発ガイド
 
-コードを頻繁に変更する場合、Docker イメージを毎回再構築する必要はありません。高速開発モードを使用してください：
+本リポジトリの日常的な実行入口は Windows Lite インストーラーとルートの `docker-compose.yml` です。Windows Lite のビルドと運用手順は [Windows Lite のビルドと運用](docs/operations/Windows-Lite-Desktop.md)、Docker と手動起動は[起動・運用ガイド](docs/operations/AgentRAG-启动与运维指南.md)を参照してください。
 
-```bash
-make dev-start      # インフラストラクチャを起動
-make dev-app        # バックエンドを起動（新しいターミナル）
-make dev-frontend   # フロントエンドを起動（新しいターミナル）
-```
-
-- フロントエンドの変更は自動ホットリロード（再起動不要）
-- バックエンドの変更は高速再起動（5-10 秒、Air ホットリロード対応）
-- Docker イメージの再構築が不要
-- IDE のブレークポイントデバッグに対応
+- フロントエンド: `cd frontend && npm ci && npm run dev`（Vite 開発サーバー、ホットリロード）
+- バックエンド: `go run -mod=readonly ./cmd/server`、または `make build-lite` で Lite 版をビルド（先にフロントエンドを `web/` へビルド）
+- 拡張: `cd extensions && go run -mod=readonly ./cmd/extension-host`（`127.0.0.1:8090` のみをリッスン）
+- ネイティブのテストと静的検査: `go test -mod=readonly ./...`、`go vet -mod=readonly ./...`
 
 詳細は[開発環境クイックスタート](https://weknora.weixin.qq.com/docs/06-development/01-dev-guide)（中国語）を参照してください。
 

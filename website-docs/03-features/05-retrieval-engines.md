@@ -345,16 +345,14 @@ sequenceDiagram
 
 ### OpenSearch 本地联调 {#opensearch-local-testing}
 
-在仓库根目录启动开发集群：
+本仓库不再提供 OpenSearch 开发编排（旧的 `docker-compose.dev.yml` 已移出分支，仅在本机保留）。本地联调请自备单节点集群，或先用本机保留的开发编排启动，再执行：
 
 ```bash
-docker compose -f docker-compose.dev.yml --profile opensearch up -d opensearch
 curl -fsS 'http://localhost:9200/'
 curl -fsS 'http://localhost:9200/_cat/plugins?format=json'
 ```
 
-确认版本和 `opensearch-knn` 插件。默认端口为 9200，修改过 `OPENSEARCH_PORT` 时同步调整地址。此 profile 关闭安全插件，仅用于隔离的本地测试；可选 Dashboards 使用 `--profile opensearch-ui up -d opensearch-dashboards` 启动。
-
+确认版本和 `opensearch-knn` 插件。默认端口为 9200，修改过 `OPENSEARCH_PORT` 时同步调整地址。本地联调应关闭安全插件，且只在隔离网络中使用。
 宿主机后端在 `.env` 中设置并重新启动：
 
 ```dotenv
@@ -369,10 +367,4 @@ SSRF_WHITELIST=localhost
 
 创建测试知识库并绑定该存储，上传少量文档，等待解析完成后验证向量与关键词检索。检查 `/_cat/indices?v` 与 `/_cat/aliases?v`，再验证修改、停用、重新启用和删除条目的检索结果；若测试知识库复制，还应检查目标库内容。索引按需创建，不应要求保存存储配置时就出现全部索引。
 
-结束后仅停止本次使用的服务，保留开发数据：
-
-```bash
-docker compose -f docker-compose.dev.yml --profile opensearch stop opensearch
-# 若启动过 Dashboards
-docker compose -f docker-compose.dev.yml --profile opensearch-ui stop opensearch-dashboards
-```
+结束后停止本次使用的服务，保留开发数据（用你启动该集群的方式停止，不要执行 `down -v`）。

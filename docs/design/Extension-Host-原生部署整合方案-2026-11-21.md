@@ -13,7 +13,7 @@ LanRAG Lite 是基于 WeKnora Lite 的单人、单机知识库。用户安装一
 | --- | --- |
 | LanRAG Lite 安装包 | Lite Core、Extension Host、前端、配置模板、SQLite 迁移资源、安装或启动入口、版本信息及使用说明。 |
 | 用户自备并配置 | docreader、MinerU、模型提供方及其连接配置。模型权重、推理运行时和相关凭据由用户管理。生成、向量、重排按启用功能分别配置。 |
-| 开发和评估工具 | `start.cmd`、WSL 开发环境、`model-supervisor`、标定及维护工具。开发工具按各自用途运行。 |
+| 开发和评估工具 | WSL 开发环境、`start-all.sh`、`model-supervisor`、标定及维护工具。开发工具按各自用途运行。 |
 
 **应用本体应能在外部服务尚未配置时安装、启动、登录、建库和打开配置界面。** 一项功能需要解析或模型服务时，按该功能提示用户配置。文件内容是否发送到外部，由用户选择的解析和模型端点决定。
 
@@ -70,7 +70,7 @@ Core 或 Host 按已启用能力连接用户配置的解析、生成、向量或
 | --- | --- | --- |
 | Linux Lite Web | 优先用于构建和干净环境候选验证，也适用于 Linux 单机使用。 | 复用原生 Lite 的发行资源，将 Core、Host 和前端装入同包。使用同一启动入口编排首启与正常启动。采用 systemd 时，在启动次序之外使用有界就绪等待或进程就绪通知，确认两服务的启停与退出。 |
 | Windows Lite Desktop | 面向 Windows 单人使用，作为桌面安装成品目标。 | 复用现有 Desktop 与 NSIS 入口。同一提交构建 GUI 和 `extension-host.exe`，由 Desktop 管理辅助进程。将 Core 实际监听端口、统一数据目录和受限配置传给 Host，验收首启、关闭后的进程回收与升级后读取。 |
-| Windows + WSL | 继续作为当前开发和联调环境。 | 保留 `start.cmd`、`start-all.sh`、本地模型及解析调试。开发可以跨系统运行服务，正式包在目标系统内管理 Core 和 Host。 |
+| Windows + WSL | 继续作为当前开发和联调环境。 | 保留 `start-all.sh`、本地模型及解析调试。开发可以跨系统运行服务，正式包在目标系统内管理 Core 和 Host。 |
 
 Linux 候选可先验真治理、安装资源和恢复流程。Windows 成品使用真实 Windows 安装流程获取独立验收证据，并验证在没有 WSL、开发工具和外部解析服务时的基础功能。 [原生 Lite 打包](../../scripts/package-lite.sh) · [现有 Windows 打包工作流](../../.github/workflows/release-lite.yml) · [Desktop 启动实现](../../cmd/desktop/main.go)
 
@@ -96,7 +96,7 @@ bash scripts/build-agentrag-release.sh "$release" HEAD
 4. 在 `extensions/` 以 `CGO_ENABLED=0`、`GOWORK=off` 构建 `./cmd/extension-host`，生成 `extension-host`。
 5. 保存 `REVISION` 和 `SHA256SUMS`，校验同一批 Core、Host 和网页。
 
-在已配置的开发工作树验证候选时，可以使用 `AGENTRAG_RELEASE_DIR="$release" bash start-all.sh`，或从 Windows 调用 `start.cmd -ReleaseDir /mnt/d/LanRAG-Next/tmp/releases/<提交短号>`。这是现有开发启动路径。 [候选构建](../../scripts/build-agentrag-release.sh) · [启动候选的现有流程](../operations/AgentRAG-启动与运维指南.md#初始化后发布) · [前端 CI](../../.github/workflows/frontend.yml)
+在已配置的开发工作树验证候选时，可以使用 `AGENTRAG_RELEASE_DIR="$release" bash start-all.sh`（Windows 侧的 `start.cmd` 包装已移出分支，仅在本机保留）。这是现有开发启动路径。 [候选构建](../../scripts/build-agentrag-release.sh) · [启动候选的现有流程](../operations/AgentRAG-启动与运维指南.md#初始化后发布) · [前端 CI](../../.github/workflows/frontend.yml)
 
 ### 5.2 正式安装包实施项
 

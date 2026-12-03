@@ -7,7 +7,6 @@ WeKnora 支持 Docker Compose、Kubernetes Helm、Lite 单二进制和桌面应�
 | 形态 | 入口 | 数据库 | 队列/流 | 适用场景 |
 | --- | --- | --- | --- | --- |
 | Docker Compose（标准） | `docker-compose.yml` | ParadeDB（PostgreSQL） | Redis + Asynq | 生产 / 团队自托管，推荐 |
-| Docker Compose（开发） | `docker-compose.dev.yml` | 同上（仅基础设施进容器） | 同上 | 本地开发：app / frontend 在宿主机运行 |
 | Helm | `helm/` | ParadeDB（chart 内置） | Redis（chart 内置） | Kubernetes >= 1.25 |
 | Lite 单二进制 | `make build-lite` / `scripts/package-lite.sh` | SQLite（FTS5 + sqlite-vec） | 内存（无 Redis） | 个人 / 离线 / 低资源环境 |
 | 桌面应用（**未正式发布**） | `cmd/desktop`（Wails v2）+ `scripts/package-mac-app.sh` | SQLite | 内存 | 桌面单机使用，带图形界面与本地数据目录 |
@@ -111,23 +110,22 @@ docker compose up -d
 
 app 容器的 `environment` 段落是全量环境变量清单（数据库、向量库、对象存储、Docreader 调优、租户策略、OIDC 等），详见 [04-configuration.md](./04-configuration.md)。
 
-## 二、开发模式（docker-compose.dev.yml + scripts/dev.sh）
+## 二、开发模式（宿主机进程 + 根 docker-compose.yml）
 
-开发编排只把**基础设施**放进容器（postgres、redis、docreader 端口全部映射到宿主机），app 与 frontend 在宿主机上以热更新方式运行：
+本地开发不再使用独立编排：旧的 `docker-compose.dev.yml` 与 `scripts/dev.sh` 已移出本仓库分支，仅在本机保留。app 与 frontend 直接在宿主机运行，依赖服务用根 `docker-compose.yml` 的 profile 按需启动（`searxng`、`qdrant`、`milvus`、`neo4j`、`minio`、`dex`、`langfuse`、`odl-hybrid`）。
 
 ```bash
-make dev-start          # ./scripts/dev.sh start，可加 DEV_ARGS=--odl-hybrid / --minio / --qdrant / --neo4j / --dex / --full
-make dev-app            # 宿主机启动 Go 后端（自动把 DB_HOST/REDIS_ADDR 指到 localhost）
-make dev-frontend       # 宿主机启动 Vue 前端 dev server
-make dev-logs / dev-status / dev-stop / dev-restart
+docker compose up -d postgres redis docreader   # 依赖服务
+cd frontend && npm ci && npm run dev            # 宿主机前端 dev server
+go run -mod=readonly ./cmd/server               # 宿主机 Go 后端
 ```
 
 与生产编排的差异：
 
-- postgres（`5432`）、redis（`6379`）、docreader（`50051`）都发布到宿主机端口，便于本地进程直连；
-- 额外提供 `opensearch`（9200）与 `opensearch-dashboards`（5601，profile `opensearch-ui`）单节点开发环境（security 插件关闭）；
-- `dev.sh` 会加载 `.env` 与 `.env.local`（后者覆盖前者），并支持 `DEV_REMOTE_HOST` 指向远程基础设施。
-
+- app 与 frontend 不进容器，日志直接看运行终端；
+- 根编排的 `postgres`（5432）与 `redis`（6379）默认不发布宿主机端口，宿主机进程直连时需自备一份发布回环端口的覆盖文件（如 `docker-compose.override.yml`）；
+- 依赖服务定义与生产编排共用根 `docker-compose.yml`，不再维护第二份编排；
+- 环境变量由 `.env`（及本机覆盖文件）提供。
 ## 三、镜像构建（docker/ 目录）
 
 | Dockerfile | 产物镜像 | 要点 |

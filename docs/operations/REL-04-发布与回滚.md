@@ -46,6 +46,8 @@ unshare -Urn bash -c 'set -e; ip link set lo up
 
 ## 正式切换
 
+> 范围说明（2026-12-03）：本文件保留 2026-11-08 的正式发布、附件回填与回滚验收证据。其中「正式切换」一节记录的是旧 WSL／Docker 双环境一键链（`start-all.sh`、启动器私有 `private.env`、WSL 内 `WeKnora-lite`）；该链已移出当前分支、仅在本机保留。Windows 安装版的构建、安装、升级与回滚见 [Windows Lite 构建与运维](Windows-Lite-Desktop.md)，可选 Docker 部署与手工启动见 [启动与运维指南](AgentRAG-启动与运维指南.md)。下文要求的停写、两库一致性备份、Host 先就绪再启动 Core、成套恢复与回滚判据仍然通用。
+
 1. 预留维护窗口，暂停上传、删除和治理写入。确认实际解析服务及选用的模型可达，记录 Core 与 Host 的旧运行目录和进程身份，保留原部署配置。候选验收时的夹具不能作为正式服务。依赖启动见 [启动与运维指南](AgentRAG-启动与运维指南.md)。
 2. 在服务仍运行时，在 WSL 终端执行 `umask 077; backup="$(mktemp -d "$HOME/agentrag-rel04-rollback-XXXXXX")"`。按已核对的进程身份保存旧 Core、旧 Host 的实际可执行文件及其静态资源到这个目录。保留本次运行的私有启动参数。随后在原启动终端停止旧进程，确认 Core、Host 监听都已退出，再做停写备份。
 3. 在 WSL 从仓库根目录使用 SQLite backup API 各备份一份，检查两份备份的完整性。备份路径只保存在操作终端，配置里的凭据保持私有。

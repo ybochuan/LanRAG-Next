@@ -94,16 +94,13 @@
 - 该意图立即阻断关联附件的普通检索和原生下载，并阻止新附件上传。worker 使用与 Core 同一个 `DB_PATH` 的只读 SQLite 通道核对原生软删除记录，复查附件的库、父件、回执及文件版本，再调用原生删除 API。已提交但未完成的任务持续核对，重启续跑；旧 Metadata 本身不能授权清理。
 - 文档关联列表报告「附件清理中」「清理待重试」「已随主件删除」。原生 API 的 HTTP 200 继续表示任务已提交。覆盖进入共用执行点的单删、批删和清空库，整库删除和数据源硬删是独立入口。
 
-## 一键启动（2026-11-05）
+## 旧一键启动链（2026-11-05，已移出当前分支）
 
-- 入口分层：Windows `start.cmd` → `scripts/onekey.ps1`（Docker Desktop/docreader、MinerU、supervisor 与两台模型、WSL 网络模式），随后前台调用 WSL 的 `start-all.sh`（Core/Host/凭证/MCP）。`start-all.sh` 仍可单独运行，只做 WSL 半并如实报告 Windows 侧缺失。
-- 网络前提被脚本接管：检测**运行态**（`wslinfo --networking-mode`，不是读配置文件），非 `mirrored` 时备份 `.wslconfig` 并改写、`wsl --shutdown` 重启；`start-all.sh` 启动前从 WSL 侧实测 8092/8000/8081/8082，缺失只降级告警，`AGENTRAG_STRICT=1` 才中止。WSL→Windows 回环只有 mirrored 成立，NAT 下模型地址无解。
-- WSL 网络（2026-11-05 实测，2026-11-07 更新）：WSL 2.7.13.0 在本机 Windows build 26340 上 mirrored 在启动期失败（`CreateInstance/CreateVm/ConfigureNetworking/0x8007054f`），WSL 回退；`dnsTunneling=true` 时回退到 `none`（只有 `lo`，Windows 进不来、网页打不开），关掉后回退到 `nat`。`wsl --shutdown` 不够，重启 Windows 才能恢复 mirrored。启动器因此：切失败写 `data/.wsl-mirrored-failed` 并在后续启动跳过（`start.cmd -FixNetwork` 强制重试）。NAT 下 docreader（Docker 端口转发）仍可达，MinerU/embedding/rerank 不可达。2026-11-07 安装 WSL 3.0.3.0 后 mirrored 实测恢复正常：`ip -brief link` 有 `eth1`、`/etc/resolv.conf` 正常，Windows 浏览器访问 `http://127.0.0.1:18880/` 返回 200，旧版 2.7.13.0 的上述故障不再复现。
-- 令牌只生成一次并存 0600 状态：`launcher_config.py` 新增 `STATE_ONLY` 键（supervisor token/addr/bin/state、模型清单、Docker 服务、MCP 开关与 `MCP_ADMIN_KEY`），`emit_env` 不再写入 private.env；只有 `token` 动作打印它。控制台一 次输入后重启不再需要。
-- supervisor 实例状态不持久（state 只存 spec），因此一键流程按 spec 逐台 `POST /start` 并做能力验真（embedding 维度、rerank 分数），而不是“supervisor 活着就算好”。
-- docreader 由一键启动接管（2026-11-05）：上游 compose 只在容器网络 expose 50051，本机 Core 跑在 WSL，因此新增 `docker-compose.docreader-host.yml` 把 `127.0.0.1:50051` 发布出来，并用 `AGENTRAG_DOCREADER_IMAGE` 固定镜像（本机 docker.io 不可达，实测用 SWR 的 `weknora-docreader:v0.8.0`，与 v0.9.0 Core 的 `ListEngines` 协议兼容：builtin/markitdown/opendataloader 全部 available）。`prepare` 只在 50051 真可达时写 `DOCREADER_ADDR=127.0.0.1:50051`/`TRANSPORT=grpc`，避免页面假装已连接。
-- 一期一键启动踩到的真实故障：`MINERU_ENDPOINT` 在某次镜像模式启动时被回退逻辑算成 `172.0.0.1:8000` 并写进状态，Host 启动后一直用它，表现为「MinerU 服务不可用 / request canceled」。现在 `normalize_mineru` 每次 `prepare` 重校验：可达的远程地址保留，不可达且本机回环可用时改回 `127.0.0.1`，镜像模式下不再回退到网关；地址只在 Host 启动时读入，改完必须重启一次。
-- MCP 注册改为专用 full-access API key（`X-API-Key` + `X-Tenant-ID`，路由守卫 `apiKeyManageMCPServices(apiKeyFullAccess())`，full-access 短路能力检查），幂等创建/更新并刷新目录；`mcp-key` 需一次交互登录签发，未签发时只告警不影响启动。
+- 历史分层：Windows `start.cmd` → `scripts/onekey.ps1` → WSL `start-all.sh`。这套 WSL／Docker 双环境一键链已于 2026-12-03 移出当前分支、仅在本机保留：`start.cmd`、`scripts/onekey.ps1`、`docker-compose.dev.yml`、`scripts/dev.sh`、`scripts/quick-dev.sh` 与 `make dev-*` 目标不再在仓库内维护。
+- 当前正式入口：Windows Lite 安装版（`scripts/build-windows-lite.ps1`，见 `docs/operations/Windows-Lite-Desktop.md`）与根目录 `docker-compose.yml`；Windows 侧解析与模型服务的手工命令、supervisor 接口与常见错误见 `docs/operations/AgentRAG-启动与运维指南.md`。
+- 仍在仓库的 `start-all.sh` 与 `extensions/scripts/launcher_config.py` 只服务于隔离自测（`extensions/scripts/startup_e2e.py`）与停写备份／回滚流程，不是日常启动入口。
+- 仍适用的历史结论：docreader 需用 `docker-compose.docreader-host.yml` 把 `127.0.0.1:50051` 发布到回环，镜像用 `AGENTRAG_DOCREADER_IMAGE` 固定（本机实测 SWR 的 `weknora-docreader:v0.8.0` 与 v0.9.0 Core 的 `ListEngines` 兼容，builtin/markitdown/opendataloader 全部 available），`DOCREADER_ADDR`/`DOCREADER_TRANSPORT=grpc` 只在 50051 真可达时写入；MinerU 地址回退（`normalize_mineru`）与「地址只在 Host 启动时读入、改完必须重启」不变。
+- MCP 注册改由 Windows Lite 桌面端在首个知识库就绪后自动完成（幂等创建/更新 `AgentRAG` 连接并刷新工具目录，失败只告警）；手工路线与专用 full-access key（`X-API-Key` + `X-Tenant-ID`）见 `docs/operations/query-related-docs-MCP.md`。
 
 ## 单库血缘可视化（2026-11-05）
 
@@ -175,7 +172,7 @@
 
 ## 本机启动入口（2026-10-31）
 
-- 运维入口：`docs/operations/AgentRAG-启动与运维指南.md`；WSL仓库根执行`bash start-all.sh`。脚本管理Core+Host，Windows MinerU和模型服务单独启动。
+- 运维入口：`docs/operations/Windows-Lite-Desktop.md`（Windows Lite 安装版）与`docs/operations/AgentRAG-启动与运维指南.md`（Docker 部署与手工启动）；发布与回滚见`docs/operations/REL-04-发布与回滚.md`。
 - 扩展默认独立库为仓库根`data/agentrag_ext.db`，原生仍使用`data/weknora.db`。相对路径受支持并规范化；Native/混合库继续拒绝接管。无迁移历史的完整已发布DDL前缀，经严格结构比对与FK检查后事务补齐历史；不一致时保留原库并拒绝认领。2026-11-07 P1 本机生产库已迁移到 WSL ext4 `/home/ybochuan/.local/share/agentrag/weknora.db` 与 `agentrag_ext.db`，由 `data/agentrag-launcher.json` 的 `DB_PATH`/`AGENTRAG_EXT_DB` 指向；迁移前备份在 `data/backups/p1-20261107-143930/`。实测 `/mnt/d` 9p 下简单查询约 200–700ms、知识库列表约 4.0s；ext4 下 knowledge_bases P50 4.2ms、knowledge_list P50 9.2ms、Host Overview P50 7.8ms。
 - Host worker的`/health`与`/readyz`表示本地DB/服务和首次生命周期扫描就绪，JSON`status=ready, scope=local`；它不依赖Core在线。`/bridge/healthz`仍只证明HTTP存活。一键脚本先等待本地就绪再启动Core，并随后校验原生机器凭证。
 - 私有启动配置默认`data/agentrag-launcher.json`；官方登录仅用于首次签发指定KB机器凭据，不保存密码。环境变量优先于已保存配置和默认值。默认私有运行数据由`data/.gitignore`排除。
@@ -294,7 +291,7 @@ WeKnora 核心通过四类本机 HTTP Hook 与独立 Extension Host 交换公开
 - `GET /bridge/healthz`、`GET /healthz`返回200，仅表示存活。probe检索业务503；worker在数据库可用时按scope策略返回允许/排除/deny_all，错误或DB故障拒绝；`GET /readyz`及其余三个业务Hook仍503。
 - Host先校验配置并占用固定端口，再初始化持久组件；端口占用不启动DB或投影。Interrupt/SIGTERM取消后台工作，HTTP排空后等待任务和Writer退出，再关闭DB；ShutdownTimeout只限定HTTP排空，不强制放弃事务。
 - 扩展独立检查：在 `extensions/` 执行 `go build -mod=readonly ./...`、`go test -mod=readonly ./... -count=1`、`go vet -mod=readonly ./...`。根 module 的 `./...` 不遍历这个嵌套 module。
-- 上游标准后端：`Makefile` 的 `make build` 构建 `./cmd/server`；`make dev-start`、`make dev-app`、`make dev-frontend` 是开发脚本入口，需要 Bash/make 和对应基础设施。
+- 上游标准后端：`Makefile` 的 `make build` 构建 `./cmd/server`；Lite 版本用 `make build-lite`。旧的 `make dev-*` 开发脚本已随 WSL／Docker 双环境链移出当前分支。
 - 上游 Lite：`.env.lite.example` 描述 `DB_DRIVER=sqlite`、`RETRIEVE_DRIVER=sqlite`、本地文件和内存流管理。`make build-lite` 会先构建前端、更新 `web/`，再以 CGO 和 `sqlite_fts5` 构建；`make run-lite` 加载本地 `.env.lite` 后运行。该环境文件与真实凭据由本地运行环境提供。
 - 上游 Docker：根目录 `docker-compose.yml`，README 中的 `docker compose up -d` 是标准部署入口；上游默认后端端口为 8080，与 Extension Host 的 8090 分开。
 - 前端：在 `frontend/` 使用 `npm ci`、`npm run dev`；验证脚本为 `npm test`、`npm run type-check`、`npm run build`。

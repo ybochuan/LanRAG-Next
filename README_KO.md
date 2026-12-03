@@ -398,18 +398,12 @@ weknora chat "설계 문서를 요약해 줘"
 
 ## 개발자 가이드
 
-코드를 자주 수정한다면 매번 Docker 이미지를 다시 빌드할 필요가 없습니다. 고속 개발 모드를 사용하세요.
+이 저장소의 일상 실행 진입점은 Windows Lite 설치 프로그램과 루트의 `docker-compose.yml`입니다. Windows Lite 빌드와 운영은 [Windows Lite 빌드 및 운영](docs/operations/Windows-Lite-Desktop.md), Docker와 수동 시작은 [시작 및 운영 가이드](docs/operations/AgentRAG-启动与运维指南.md)를 참고하세요.
 
-```bash
-make dev-start      # 인프라 시작
-make dev-app        # 백엔드 시작 (새 터미널)
-make dev-frontend   # 프론트엔드 시작 (새 터미널)
-```
-
-- 프론트엔드 변경 자동 핫리로드(재시작 불필요)
-- 백엔드 변경 빠른 재시작(5~10초, Air 핫리로드 지원)
-- Docker 이미지 재빌드 불필요
-- IDE 브레이크포인트 디버깅 지원
+- 프론트엔드: `cd frontend && npm ci && npm run dev` (Vite 개발 서버, 핫리로드)
+- 백엔드: `go run -mod=readonly ./cmd/server`, 또는 `make build-lite`로 Lite 버전 빌드(먼저 프론트엔드를 `web/`에 빌드)
+- 확장: `cd extensions && go run -mod=readonly ./cmd/extension-host` (`127.0.0.1:8090`만 수신)
+- 네이티브 테스트 및 정적 검사: `go test -mod=readonly ./...`, `go vet -mod=readonly ./...`
 
 자세한 내용은 [개발 환경 빠른 시작](https://weknora.weixin.qq.com/docs/06-development/01-dev-guide)(중국어)을 참고하세요.
 

@@ -1,6 +1,6 @@
 # 开发指南
 
-开发环境使用 `docker-compose.dev.yml` 启动依赖服务，并支持独立运行 Go 后端、Web 前端和 docreader。代码修改后按所在模块执行构建与测试，再检查相关集成路径。
+开发环境使用根 `docker-compose.yml` 的 profile 启动依赖服务（旧的 `docker-compose.dev.yml` 与 `scripts/dev.sh` 已移出本仓库分支），并支持独立运行 Go 后端、Web 前端和 docreader。代码修改后按所在模块执行构建与测试，再检查相关集成路径。
 
 ## 技术栈与环境要求 {#_1-技术栈与环境要求}
 
@@ -75,32 +75,28 @@ VITE_DEV_PROXY_TARGET=https://kb.example.com npm run dev
 
 `vite preview`（端口 `4173`）用生产构建产物起服务，是最接近 release 镜像的验证环境。它使用相同的代理路径和目标选择规则，可在 `frontend/` 目录执行 `npm run build` 后，用 `VITE_DEV_PROXY_TARGET=https://kb.example.com npm run preview` 连接远程后端。
 
-### docker-compose.dev.yml 服务清单 {#_2-1-docker-compose-dev-yml-服务清单}
+### 依赖服务 {#_2-1-docker-compose-dev-yml-服务清单}
 
-`docker-compose.dev.yml` 只包含依赖服务，不含 `app`/`frontend`。默认启动与 profile 可选服务如下（profile 通过 `dev.sh start` 的参数开启）：
+依赖服务由根 `docker-compose.yml` 提供，按 profile 启用。旧的 `docker-compose.dev.yml` 与 `scripts/dev.sh` 已移出本仓库分支，仅在本机保留。
 
-| 服务 | 镜像 | 端口（默认） | 启动条件 |
-| --- | --- | --- | --- |
-| `postgres` | `paradedb/paradedb:v0.25.11-pg17`（自带 pg_search/BM25） | `5432` | 默认启动 |
-| `redis` | `redis:7.0-alpine`（`--requirepass`） | `6379` | 默认启动 |
-| `docreader` | 本地构建 `docker/Dockerfile.docreader` | `50051`（gRPC） | 默认启动 |
-| `searxng`（+`searxng-init`） | `searxng/searxng:latest` | `127.0.0.1:8888` | `--searxng` / `--full`（compose profile `searxng`） |
-| `minio` | `pgsty/minio:latest` | `9000` / 控制台 `9001` | `--minio` / `--full` |
-| `qdrant` | `qdrant/qdrant:v1.16.2` | `6333` / `6334` | `--qdrant` / `--full` |
-| `opensearch` | `opensearchproject/opensearch:3.3.2`（关闭 security，纯 HTTP） | `9200` | profile `opensearch` / `full` |
-| `opensearch-dashboards` | `opensearchproject/opensearch-dashboards:3.3.0` | `5601` | profile `opensearch-ui`（按需单独启动） |
-| `milvus` | `milvusdb/milvus:v2.6.11`（standalone，内嵌 etcd） | `19530` / `9091` | profile `milvus` / `full` |
-| `neo4j` | `neo4j:latest`（APOC 插件） | `7474` / `7687` | `--neo4j` / `--full` |
-| `dex` | `dexidp/dex:latest`（OIDC 测试身份源，配置 `misc/dex-config.yaml`） | `5556` | `--dex` / `--full` |
-| `langfuse-web` / `langfuse-worker` / `langfuse-clickhouse` / `langfuse-minio` / `langfuse-db-init` | Langfuse v3 自建栈，复用 dev 的 postgres（独立 `langfuse` 库）与 redis（DB 1） | web `3000`、minio `9100/9101` | `--langfuse`（`dev.sh` 默认开启，`--no-langfuse` 关闭） |
-| `odl-hybrid` | 本地构建 `docker/Dockerfile.odl-hybrid`（Docling PDF 后端） | `5002` | `--odl-hybrid`（镜像较大，按需） |
-| `sandbox` | `wechatopenai/weknora-sandbox`（Skills 脚本执行沙箱，仅 build/pull，非常驻） | - | profile `full` |
+| 服务 | 端口（默认） | 启动条件 |
+| --- | --- | --- |
+| `postgres`（ParadeDB） | `5432`（默认不发布，需自备覆盖） | 默认启动 |
+| `redis` | `6379`（默认不发布，需自备覆盖） | 默认启动 |
+| `docreader` | `50051`（compose 网络内） | 默认启动 |
+| `searxng` | `127.0.0.1:8888` | profile `searxng` / `full` |
+| `minio` | `9000` / `9001` | profile `minio` / `full` |
+| `qdrant` | `6333` / `6334` | profile `qdrant` / `full` |
+| `milvus` | `19530` / `9091` | profile `milvus` |
+| `neo4j` | `7474` / `7687` | profile `neo4j` / `full` |
+| `dex` | `5556` | profile `dex` / `full` |
+| `langfuse-*` | web `3000`、minio `9100`/`9101` | profile `langfuse` / `full` |
+| `odl-hybrid` | `5002` | profile `odl-hybrid`（本地构建） |
 
-`dev.sh start` 的可选参数：`--minio`、`--qdrant`、`--neo4j`、`--dex`、`--langfuse`（默认开）、`--no-langfuse`、`--odl-hybrid`、`--full`（全部可选服务，不含 odl-hybrid）。通过 Makefile 传参：`make dev-start DEV_ARGS=--odl-hybrid`。
-
+启动示例：`docker compose --profile searxng up -d`。宿主机进程要直连 `postgres`/`redis` 时，先加一份发布回环端口的覆盖文件。
 ### 本地单独跑 docreader {#_2-2-本地单独跑-docreader}
 
-`dev-start` 默认把 docreader 跑在容器里；如需本地调试 Python 代码：
+compose 默认把 docreader 跑在容器里；如需本地调试 Python 代码：
 
 ```bash
 cd docreader
@@ -108,7 +104,7 @@ uv sync                       # 按 uv.lock 安装依赖（容器内为 uv sync 
 uv run -m docreader.main      # 启动 gRPC 服务（与 Dockerfile CMD 一致），监听 DOCREADER_GRPC_PORT（默认 50051）
 ```
 
-docreader 的大量调优参数（PDF 渲染 DPI、扫描件判定、SSRF 白名单、gRPC TLS 等）以 `DOCREADER_*` 环境变量注入，完整清单见 `docker-compose.dev.yml` 的 `docreader.environment` 段。
+docreader 的大量调优参数（PDF 渲染 DPI、扫描件判定、SSRF 白名单、gRPC TLS 等）以 `DOCREADER_*` 环境变量注入，完整清单见 `docker-compose.yml` 的 `docreader.environment` 段。
 
 ### Lite 模式（零外部依赖） {#_2-3-lite-模式-零外部依赖}
 

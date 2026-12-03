@@ -388,18 +388,12 @@ The full product documentation lives at **[weknora.weixin.qq.com/docs](https://w
 
 ## Development
 
-If you need to frequently modify code, you don't need to rebuild Docker images every time. Use fast development mode:
+The daily entry points in this repository are the Windows Lite installer and the root `docker-compose.yml`. See [Windows Lite build and operations](docs/operations/Windows-Lite-Desktop.md) for the Windows Lite build, and the [operations guide](docs/operations/AgentRAG-启动与运维指南.md) for Docker and manual startup.
 
-```bash
-make dev-start      # Start infrastructure
-make dev-app        # Start backend (new terminal)
-make dev-frontend   # Start frontend (new terminal)
-```
-
-- Frontend modifications auto hot-reload (no restart needed)
-- Backend modifications quick restart (5-10 seconds, supports Air hot-reload)
-- No need to rebuild Docker images
-- Supports IDE breakpoint debugging
+- Frontend: `cd frontend && npm ci && npm run dev` (Vite dev server with hot reload)
+- Backend: `go run -mod=readonly ./cmd/server`, or `make build-lite` for the Lite edition (builds the frontend into `web/` first)
+- Extension: `cd extensions && go run -mod=readonly ./cmd/extension-host` (binds `127.0.0.1:8090` only)
+- Native tests and static checks: `go test -mod=readonly ./...`, `go vet -mod=readonly ./...`
 
 See the [Development guide](https://weknora.weixin.qq.com/docs/06-development/01-dev-guide) for details.
 

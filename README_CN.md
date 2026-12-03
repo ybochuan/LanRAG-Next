@@ -388,18 +388,12 @@ weknora chat "总结一下设计文档"
 
 ## 开发指南
 
-频繁修改代码时不需要每次重新构建 Docker 镜像，使用快速开发模式即可：
+本仓库的日常运行入口是 Windows Lite 安装版与根目录 `docker-compose.yml`。Windows Lite 的构建与运维见 [Windows Lite 构建与运维](docs/operations/Windows-Lite-Desktop.md)，Docker 部署与手工启动见 [启动与运维指南](docs/operations/AgentRAG-启动与运维指南.md)。
 
-```bash
-make dev-start      # 启动基础设施
-make dev-app        # 启动后端（新终端）
-make dev-frontend   # 启动前端（新终端）
-```
-
-- 前端修改自动热重载（无需重启）
-- 后端修改快速重启（5-10 秒，支持 Air 热重载）
-- 无需重新构建 Docker 镜像
-- 支持 IDE 断点调试
+- 前端：`cd frontend && npm ci && npm run dev`（Vite 开发服务，热更新）
+- 后端：`go run -mod=readonly ./cmd/server`，或 `make build-lite` 构建 Lite 版本（会先构建前端到 `web/`）
+- 扩展：`cd extensions && go run -mod=readonly ./cmd/extension-host`（仅监听 `127.0.0.1:8090`）
+- 原生测试与静态检查：`go test -mod=readonly ./...`、`go vet -mod=readonly ./...`
 
 详细说明见[开发环境快速入门](https://weknora.weixin.qq.com/docs/06-development/01-dev-guide)。
 

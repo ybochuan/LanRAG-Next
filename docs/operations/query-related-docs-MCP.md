@@ -21,14 +21,9 @@ CGO_ENABLED=1 go build -mod=readonly -tags=lite,sqlite_fts5 \
 
 需要anydoc的部署保留既有anydoc标签。候选构建不会自动覆盖生产二进制。前端按既有流程type-check/build并部署，运维入口见[启动指引](AgentRAG-启动与运维指南.md)。
 
-2. 注册连接。一键启动已经接管这一步：首次执行一次
+2. 注册连接。Windows Lite 安装版已经接管这一步：首个知识库就绪后，Desktop 自动创建/更新名为 `AgentRAG`、URL 为 `http://127.0.0.1:8090/mcp` 的连接并刷新工具目录，注册失败只告警、不影响启动，用户无需手工操作（见 [Windows Lite 构建与运维](Windows-Lite-Desktop.md)）。
 
-```bash
-cd /mnt/d/LanRAG-Next
-./start-all.sh mcp-key     # 交互输入一次原生登录；签发专用 full-access key 存入 0600 私有状态
-```
-
-之后每次 `start.cmd` 都会幂等地创建/更新名为 `AgentRAG`、URL 为 `http://127.0.0.1:8090/mcp` 的连接并刷新工具目录；注册失败只告警，不影响启动。`mcp-key` 只需一次，密码不保存。
+手工部署或排障时走下面的路线，签发一次专用 full-access key（`X-API-Key` + `X-Tenant-ID`，存入 0600 私有状态，密码不保存）。
 
 手工/旧路线仍可用（需要管理员 JWT，不要把值写进仓库）：
 
