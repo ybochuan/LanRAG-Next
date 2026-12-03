@@ -25,6 +25,7 @@ const router = useRouter();
 import {
   batchQueryKnowledge,
   listKnowledgeTags,
+  getKnowledgeTagIDs,
   updateKnowledgeTagBatch,
   createKnowledgeFromURL,
   reparseKnowledge,
@@ -44,7 +45,7 @@ import {
 import { isBatchDownloadableKnowledge } from './knowledgeDownloadFileName';
 import { waitForKnowledgeDeletion } from '@/utils/knowledgeDeletion';
 import { knowledgeSpansPayloadHasTrace } from '@/utils/knowledgeTrace';
-import { tagDisplayName, tagDisplayTitle } from '@/utils/tagDisplay';
+import { isGovernanceTag, tagDisplayName, tagDisplayTitle } from '@/utils/tagDisplay';
 import FAQEntryManager from './components/FAQEntryManager.vue';
 import DocumentListView from './components/DocumentListView.vue';
 import DocumentCardView from './components/DocumentCardView.vue';
@@ -53,6 +54,7 @@ import AssistantActionsButton from '@/components/assistant/AssistantActionsButto
 import KbUploadSourceDropdown from './components/KbUploadSourceDropdown.vue';
 import KbFolderTree from './components/KbFolderTree.vue';
 import BatchTagDialog from './components/BatchTagDialog.vue';
+import { saveBatchTagEdit } from './batchTagEdit';
 import type { KnowledgeProcessOverrides } from '@/types/knowledgeProcess';
 import { useUploadConfirmStore, type UploadConfirmResult } from '@/stores/uploadConfirm';
 import { useUploadTasksStore } from '@/stores/uploadTasks';
@@ -634,8 +636,8 @@ const batchTagPreSelectedIds = computed(() => {
   const cards = ids
     .map((id) => cardList.value.find((c) => c.id === id))
     .filter((c): c is KnowledgeCard => Boolean(c));
-  if (cards.length === 0) return [];
-  const firstTagIds = new Set((cards[0].tags || []).map((t) => t.id));
+  if (cards.length !== ids.length) return [];
+  const firstTagIds = new Set((cards[0].tags || []).filter(tag => !isGovernanceTag(tag.name)).map(tag => tag.id));
   for (let i = 1; i < cards.length; i++) {
     const cur = new Set((cards[i].tags || []).map((t) => t.id));
     for (const tid of firstTagIds) {
@@ -2500,16 +2502,14 @@ const handleBatchTag = () => {
   batchTagDialogVisible.value = true;
 };
 
-const onBatchTagConfirm = async (tagIds: string[]) => {
+const onBatchTagConfirm = async (tagIds: string[], initial: string[]) => {
   if (batchTagging.value || selectedIds.value.size === 0) return;
   const ids = Array.from(selectedIds.value);
-  const updateMap: Record<string, string[]> = {};
-  for (const id of ids) {
-    updateMap[id] = tagIds;
-  }
+  const scope = kbId.value;
   batchTagging.value = true;
   try {
-    await updateKnowledgeTagBatch({ updates: updateMap });
+    await saveBatchTagEdit(scope, ids, initial, tagIds, getKnowledgeTagIDs, updateKnowledgeTagBatch);
+    if (kbId.value !== scope) return;
     MessagePlugin.success(t('knowledgeBase.batchTagSuccess', { count: ids.length }));
     batchTagDialogVisible.value = false;
     clearSelection();
@@ -2517,8 +2517,8 @@ const onBatchTagConfirm = async (tagIds: string[]) => {
     resetPage();
     loadKnowledgeFiles(kbId.value);
     loadTags(kbId.value, true);
-  } catch (e: any) {
-    MessagePlugin.error(e?.message || t('knowledgeBase.batchTagFailed'));
+  } catch {
+    MessagePlugin.error(t('knowledgeBase.batchTagFailed'));
   } finally {
     batchTagging.value = false;
   }

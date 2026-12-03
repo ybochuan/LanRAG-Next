@@ -180,29 +180,14 @@ func (a *hostApplication) buildWorkerDependencies(ctx context.Context, cfg Confi
 	g.tagHealth = taggov.NewPreconditioner(apiStore)
 	var writerStore taggov.Store = apiStore
 	var catalog taggov.Catalog = apiStore
+	var tagRollout *nativeTagRollout
 	if cfg.NativeTagWriteKey != "" {
 		managed := taggov.NewManagedStore(apiStore, a.db, cfg.NativeTagWriteKey)
 		writerStore, catalog = managed, managed
-		g.tagHealth = taggov.NewManagedPreconditioner(a.db, cfg.NativeDBPath)
-		settled := make(map[string]bool)
-		a.workers = append(a.workers, hostWorker{name: "native_tag_directory", run: periodicWorker(2*time.Second, func(ctx context.Context) {
-			for _, kb := range cfg.KnowledgeBaseIDs {
-				if settled[kb] || ctx.Err() != nil {
-					continue
-				}
-				if err := managed.InitializeLifecycleDirectory(ctx, cfg.TenantID, kb); err != nil {
-					if ctx.Err() == nil {
-						report("native_tag_directory_blocked")
-					}
-					var permanent interface{ Permanent() bool }
-					if errors.As(err, &permanent) && permanent.Permanent() {
-						settled[kb] = true // Retry directory conflicts only after operator review and restart.
-					}
-					continue
-				}
-				settled[kb] = true
-			}
-		})})
+		precondition := taggov.NewManagedPreconditioner(a.db, cfg.NativeDBPath)
+		g.tagHealth = precondition
+		tagRollout = newNativeTagRollout(cfg, a.db, managed, precondition, report)
+		a.workers = append(a.workers, hostWorker{name: "native_tag_directory", run: periodicWorker(2*time.Second, tagRollout.initialize)})
 	}
 	a.writer, err = taggov.NewWriter(writerStore, 64)
 	if err != nil {
@@ -240,10 +225,18 @@ func (a *hostApplication) buildWorkerDependencies(ctx context.Context, cfg Confi
 		g.lifecycleScopes = append(g.lifecycleScopes, lifecycle.PolicyScope{TenantID: cfg.TenantID, KnowledgeBaseID: kb})
 		g.proofScopes = append(g.proofScopes, provenance.Scope{TenantID: cfg.TenantID, KnowledgeBaseID: kb})
 	}
+	tagHandler := projector.Handle
+	if tagRollout != nil {
+		tagHandler = tagRollout.guard(tagHandler)
+	}
 	worker := &outbox.Worker{
-		Store: outbox.NewStore(a.db), Handler: projectionDispatcher(projector.Handle, alertHandler),
+		Store: outbox.NewStore(a.db), Handler: projectionDispatcher(tagHandler, alertHandler),
 		Lease: cfg.Lease, RetryDelay: cfg.RetryDelay, MaxAttempts: cfg.MaxAttempts, PollInterval: cfg.PollInterval,
 		Scopes: allowed, Report: func(error) { report("projection_failed") },
+	}
+	if tagRollout != nil {
+		worker.RestrictedProjections = []string{"tag_projection", taggov.FamilyProjectionType, taggov.RelationProjectionType}
+		worker.ReadyScopes = tagRollout.readyScopes
 	}
 	g.outboxSnapshot = newHostOutboxSnapshot(worker.Store, allowed, time.Now)
 	a.workers = append(a.workers,

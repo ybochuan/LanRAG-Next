@@ -43,18 +43,22 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{
   (e: 'update:visible', value: boolean): void;
-  (e: 'confirm', tagIds: string[]): void;
+  (e: 'confirm', tagIds: string[], initial: string[]): void;
   (e: 'tags-changed', payload?: { deletedTagId?: string }): void;
 }>();
 const selectedIds = ref<string[]>([]);
+let initialIds: string[] = [];
 const tagBusy = ref(false);
 watch(() => props.visible, visible => {
-  if (visible) selectedIds.value = [...(props.preSelectedTagIds ?? [])];
+  if (visible) {
+    initialIds = [...(props.preSelectedTagIds ?? [])];
+    selectedIds.value = [...initialIds];
+  }
 }, { immediate: true });
 
 function handleConfirm() {
   if (props.confirmLoading || tagBusy.value) return;
-  emit('confirm', [...selectedIds.value]);
+  emit('confirm', [...selectedIds.value], [...initialIds]);
 }
 function handleClose() {
   if (props.confirmLoading || tagBusy.value) return;

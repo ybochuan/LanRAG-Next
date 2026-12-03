@@ -43,6 +43,7 @@ const all = (el: Host, predicate: (node: Host) => boolean): Host[] => [
 async function fixture() {
   const state = vue.reactive({ visible: false, kbId: 'kb', count: 2, preSelectedTagIds: ['a'], confirmLoading: false })
   const confirmations: string[][] = []
+  const baselines: string[][] = []
   const exports: { default?: vue.Component } = {}
   runInNewContext(compiled, { exports, require(name: string) {
     if (name === 'vue') return vue
@@ -57,7 +58,10 @@ async function fixture() {
   const root = node('root')
   const app = renderer.createApp({ setup: () => () => vue.h(exports.default!, {
     ...state, 'onUpdate:visible': (value: boolean) => { state.visible = value },
-    onConfirm: (ids: string[]) => confirmations.push([...ids]),
+    onConfirm: (ids: string[], initial: string[]) => {
+      confirmations.push([...ids])
+      baselines.push([...initial])
+    },
   }) })
   app.config.globalProperties.$t = translate as typeof app.config.globalProperties.$t
   for (const [name, type] of [['t-dialog','dialog'],['t-button','button'],['t-icon','icon']]) {
@@ -68,7 +72,7 @@ async function fixture() {
   const find = (predicate: (el: Host) => boolean) => { const el=all(root,predicate)[0]; assert.ok(el); return el }
   const fire = async (el: Host,event='onClick',value?: unknown) => { await el.props[event](value); await settle() }
   state.visible=true; await settle()
-  return { state, confirmations, find, fire, settle, close: () => app.unmount() }
+  return { state, confirmations, baselines, find, fire, settle, close: () => app.unmount() }
 }
 
 test('batch tagging starts with common tags and keeps the draft until the parent completes saving', async t => {
@@ -78,6 +82,7 @@ test('batch tagging starts with common tags and keeps the draft until the parent
   f.state.preSelectedTagIds=['c']; await f.settle()
   await f.fire(f.find(el=>el.type==='button'&&textOf(el)==='common.confirm'))
   assert.deepEqual(f.confirmations, [['a','b']])
+  assert.deepEqual(f.baselines, [['a']])
   assert.equal(f.state.visible,true)
   f.state.visible=false; await f.settle()
   f.state.visible=true; await f.settle()

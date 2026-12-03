@@ -22,7 +22,11 @@ func ProtectNativeTags(tenant uint64, kb string) bool {
 	if err != nil || configured != tenant {
 		return false
 	}
-	for _, id := range strings.Split(os.Getenv("AGENTRAG_KB_IDS"), ",") {
+	kbs, explicit := os.LookupEnv("AGENTRAG_NATIVE_TAG_KB_IDS")
+	if !explicit {
+		kbs = os.Getenv("AGENTRAG_KB_IDS")
+	}
+	for _, id := range strings.Split(kbs, ",") {
 		if strings.TrimSpace(id) == kb {
 			return true
 		}

@@ -30,6 +30,10 @@ func rehearseSharedSplit(t *testing.T, ctx context.Context, shared *sql.DB, host
 	if err := backupCoreFixture(ctx, shared, native); err != nil {
 		t.Fatal(err)
 	}
+	var expectedVersions int
+	if err := shared.QueryRowContext(ctx, "SELECT count(*) FROM ext_schema_migrations").Scan(&expectedVersions); err != nil || expectedVersions == 0 {
+		t.Fatalf("read source migration ledger: versions=%d: %v", expectedVersions, err)
+	}
 	cmd := sharedStoreCommand(ctx, host, nativePath, "export")
 	cmd.Env = append(cmd.Env, "AGENTRAG_TEST_SPLIT_EXT_PATH="+extPath)
 	if err := cmd.Run(); err != nil {
@@ -45,8 +49,11 @@ func rehearseSharedSplit(t *testing.T, ctx context.Context, shared *sql.DB, host
 		(SELECT count(*) FROM ext_schema_migrations WHERE length(checksum)=64),
 		(SELECT count(*) FROM sqlite_schema WHERE tbl_name NOT GLOB 'ext_*' AND tbl_name NOT GLOB 'sqlite_*')`).
 		Scan(&n, &versions, &foreignObjects)
-	if err != nil || n != extensionRows || versions != 41 || foreignObjects != 0 {
+	if err != nil || n != extensionRows || versions != expectedVersions || foreignObjects != 0 {
 		t.Fatalf("split extension rows=%d versions=%d native objects=%d: %v", n, versions, foreignObjects, err)
+	}
+	if err := compareSplitLedgers(ctx, shared, ext); err != nil {
+		t.Fatal(err)
 	}
 	rows, err := ext.QueryContext(ctx, `SELECT type,name FROM sqlite_schema WHERE tbl_name GLOB 'ext_*' AND type IN ('table','view') ORDER BY type DESC,name`)
 	if err != nil {
@@ -96,6 +103,37 @@ func rehearseSharedSplit(t *testing.T, ctx context.Context, shared *sql.DB, host
 		t.Fatalf("shared source altered during rehearsal: %d/%d %v", docs, n, err)
 	}
 	t.Logf("Split rehearsal preserved %d Core and %d Host rows, migration history, FTS5 and vec0", docs, n)
+}
+
+func compareSplitLedgers(ctx context.Context, shared, ext *sql.DB) error {
+	query := "SELECT version, checksum FROM ext_schema_migrations ORDER BY version"
+	source, err := shared.QueryContext(ctx, query)
+	if err != nil {
+		return err
+	}
+	defer source.Close()
+	export, err := ext.QueryContext(ctx, query)
+	if err != nil {
+		return err
+	}
+	defer export.Close()
+	for source.Next() {
+		if !export.Next() {
+			return errors.New("split extension ledger is incomplete")
+		}
+		var sourceVersion, exportVersion int
+		var sourceChecksum, exportChecksum string
+		if err := source.Scan(&sourceVersion, &sourceChecksum); err != nil {
+			return err
+		}
+		if err := export.Scan(&exportVersion, &exportChecksum); err != nil {
+			return err
+		}
+		if sourceVersion != exportVersion || sourceChecksum != exportChecksum {
+			return fmt.Errorf("split extension ledger differs at version %d", sourceVersion)
+		}
+	}
+	return errors.Join(source.Err(), export.Err())
 }
 
 func backupCoreFixture(ctx context.Context, source, destination *sql.DB) error {

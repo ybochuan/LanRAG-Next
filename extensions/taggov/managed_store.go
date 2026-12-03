@@ -45,10 +45,10 @@ func managedTagID(scope Scope, name string) string {
 
 // InitializeLifecycleDirectory checks all candidate codes before asking Core
 // to create missing entries. FAQ catalogs keep their native defaults.
-func (s *ManagedStore) InitializeLifecycleDirectory(ctx context.Context, tenant uint64, kb string) error {
+func (s *ManagedStore) InitializeLifecycleDirectory(ctx context.Context, tenant uint64, kb string) (document bool, err error) {
 	scope := Scope{TenantID: tenant, KnowledgeBaseID: kb, DocumentID: kb}
 	if !s.validScope(scope) {
-		return managedTagConflict{}
+		return false, managedTagConflict{}
 	}
 	var response struct {
 		Data struct {
@@ -58,17 +58,17 @@ func (s *ManagedStore) InitializeLifecycleDirectory(ctx context.Context, tenant 
 		} `json:"data"`
 	}
 	if err := s.client.JSON(ctx, http.MethodGet, "/api/v1/knowledge-bases/"+url.PathEscape(kb), nil, nil, &response); err != nil {
-		return err
+		return false, err
 	}
 	if response.Data.ID != kb || response.Data.Tenant != tenant {
-		return managedTagConflict{}
+		return false, managedTagConflict{}
 	}
 	switch response.Data.Type {
 	case "faq":
-		return nil
+		return false, nil
 	case "document":
 	default:
-		return managedTagConflict{}
+		return false, managedTagConflict{}
 	}
 	names := managedLifecycleNames()
 	byName := make(map[string]string, len(names))
@@ -79,15 +79,15 @@ func (s *ManagedStore) InitializeLifecycleDirectory(ctx context.Context, tenant 
 	}
 	tags, err := s.Catalog(ctx, scope)
 	if err != nil {
-		return err
+		return false, err
 	}
 	for _, tag := range tags {
 		name := normalizeCode(tag.Name)
 		if id, needed := byName[name]; needed && (tag.ID != id || tag.Name != name) {
-			return managedTagConflict{}
+			return false, managedTagConflict{}
 		}
 		if expected, needed := byID[tag.ID]; needed && expected != tag.Name {
-			return managedTagConflict{}
+			return false, managedTagConflict{}
 		}
 	}
 	if err := s.db.View(ctx, func(tx *sql.Tx) error {
@@ -110,14 +110,14 @@ func (s *ManagedStore) InitializeLifecycleDirectory(ctx context.Context, tenant 
 		}
 		return rows.Err()
 	}); err != nil {
-		return err
+		return false, err
 	}
 	for _, name := range names {
 		if _, err := s.resolveManagedTag(ctx, scope, name); err != nil {
-			return err
+			return false, err
 		}
 	}
-	return nil
+	return true, nil
 }
 
 func (s *ManagedStore) resolveManagedTag(ctx context.Context, scope Scope, name string) (Tag, error) {

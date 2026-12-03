@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -14,11 +15,13 @@ import (
 
 // Host manages the installed Extension Host for one native desktop profile.
 type Host struct {
-	dir, binary string
-	current     state
-	dbMode      string
-	cancel      context.CancelFunc
-	done        chan struct{}
+	dir, binary    string
+	current        state
+	dbMode         string
+	nativeTags     bool
+	selectedTagKBs []string
+	cancel         context.CancelFunc
+	done           chan struct{}
 }
 
 // New prepares persistent credentials before the native router starts.
@@ -41,16 +44,42 @@ func New(dir, binary string, sharedDB bool) (*Host, error) {
 		settings["AGENTRAG_PARSER_PROXY_ADDR"] = "http://127.0.0.1:8090"
 		settings["AGENTRAG_PARSER_PROXY_KEY"] = s.Parser
 	}
+	mode := "separate"
+	if sharedDB {
+		mode = "shared"
+	}
+	h := &Host{dir: dir, binary: binary, current: s, dbMode: mode}
+	if os.Getenv("AGENTRAG_NATIVE_TAG_GOVERNANCE") == "1" {
+		h.nativeTags = true
+		for _, id := range strings.Split(os.Getenv("AGENTRAG_NATIVE_TAG_KB_IDS"), ",") {
+			if id = strings.TrimSpace(id); id != "" && id != "[]" {
+				h.selectedTagKBs = append(h.selectedTagKBs, id)
+			}
+		}
+		settings["AGENTRAG_NATIVE_TAG_WRITE_KEY"] = generateKey(32)
+		settings["AGENTRAG_NATIVE_TAG_WRITER_KEY_ID"] = strconv.FormatUint(s.KeyID, 10)
+		settings["AGENTRAG_NATIVE_TAG_KB_IDS"] = h.nativeTagScope(s.DocumentKBs)
+		settings["AGENTRAG_TENANT_ID"] = strconv.FormatUint(s.Tenant, 10)
+	}
 	for k, v := range settings {
 		if err := os.Setenv(k, v); err != nil {
 			return nil, err
 		}
 	}
-	mode := "separate"
-	if sharedDB {
-		mode = "shared"
+	return h, nil
+}
+
+func (h *Host) nativeTagScope(documents []string) string {
+	var allowed []string
+	for _, kb := range documents {
+		if slices.Contains(h.selectedTagKBs, kb) {
+			allowed = append(allowed, kb)
+		}
 	}
-	return &Host{dir: dir, binary: binary, current: s, dbMode: mode}, nil
+	if len(allowed) == 0 {
+		return "[]"
+	}
+	return strings.Join(allowed, ",")
 }
 
 // Start waits for the signed-in local desktop account to have a knowledge base.
@@ -82,7 +111,7 @@ func (h *Host) run(ctx context.Context, url, setupToken string, report func(stri
 			return
 		case <-tick.C:
 		}
-		tenant, ids, err := client.scope(ctx)
+		tenant, ids, documents, err := client.scope(ctx)
 		if err != nil || len(ids) == 0 {
 			continue
 		}
@@ -92,19 +121,26 @@ func (h *Host) run(ctx context.Context, url, setupToken string, report func(stri
 			report("agentrag_scope_binding_failed")
 			return
 		}
-		if changed {
+		if changed || !slices.Equal(documents, h.current.DocumentKBs) {
+			h.current.DocumentKBs = documents
 			if err := saveState(h.dir, h.current); err != nil {
-				_ = client.revoke(ctx, h.current)
+				if changed {
+					_ = client.revoke(ctx, h.current)
+				}
 				report("agentrag_scope_persist_failed")
 				return
 			}
-			if previous.Tenant == h.current.Tenant && client.revoke(ctx, previous) != nil {
+			if changed && previous.Tenant == h.current.Tenant && client.revoke(ctx, previous) != nil {
 				report("agentrag_previous_key_revoke_failed")
 			}
 		}
 		tenantString, kbString := strconv.FormatUint(tenant, 10), strings.Join(ids, ",")
 		_ = os.Setenv("AGENTRAG_TENANT_ID", tenantString)
 		_ = os.Setenv("AGENTRAG_KB_IDS", kbString)
+		if h.nativeTags {
+			_ = os.Setenv("AGENTRAG_NATIVE_TAG_WRITER_KEY_ID", strconv.FormatUint(h.current.KeyID, 10))
+			_ = os.Setenv("AGENTRAG_NATIVE_TAG_KB_IDS", h.nativeTagScope(documents))
+		}
 		register := func(childCtx context.Context) {
 			if err := client.provisionHostMCP(childCtx, h.current.Management); err != nil {
 				if errors.Is(err, errHostMCPDisabled) {

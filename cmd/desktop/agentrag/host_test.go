@@ -27,9 +27,9 @@ func TestBootstrapUsesOnlyLocalKnowledgeBases(t *testing.T) {
 				t.Error("native session missing")
 			}
 			json.NewEncoder(w).Encode(map[string]any{"success": true, "data": []any{
-				map[string]any{"id": "kb-b", "tenant_id": 7},
-				map[string]any{"id": "other-tenant", "tenant_id": 8},
-				map[string]any{"id": "kb-a", "tenant_id": 7},
+				map[string]any{"id": "kb-b", "tenant_id": 7, "type": "faq"},
+				map[string]any{"id": "other-tenant", "tenant_id": 8, "type": "document"},
+				map[string]any{"id": "kb-a", "tenant_id": 7, "type": "document"},
 			}})
 		case "POST /api/v1/tenants/7/api-keys":
 			requests++
@@ -51,9 +51,13 @@ func TestBootstrapUsesOnlyLocalKnowledgeBases(t *testing.T) {
 	defer server.Close()
 
 	client := newCoreClient(server.URL, "native-test-token")
-	tenant, ids, err := client.scope(context.Background())
+	tenant, ids, documents, err := client.scope(context.Background())
 	if err != nil || tenant != 7 || !reflect.DeepEqual(ids, []string{"kb-a", "kb-b"}) {
 		t.Fatalf("unexpected scope: %d %v %v", tenant, ids, err)
+	}
+	h := Host{selectedTagKBs: []string{"kb-a", "kb-b", "other-tenant"}}
+	if h.nativeTagScope(documents) != "kb-a" || h.nativeTagScope(nil) != "[]" {
+		t.Fatalf("native tag scope did not restrict confirmed documents: %v", documents)
 	}
 	s := state{}
 	if changed, err := client.bind(context.Background(), &s, tenant, ids); err != nil || !changed {

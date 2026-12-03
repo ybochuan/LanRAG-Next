@@ -853,7 +853,11 @@ export function deleteKnowledgeBaseTag(kbId: string, tagSeqId: number, params?: 
   return del(`/api/v1/knowledge-bases/${kbId}/tags/${tagSeqId}${forceQuery}`);
 }
 
-export function updateKnowledgeTagBatch(data: { updates: Record<string, string[]> }) {
+export function getKnowledgeTagIDs(knowledgeId: string) {
+  return get(`/api/v1/knowledge/${encodeURIComponent(knowledgeId)}/tags/ids`);
+}
+
+export function updateKnowledgeTagBatch(data: { kb_id?: string; batch_edit_version?: 1; updates: Record<string, string[]> }) {
   return put(`/api/v1/knowledge/tags`, data);
 }
 

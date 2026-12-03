@@ -2776,6 +2776,8 @@ func (h *KnowledgeHandler) CancelKnowledgeParse(c *gin.Context) {
 type KnowledgeTagBatchRequest struct {
 	// Map of knowledge id to the tag ids that replace its current tags.
 	Updates map[string][]string `json:"updates"`
+	// Version 1 indicates that the editor merges its changes into verified per-document sets.
+	BatchEditVersion int `json:"batch_edit_version,omitempty"`
 	// Knowledge base the documents belong to.
 	KBID string `json:"kb_id" extensions:"x-agent=knowledge_base_id,x-agent-required"`
 	// Documents that receive the same tags. Mutually exclusive with updates.
@@ -2788,6 +2790,15 @@ const (
 	maxKnowledgeTagBatchDocuments = 20
 	maxKnowledgeTagBatchTags      = 50
 )
+
+func validateKnowledgeTagBatchEditor(req *KnowledgeTagBatchRequest, tenant uint64, kb string) error {
+	// The explicit set-all action used by Agent/SDK callers keeps its contract.
+	if len(req.Updates) > 1 && len(req.KnowledgeIDs) == 0 &&
+		types.ProtectNativeTags(tenant, kb) && req.BatchEditVersion != 1 {
+		return errors.NewConflictError("knowledge_tag_batch_requires_current_editor")
+	}
+	return nil
+}
 
 // applyKnowledgeTagBatch turns the list form into the updates map the
 // service already stores. An omitted tag_ids with knowledge_ids is refused
@@ -2899,6 +2910,10 @@ func (h *KnowledgeHandler) UpdateKnowledgeTagBatch(c *gin.Context) {
 		return
 	}
 
+	if err := validateKnowledgeTagBatchEditor(&req, types.MustTenantIDFromContext(ctx), authorizedKBID); err != nil {
+		_ = c.Error(err)
+		return
+	}
 	if err := h.kgService.UpdateKnowledgeTagBatch(ctx, authorizedKBID, req.Updates); err != nil {
 		logger.ErrorWithFields(ctx, err, nil)
 		c.Error(err)

@@ -19,6 +19,7 @@ type state struct {
 	AESKey         string   `json:"system_aes_key"`
 	Tenant         uint64   `json:"tenant_id,omitempty"`
 	KBs            []string `json:"knowledge_base_ids,omitempty"`
+	DocumentKBs    []string `json:"document_knowledge_base_ids,omitempty"`
 	APIKey         string   `json:"api_key,omitempty"`
 	KeyID          uint64   `json:"api_key_id,omitempty"`
 }

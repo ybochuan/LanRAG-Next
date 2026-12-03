@@ -66,7 +66,7 @@ func TestLifecycleDirectoryBlocksInverseMappingBeforeCreatingTags(t *testing.T) 
 	}
 	managed := NewManagedStore(NewHTTPStore(client), db, strings.Repeat("k", 32))
 	var conflict managedTagConflict
-	if err := managed.InitializeLifecycleDirectory(ctx, 7, "kb-a"); !errors.As(err, &conflict) {
+	if _, err := managed.InitializeLifecycleDirectory(ctx, 7, "kb-a"); !errors.As(err, &conflict) {
 		t.Fatalf("bad inverse mapping was not blocked: %v", err)
 	}
 }

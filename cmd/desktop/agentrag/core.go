@@ -72,6 +72,7 @@ type kbList struct {
 	Data    []struct {
 		ID     string `json:"id"`
 		Tenant uint64 `json:"tenant_id"`
+		Type   string `json:"type"`
 	} `json:"data"`
 }
 
@@ -92,10 +93,10 @@ func (l kbList) ids(tenant uint64) ([]string, error) {
 	return slices.Compact(ids), nil
 }
 
-func (c *coreClient) scope(ctx context.Context) (uint64, []string, error) {
+func (c *coreClient) scope(ctx context.Context) (uint64, []string, []string, error) {
 	if c.token == "" {
 		if err := c.login(ctx); err != nil {
-			return 0, nil, err
+			return 0, nil, nil, err
 		}
 	}
 	var list kbList
@@ -104,10 +105,17 @@ func (c *coreClient) scope(ctx context.Context) (uint64, []string, error) {
 		if errors.As(err, &status) && status.code == http.StatusUnauthorized {
 			c.token = ""
 		}
-		return 0, nil, err
+		return 0, nil, nil, err
 	}
 	ids, err := list.ids(c.tenant)
-	return c.tenant, ids, err
+	var documents []string
+	for _, kb := range list.Data {
+		if kb.Tenant == c.tenant && kb.Type == "document" {
+			documents = append(documents, kb.ID)
+		}
+	}
+	slices.Sort(documents)
+	return c.tenant, ids, slices.Compact(documents), err
 }
 
 func (c *coreClient) login(ctx context.Context) error {

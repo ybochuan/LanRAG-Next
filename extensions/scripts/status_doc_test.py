@@ -60,6 +60,17 @@ class StatusDocTest(unittest.TestCase):
         self.assertIn("2026-11-03", a1[0].status)
         self.assertEqual(a1[0].capability, "更新后的能力。")
 
+    def test_tag_governance_table_is_indexed(self) -> None:
+        text = BACKLOG + """
+## 原生标签治理
+
+| 任务 | 源码 | 隔离验证 | Windows 安装版 | 真实数据对账 |
+|---|---|---|---|---|
+| TG-04A／隔离验证中 | 逐库自动打标 | [证据](docs/evidence/tg-2026-12-03.md) | 待验 | 待授权 |
+"""
+        [tag] = [entry for entry in status_doc.parse_backlog(text) if entry.identifier == "TG-04A"]
+        self.assertEqual((tag.status, tag.capability, tag.verified), ("隔离验证中", "逐库自动打标", "2026-12-03"))
+
     def test_front_matter_supplies_verification_date(self) -> None:
         (self.root / "docs" / "evidence" / "a-2026-11-01.md").write_text(
             "---\nstatus: verified\nverified_at: 2026-11-02\n---\n# Evidence\n", encoding="utf-8"

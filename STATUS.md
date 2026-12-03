@@ -2,7 +2,21 @@
 
 本文件由 extensions/scripts/status_doc.py 生成，请勿手工编辑。
 任务与验收事实仍以 TASK_BACKLOG.md 和 docs/evidence/ 为准；本文件只汇总当前条目状态。
-生成来源：TASK_BACKLOG.md（共 156 个去重条目）。校验命令：python extensions/scripts/status_doc.py --check。
+生成来源：TASK_BACKLOG.md（共 165 个去重条目）。校验命令：python extensions/scripts/status_doc.py --check。
+
+## 原生标签治理专项（2026-12-02）
+
+| ID | 状态 | 能力／期望结果 | 验证日期 | 证据 |
+|---|---|---|---|---|
+| TG-00 | 盘点已记录 | 写入口和状态字典已盘点，tag-shadow -inventory 可检查目录、映射、关联、约束及 SQLite 消费者 |  |  |
+| TG-01 | 配置和批量错配已验证 | SQLite 分类写入默认关闭。已有原生保护入口增加逐库白名单和多文档批量编辑版本校验 | 2026-12-03 | [native-tag-governance-round1-2026-12-03.md](docs/evidence/native-tag-governance-round1-2026-12-03.md) |
+| TG-02 | 对账和恢复已接入 | tag-shadow -reconcile 已按文档和类别比较集合。分类写入和治理健康接口核验目录身份，来源未知、已改名和一 ID 多码的绑定进入阻塞 |  |  |
+| TG-03 | 只读入口已验收 | 三入口只读标识：知识库筛选、编辑、FAQ 与上传保留既有治理标签并锁定治理项，治理标签只读、不可切换也不提供创建；工作台健康面板先显示确认范围与阻塞数，阅读器显示状态来源并可跳转对应库文档的工作台详情，深链在所属库打开、跨库链接先切库、不劫持已打开视图。抽屉新增治理同步条带（关联状态、最近同步、受影响类别、未核验依据… |  |  |
+| TG-04 | 隔离候选通过，发布验收待验 | 按源账本推导拆库断言，保留版本和校验和、数据、FTS 与向量检查 | 2026-12-03 | [native-tag-governance-round1-2026-12-03.md](docs/evidence/native-tag-governance-round1-2026-12-03.md) |
+| TG-04A | 功能验收通过，发布验收待验 | Windows Lite 按配置和原生文档库类型确定分类写入范围。Host 核验七项目录，仅恢复缺目录且有已核验事实的投影任务，支持停写 | 2026-12-03 | [native-tag-governance-round1-2026-12-03.md](docs/evidence/native-tag-governance-round1-2026-12-03.md) |
+| TG-05 | 待确认启动 | 组合标签筛选 |  |  |
+| TG-06 | 待实施 | 业务族、关系、继承附件与历史 |  |  |
+| TG-07 | 待实施 | 对账、逐库发布和旧全量写入收尾 |  |  |
 
 ## 联合路线图：工作台 v1.1 与架构治理 v3.1（2026-11-30）
 

@@ -122,24 +122,53 @@ func (s *Store) Claim(ctx context.Context, now time.Time, lease time.Duration) (
 // ClaimScoped restricts pending and expired processing work before acquisition.
 // An empty allowlist is an error, never a request for all tenants/KBs.
 func (s *Store) ClaimScoped(ctx context.Context, now time.Time, lease time.Duration, scopes []Scope) (*Item, error) {
+	return s.claimScoped(ctx, now, lease, scopes, nil, nil)
+}
+
+func scopeTuples(scopes []Scope) (string, []any, error) {
 	if len(scopes) == 0 || len(scopes) > 1000 {
-		return nil, errors.New("claim requires 1..1000 explicit scopes")
+		return "", nil, errors.New("claim requires 1..1000 explicit scopes")
 	}
 	marks := make([]string, 0, len(scopes))
 	args := make([]any, 0, 2*len(scopes))
 	seen := make(map[Scope]bool)
 	for _, scope := range scopes {
 		if err := scope.validate(); err != nil {
-			return nil, err
+			return "", nil, err
 		}
 		if seen[scope] {
-			return nil, errors.New("duplicate claim scope")
+			return "", nil, errors.New("duplicate claim scope")
 		}
 		seen[scope] = true
 		marks = append(marks, "(?,?)")
 		args = append(args, strconv.FormatUint(scope.TenantID, 10), scope.KnowledgeBaseID)
 	}
-	return s.claim(ctx, now, lease, " AND (tenant_id,knowledge_base_id) IN ("+strings.Join(marks, ",")+")", args)
+	return "(tenant_id,knowledge_base_id) IN (" + strings.Join(marks, ",") + ")", args, nil
+}
+
+func (s *Store) claimScoped(ctx context.Context, now time.Time, lease time.Duration, scopes []Scope, restricted []string, ready []Scope) (*Item, error) {
+	match, args, err := scopeTuples(scopes)
+	if err != nil {
+		return nil, err
+	}
+	if len(restricted) > 0 {
+		marks := make([]string, 0, len(restricted))
+		for _, projection := range restricted {
+			marks = append(marks, "?")
+			args = append(args, projection)
+		}
+		match += " AND (projection_type NOT IN (" + strings.Join(marks, ",") + ")"
+		if len(ready) > 0 {
+			readyMatch, readyArgs, err := scopeTuples(ready)
+			if err != nil {
+				return nil, err
+			}
+			match += " OR " + readyMatch
+			args = append(args, readyArgs...)
+		}
+		match += ")"
+	}
+	return s.claim(ctx, now, lease, " AND "+match, args)
 }
 
 func (s *Store) claim(ctx context.Context, now time.Time, lease time.Duration, scopeSQL string, scopeArgs []any) (*Item, error) {
@@ -194,6 +223,13 @@ func (s *Store) Complete(ctx context.Context, id, token string, now time.Time) e
 	return s.db.Write(ctx, func(tx *sql.Tx) error {
 		return leaseUpdate(tx.ExecContext(ctx, `UPDATE ext_projection_outbox SET status='done',processed_at=?,lease_token='',lease_until=NULL
 			WHERE outbox_id=? AND status='processing' AND lease_token=? AND lease_until>?`, now.UnixMilli(), id, token, now.UnixMilli()))
+	})
+}
+
+func (s *Store) release(ctx context.Context, id, token string) error {
+	return s.db.Write(ctx, func(tx *sql.Tx) error {
+		return leaseUpdate(tx.ExecContext(ctx, `UPDATE ext_projection_outbox SET status='pending',lease_token='',lease_until=NULL
+			WHERE outbox_id=? AND status='processing' AND lease_token=?`, id, token))
 	})
 }
 

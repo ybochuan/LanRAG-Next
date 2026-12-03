@@ -22,34 +22,36 @@ import (
 // Config enables background side effects only in explicit worker mode. APIKey
 // must never be logged; formatting and JSON serialization redact the credential.
 type Config struct {
-	ManagementKey        string                        `json:"-"`
-	CorrectionSourcesKey string                        `json:"-"`
-	BeforeGenerateKey    string                        `json:"-"`
-	IngestEventKey       string                        `json:"-"`
-	NativeTagWriteKey    string                        `json:"-"`
-	Parser               *parser.NativeConfig          `json:"-"` // Optional authenticated native PDF route.
-	FamilyEmbedder       *business.LocalFamilyEmbedder `json:"-"`
-	Mode                 string
-	SharedDB             bool
-	DBPath               string
-	CorrectionDir        string   // Managed correction Markdown directory, defaults beside DBPath.
-	CorrectionKBIDs      []string // Nil enables evidence in all configured KBs.
-	NativeDBPath         string
-	UpstreamURL          string
-	APIKey               string `json:"-"`
-	TenantID             uint64
-	KnowledgeBaseIDs     []string
-	ReconcileInterval    time.Duration
-	PollInterval         time.Duration
-	Lease                time.Duration
-	RetryDelay           time.Duration
-	MaxAttempts          int
-	ShutdownTimeout      time.Duration
-	CleanupRetention     time.Duration
-	CleanupInterval      time.Duration
-	CleanupAuto          bool
-	EvidenceRetention    time.Duration
-	EvidenceInterval     time.Duration
+	ManagementKey         string   `json:"-"`
+	CorrectionSourcesKey  string   `json:"-"`
+	BeforeGenerateKey     string   `json:"-"`
+	IngestEventKey        string   `json:"-"`
+	NativeTagWriteKey     string   `json:"-"`
+	NativeTagKBIDs        []string // Nil in existing paired deployments uses the explicit worker scope.
+	NativeTagWritesPaused bool
+	Parser                *parser.NativeConfig          `json:"-"` // Optional authenticated native PDF route.
+	FamilyEmbedder        *business.LocalFamilyEmbedder `json:"-"`
+	Mode                  string
+	SharedDB              bool
+	DBPath                string
+	CorrectionDir         string   // Managed correction Markdown directory, defaults beside DBPath.
+	CorrectionKBIDs       []string // Nil enables evidence in all configured KBs.
+	NativeDBPath          string
+	UpstreamURL           string
+	APIKey                string `json:"-"`
+	TenantID              uint64
+	KnowledgeBaseIDs      []string
+	ReconcileInterval     time.Duration
+	PollInterval          time.Duration
+	Lease                 time.Duration
+	RetryDelay            time.Duration
+	MaxAttempts           int
+	ShutdownTimeout       time.Duration
+	CleanupRetention      time.Duration
+	CleanupInterval       time.Duration
+	CleanupAuto           bool
+	EvidenceRetention     time.Duration
+	EvidenceInterval      time.Duration
 }
 
 // String deliberately excludes configuration values, including KB metadata.
@@ -73,6 +75,15 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		c.NativeTagWriteKey = getenv("AGENTRAG_NATIVE_TAG_WRITE_KEY")
 		if len(c.NativeTagWriteKey) < 32 || strings.TrimSpace(getenv("DB_DRIVER")) != "sqlite" {
 			return c, errors.New("native tag governance requires SQLite and a dedicated write credential")
+		}
+		c.NativeTagWritesPaused = getenv("AGENTRAG_NATIVE_TAG_WRITES_PAUSED") == "1"
+		if raw := strings.TrimSpace(getenv("AGENTRAG_NATIVE_TAG_KB_IDS")); raw != "" {
+			c.NativeTagKBIDs = []string{}
+			if raw != "[]" {
+				for _, id := range strings.Split(raw, ",") {
+					c.NativeTagKBIDs = append(c.NativeTagKBIDs, strings.TrimSpace(id))
+				}
+			}
 		}
 	}
 	embedder, err := business.LoadFamilyEmbedder(getenv)
@@ -295,6 +306,13 @@ func (c Config) Validate() error {
 			return errors.New("invalid or duplicate worker knowledge base")
 		}
 		seen[id] = true
+	}
+	tagKBs := make(map[string]bool, len(c.NativeTagKBIDs))
+	for _, id := range c.NativeTagKBIDs {
+		if !seen[id] || tagKBs[id] {
+			return errors.New("invalid or duplicate AGENTRAG_NATIVE_TAG_KB_IDS member")
+		}
+		tagKBs[id] = true
 	}
 	for _, id := range c.CorrectionKBIDs {
 		if !seen[id] {

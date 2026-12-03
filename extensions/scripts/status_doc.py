@@ -22,6 +22,7 @@ EVIDENCE = ROOT / "docs" / "evidence"
 DATE_RE = re.compile(r"(20\d{2}-\d{2}-\d{2})")
 LINK_RE = re.compile(r"\[[^\]]*\]\((docs/evidence/[^)#]+)(?:#[^)]*)?\)")
 HEADER_CELLS = {"ID／状态", "任务／状态", "任务 / 状态", "ID", "状态"}
+TAG_GOVERNANCE_HEADER = ["任务", "源码", "隔离验证", "Windows 安装版", "真实数据对账"]
 MAX_CAPABILITY = 160
 
 
@@ -121,7 +122,7 @@ def parse_backlog(text: str) -> list[Entry]:
             continue
         if not in_table:
             in_table = True
-            status_table = cells[0].strip() in HEADER_CELLS
+            status_table = cells[0] in HEADER_CELLS or cells == TAG_GOVERNANCE_HEADER
             continue
         if not status_table:
             continue

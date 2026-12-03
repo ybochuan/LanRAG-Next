@@ -6,6 +6,10 @@ import (
 	"time"
 )
 
+// ErrProjectionDeferred releases a claim without spending an attempt when its
+// scope lost readiness between selection and delivery.
+var ErrProjectionDeferred = errors.New("projection deferred")
+
 // Worker delivers projections at least once. Handler must honor cancellation,
 // be idempotent, and reconcile current truth before changing a remote projection.
 // A handler cannot use a database lease to fence remote HTTP side effects.
@@ -21,6 +25,9 @@ type Worker struct {
 	// Scopes nil preserves the standalone global worker; Hosts must set a
 	// nonempty allowlist. An explicit empty slice is rejected by ClaimScoped.
 	Scopes []Scope
+	// RestrictedProjections may run only in ReadyScopes, within Scopes.
+	RestrictedProjections []string
+	ReadyScopes           func() []Scope
 }
 
 func (w *Worker) validate() error {
@@ -41,6 +48,9 @@ func (w *Worker) validate() error {
 			}
 			seen[scope] = true
 		}
+	}
+	if len(w.RestrictedProjections) != 0 && (w.Scopes == nil || w.ReadyScopes == nil) {
+		return errors.New("restricted projections require explicit and ready scope lists")
 	}
 	return nil
 }
@@ -64,7 +74,9 @@ func (w *Worker) ProcessOne(ctx context.Context) (worked bool, err error) {
 		return false, err
 	}
 	var item *Item
-	if w.Scopes == nil {
+	if len(w.RestrictedProjections) != 0 {
+		item, err = w.Store.claimScoped(ctx, w.now(), w.Lease, w.Scopes, w.RestrictedProjections, w.ReadyScopes())
+	} else if w.Scopes == nil {
 		item, err = w.Store.Claim(ctx, w.now(), w.Lease)
 	} else {
 		item, err = w.Store.ClaimScoped(ctx, w.now(), w.Lease, w.Scopes)
@@ -78,6 +90,9 @@ func (w *Worker) ProcessOne(ctx context.Context) (worked bool, err error) {
 		failure = handlerCtx.Err()
 	}
 	cancel()
+	if errors.Is(failure, ErrProjectionDeferred) {
+		return true, w.Store.release(ctx, item.ID, item.LeaseToken)
+	}
 	if failure != nil {
 		var permanent interface{ Permanent() bool }
 		var persistErr error

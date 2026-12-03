@@ -34,3 +34,19 @@ func TestApplyKnowledgeTagBatch(t *testing.T) {
 		require.Error(t, applyKnowledgeTagBatch(bad))
 	}
 }
+
+func TestValidateKnowledgeTagBatchEditor(t *testing.T) {
+	t.Setenv("AGENTRAG_NATIVE_TAG_GOVERNANCE", "1")
+	t.Setenv("AGENTRAG_TENANT_ID", "7")
+	t.Setenv("AGENTRAG_NATIVE_TAG_KB_IDS", "protected")
+	legacy := &KnowledgeTagBatchRequest{Updates: map[string][]string{"a": {"t"}, "b": {"t"}}}
+	require.Error(t, validateKnowledgeTagBatchEditor(legacy, 7, "protected"))
+	require.NoError(t, validateKnowledgeTagBatchEditor(legacy, 7, "ordinary"))
+	current := *legacy
+	current.BatchEditVersion = 1
+	require.NoError(t, validateKnowledgeTagBatchEditor(&current, 7, "protected"))
+	require.NoError(t, validateKnowledgeTagBatchEditor(&KnowledgeTagBatchRequest{Updates: map[string][]string{"a": {"t"}}}, 7, "protected"))
+	setAll := &KnowledgeTagBatchRequest{KnowledgeIDs: []string{"a", "b"}, TagIDs: []string{"t"}}
+	require.NoError(t, applyKnowledgeTagBatch(setAll))
+	require.NoError(t, validateKnowledgeTagBatchEditor(setAll, 7, "protected"))
+}
