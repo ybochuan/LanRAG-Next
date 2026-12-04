@@ -321,6 +321,10 @@ func (s *Service) List(ctx context.Context, scopeScope Command) ([]map[string]an
 				where = "tenant_id=? AND ((knowledge_base_id=? AND document_id=?) OR (target_knowledge_base_id=? AND target_document_id=?))"
 				params = args(c.Scope, doc, c.Scope.KnowledgeBaseID, doc)
 			}
+			if allowed := c.readableKnowledgeBasesJSON(); allowed != nil {
+				where += " AND knowledge_base_id IN (SELECT value FROM json_each(?)) AND target_knowledge_base_id IN (SELECT value FROM json_each(?))"
+				params = append(params, allowed, allowed)
+			}
 			if c.ListEdgeType != "" {
 				where += " AND edge_type=?"
 				params = append(params, c.ListEdgeType)

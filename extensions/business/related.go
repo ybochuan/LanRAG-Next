@@ -342,6 +342,11 @@ func strconvScope(s provenance.Scope) string { return fmt.Sprint(s.TenantID, ":"
 
 // QueryRelated checks current versions and lifecycle before exposing confirmed edges.
 func (s *Service) QueryRelated(ctx context.Context, scope provenance.Scope, doc string) ([]Related, error) {
+	return s.QueryRelatedWithin(ctx, scope, doc, nil)
+}
+
+// QueryRelatedWithin applies the native read scope before checking candidates.
+func (s *Service) QueryRelatedWithin(ctx context.Context, scope provenance.Scope, doc string, readableKBs []string) ([]Related, error) {
 	if !validID(doc) {
 		return nil, ErrInvalid
 	}
@@ -363,7 +368,7 @@ func (s *Service) QueryRelated(ctx context.Context, scope provenance.Scope, doc 
 		}
 		return err == nil, err
 	}
-	rows, err := related.Query(ctx, s.db, scope, doc, version, verifyTarget, current)
+	rows, err := related.Query(ctx, s.db, scope, doc, version, readableKBs, verifyTarget, current)
 	if errors.Is(err, related.ErrConflict) {
 		return nil, ErrConflict
 	}

@@ -10,6 +10,7 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/application/access"
 	"github.com/Tencent/WeKnora/internal/extensionbridge"
+	"github.com/Tencent/WeKnora/internal/middleware"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/gin-gonic/gin"
 )
@@ -280,6 +281,32 @@ func (h *KnowledgeBaseHandler) ExtensionLifecycle(c *gin.Context) {
 		} else if body.Parents != nil || body.ParentKnowledgeBaseIDs != nil || body.OperationID != "" {
 			lifecycleError(c, 400)
 			return
+		}
+	}
+	// Resolve the caller's readable libraries last, so a request that fails
+	// authorization, validation or document ownership never lists tenant libraries.
+	switch {
+	case action == "business_relation_list",
+		action == "business_related" && req.State != "workbench-revisions",
+		action == "business_lineage_graph" && req.GraphMode == "relations-cross",
+		action == "business_family_workspace" && (req.State == "relations" || req.State == "history" || req.State == "activity"),
+		action == "supplements" || action == "put_supplements",
+		action == "document" || action == "put_annotations",
+		action == "business_attachment_list" || action == "business_attachment_preview":
+		kbs, err := h.service.ListKnowledgeBasesByTenantID(ctx, grant.EffectiveTenantID)
+		if err != nil {
+			lifecycleError(c, http.StatusServiceUnavailable)
+			return
+		}
+		req.ReadableKnowledgeBaseIDs = []string{req.KnowledgeBaseID}
+		callerRequest := middleware.KBAccessRequest(c)
+		for _, kb := range kbs {
+			if kb == nil || kb.ID == req.KnowledgeBaseID || kb.TenantID != req.TenantID || kb.Type != types.KnowledgeBaseTypeDocument {
+				continue
+			}
+			if _, err := access.ResolveKB(ctx, callerRequest, kb, types.OrgRoleViewer, h.kbShareService, h.agentShareService); err == nil {
+				req.ReadableKnowledgeBaseIDs = append(req.ReadableKnowledgeBaseIDs, kb.ID)
+			}
 		}
 	}
 	data, err := extensionbridge.ManageLifecycle(ctx, req)

@@ -13,7 +13,7 @@ func (s *Server) lineageGraph(ctx context.Context, r Request, root string) (any,
 	if mode == "" {
 		mode = "version-ancestry"
 	}
-	graph, err := lineage.NewRegistry(s.db, nil).WithKnowledgeBases(s.knowledgeBases(r.TenantID)).Graph(ctx, provenance.Scope{TenantID: r.TenantID, KnowledgeBaseID: r.KnowledgeBaseID}, mode, root)
+	graph, err := lineage.NewRegistry(s.db, nil).WithKnowledgeBases(s.relationKnowledgeBases(r)).Graph(ctx, provenance.Scope{TenantID: r.TenantID, KnowledgeBaseID: r.KnowledgeBaseID}, mode, root)
 	if err != nil {
 		if !errors.Is(err, lineage.ErrEvidence) && !errors.Is(err, lineage.ErrTraversalLimit) {
 			return nil, errDatabase

@@ -3,6 +3,7 @@ package business
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -59,7 +60,7 @@ func (s *Service) DocumentActivity(ctx context.Context, c Command) ([]WorkspaceA
 	}
 	out := []WorkspaceActivity{}
 	err = s.db.View(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, documentActivitySQL, args(c.Scope, c.Payload.DocumentID, limit, offset)...)
+		rows, err := tx.QueryContext(ctx, documentActivitySQL, args(c.Scope, c.Payload.DocumentID, c.readableKnowledgeBasesJSON(), limit, offset)...)
 		if err != nil {
 			return err
 		}
@@ -81,10 +82,19 @@ func (s *Service) DocumentActivity(ctx context.Context, c Command) ([]WorkspaceA
 	return out, err
 }
 
-const documentActivitySQL = `WITH scope(tenant_id,knowledge_base_id,document_id) AS (VALUES(?,?,?)),
+func (c Command) readableKnowledgeBasesJSON() any {
+	if c.ReadableKnowledgeBaseIDs == nil {
+		return nil
+	}
+	ids, _ := json.Marshal(c.ReadableKnowledgeBaseIDs)
+	return string(ids)
+}
+
+const documentActivitySQL = `WITH scope(tenant_id,knowledge_base_id,document_id,readable_kbs) AS (VALUES(?,?,?,?)),
 relations AS (
  SELECT r.relation_id FROM ` + relationRecords + ` r JOIN scope s USING(tenant_id,knowledge_base_id)
- WHERE json_extract(r.details,'$.document_id')=s.document_id OR json_extract(r.details,'$.target_document_id')=s.document_id
+ WHERE (r.document_id=s.document_id OR (r.target_knowledge_base_id=s.knowledge_base_id AND r.target_document_id=s.document_id))
+ AND (s.readable_kbs IS NULL OR r.target_knowledge_base_id IN (SELECT value FROM json_each(s.readable_kbs)))
 ),
 revisions AS (
  SELECT r.proposal_id FROM ` + revisionRecords + ` r JOIN scope s USING(tenant_id,knowledge_base_id)
@@ -162,7 +172,7 @@ func (s *Service) FamilyWorkspace(ctx context.Context, c Command, view string) (
 		if err != nil {
 			return err
 		}
-		params := args(c.Scope, c.ID, limit+1, offset)
+		scopeParams := args(c.Scope, c.ID, c.readableKnowledgeBasesJSON())
 		switch view {
 		case "members", "removed":
 			status := "active"
@@ -182,14 +192,14 @@ func (s *Service) FamilyWorkspace(ctx context.Context, c Command, view string) (
 				})
 		case "relations", "history":
 			out.Relations, out.HasNext, err = workspacePage(ctx, tx, workspaceRelationsSQL,
-				args(c.Scope, c.ID, view == "relations", limit+1, offset), limit, func(rows *sql.Rows) (WorkspaceRelation, error) {
+				append(scopeParams, view == "relations", limit+1, offset), limit, func(rows *sql.Rows) (WorkspaceRelation, error) {
 					var item WorkspaceRelation
 					err := rows.Scan(&item.ID, &item.DocumentID, &item.TargetDocumentID, &item.EdgeType, &item.Status, &item.Revision,
 						&item.Scope, &item.Current, &item.SourceVersionID, &item.TargetVersionID, &item.KnowledgeBaseID, &item.TargetKnowledgeBaseID)
 					return item, err
 				})
 		case "activity":
-			out.Activity, out.HasNext, err = workspacePage(ctx, tx, workspaceActivitySQL, params, limit,
+			out.Activity, out.HasNext, err = workspacePage(ctx, tx, workspaceActivitySQL, append(scopeParams, limit+1, offset), limit,
 				func(rows *sql.Rows) (WorkspaceActivity, error) {
 					var item WorkspaceActivity
 					var stamp string
@@ -238,7 +248,7 @@ const workspaceMembersSQL = `SELECT m.document_id,
 	WHERE m.tenant_id=? AND m.knowledge_base_id=? AND m.business_family_id=? AND m.status=?
 	ORDER BY m.removed_at DESC,m.document_id LIMIT ? OFFSET ?`
 
-const workspaceScope = `WITH scope(tenant_id,knowledge_base_id,business_family_id) AS (VALUES(?,?,?)),
+const workspaceScope = `WITH scope(tenant_id,knowledge_base_id,business_family_id,readable_kbs) AS (VALUES(?,?,?,?)),
 	members AS (SELECT document_id,status FROM ext_business_family_member_history JOIN scope USING(tenant_id,knowledge_base_id,business_family_id)),
 	records AS (
 		SELECT r.relation_id,r.status,r.revision,
@@ -307,11 +317,14 @@ const workspaceScope = `WITH scope(tenant_id,knowledge_base_id,business_family_i
 				(edge_type IN ('supersedes','merged_into','split_from','repeals','attachment_of') OR
 				(source_version_id=f.current_version_node_id AND target_version_id=g.current_version_node_id)),0) AS current
 		FROM records r CROSS JOIN scope
-		LEFT JOIN members a ON a.document_id=r.document_id
-		LEFT JOIN members b ON b.document_id=r.target_document_id
+		LEFT JOIN members a ON a.document_id=r.document_id AND r.knowledge_base_id=scope.knowledge_base_id
+		LEFT JOIN members b ON b.document_id=r.target_document_id AND r.target_knowledge_base_id=scope.knowledge_base_id
 		LEFT JOIN ext_document_version_family f ON f.tenant_id=scope.tenant_id AND f.knowledge_base_id=r.knowledge_base_id AND f.document_id=r.document_id
 		LEFT JOIN ext_document_version_family g ON g.tenant_id=scope.tenant_id AND g.knowledge_base_id=r.target_knowledge_base_id AND g.document_id=r.target_document_id
-		WHERE a.document_id IS NOT NULL OR b.document_id IS NOT NULL
+		WHERE (a.document_id IS NOT NULL OR b.document_id IS NOT NULL)
+		AND (scope.readable_kbs IS NULL OR (
+			r.knowledge_base_id IN (SELECT value FROM json_each(scope.readable_kbs))
+			AND r.target_knowledge_base_id IN (SELECT value FROM json_each(scope.readable_kbs))))
 	)`
 
 const workspaceRelationsSQL = workspaceScope + `

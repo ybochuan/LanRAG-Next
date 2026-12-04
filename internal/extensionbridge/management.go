@@ -42,6 +42,8 @@ type ManagementRequest struct {
 	Parents                []string        `json:"parents,omitempty"`
 	ParentKnowledgeBaseIDs []string        `json:"parent_knowledge_base_ids,omitempty"`
 	Business               json.RawMessage `json:"business,omitempty"`
+
+	ReadableKnowledgeBaseIDs []string `json:"readable_knowledge_base_ids,omitempty"`
 }
 
 // ManagementError exposes a safe status without upstream bodies or credentials.

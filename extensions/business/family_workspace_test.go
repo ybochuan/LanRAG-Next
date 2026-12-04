@@ -108,6 +108,26 @@ func TestFamilyWorkspaceReadsIncomingCrossKBFamilyRelation(t *testing.T) {
 		relation.KnowledgeBaseID != "other" || relation.TargetKnowledgeBaseID != "kb" || relation.Scope != "external" || !relation.Current {
 		t.Fatalf("unexpected cross-KB relation: %+v", relation)
 	}
+	query := Command{Scope: create.Scope, ID: family.ID, ReadableKnowledgeBaseIDs: []string{"kb"}, PageSize: 1}
+	view, err = s.FamilyWorkspace(ctx, query, "relations")
+	if err != nil || len(view.Relations) != 0 || view.HasNext {
+		t.Fatalf("unreadable relation influenced the family page: %+v %v", view, err)
+	}
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.Exec(`UPDATE ext_document_relations SET status='revoked' WHERE relation_id='cross-relation'`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	view, err = s.FamilyWorkspace(ctx, query, "history")
+	if err != nil || len(view.Relations) != 0 || view.HasNext {
+		t.Fatalf("unreadable relation influenced family history: %+v %v", view, err)
+	}
+	query.ReadableKnowledgeBaseIDs = []string{"kb", "other"}
+	view, err = s.FamilyWorkspace(ctx, query, "history")
+	if err != nil || len(view.Relations) != 1 || view.Relations[0].Status != "revoked" || view.HasNext {
+		t.Fatalf("authorized history lost the verified revoked relation: %+v %v", view, err)
+	}
 }
 
 func TestFamilyWorkspaceRevokedClauseDoesNotBecomeCurrentThroughPins(t *testing.T) {

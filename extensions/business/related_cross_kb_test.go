@@ -134,6 +134,27 @@ func TestCrossKnowledgeBaseNormativeRelation(t *testing.T) {
 		t.Fatalf("cross incoming query: %v %v", incoming, err)
 	}
 
+	verify := s.verify
+	s.verify = func(ctx context.Context, candidate provenance.Scope, doc string) (string, error) {
+		if candidate.KnowledgeBaseID != scope.KnowledgeBaseID {
+			t.Errorf("out-of-scope target reached version verification: %v", candidate)
+		}
+		return verify(ctx, candidate, doc)
+	}
+	rows, err = s.QueryRelatedWithin(ctx, scope, "source", []string{"kb"})
+	if err != nil || len(rows) != 0 {
+		t.Fatalf("unreadable outbound relation: %v %v", rows, err)
+	}
+	s.verify = verify
+	activity, err := s.DocumentActivity(ctx, Command{Scope: scope, Payload: Payload{DocumentID: "source"}})
+	if err != nil || len(activity) != 1 || activity[0].AggregateID != r.ID {
+		t.Fatalf("authorized relation audit receipt: %v %v", activity, err)
+	}
+	activity, err = s.DocumentActivity(ctx, Command{Scope: scope, Payload: Payload{DocumentID: "source"}, ReadableKnowledgeBaseIDs: []string{"kb"}})
+	if err != nil || len(activity) != 0 {
+		t.Fatalf("unreadable relation audit receipt: %v %v", activity, err)
+	}
+
 	c = cmd("relation_revoke", "cross-revoke")
 	c.ID, c.ExpectedRevision = r.ID, r.Revision
 	if _, err := s.Execute(ctx, c); err != nil {

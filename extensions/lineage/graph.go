@@ -373,7 +373,13 @@ func relationEndpointReasonTx(ctx context.Context, tx *sql.Tx, tenant uint64, ki
 func appendCrossKBEges(ctx context.Context, tx *sql.Tx, s provenance.Scope, allowed map[string]bool, ids []string, out *GraphSnapshot) error {
 	body, _ := json.Marshal(ids)
 	tenant := strconv.FormatUint(s.TenantID, 10)
-	rows, err := tx.QueryContext(ctx, `SELECT edge_id,source_knowledge_base_id,source_node_id,target_knowledge_base_id,target_node_id,edge_type
+	var allowParam any
+	if allowed != nil {
+		kbs, _ := json.Marshal(allowed)
+		allowParam = string(kbs)
+	}
+	rows, err := tx.QueryContext(ctx, `WITH authorized(kbs) AS (VALUES(?)), incident AS (
+SELECT edge_id,source_knowledge_base_id,source_node_id,target_knowledge_base_id,target_node_id,edge_type
 FROM ext_lineage_edge_cross_kb
 WHERE tenant_id=? AND (
  (source_knowledge_base_id=? AND source_node_id IN (SELECT value FROM json_each(?)))
@@ -389,7 +395,10 @@ WHERE e.tenant_id=? AND d.status='active' AND (
  (e.source_knowledge_base_id=? AND e.source_node_id IN (SELECT value FROM json_each(?)))
  OR (e.target_knowledge_base_id=? AND e.target_node_id IN (SELECT value FROM json_each(?)))
 )
-LIMIT 513`,
+)
+SELECT edge_id,source_knowledge_base_id,source_node_id,target_knowledge_base_id,target_node_id,edge_type FROM incident CROSS JOIN authorized
+WHERE kbs IS NULL OR (source_knowledge_base_id IN (SELECT key FROM json_each(kbs)) AND target_knowledge_base_id IN (SELECT key FROM json_each(kbs)))
+LIMIT 513`, allowParam,
 		tenant, s.KnowledgeBaseID, string(body), s.KnowledgeBaseID, string(body),
 		tenant, s.KnowledgeBaseID, string(body), s.KnowledgeBaseID, string(body))
 	if err != nil {
@@ -410,9 +419,6 @@ LIMIT 513`,
 		if err := rows.Scan(&edge.id, &edge.sourceKB, &edge.sourceNode, &edge.targetKB, &edge.targetNode, &edge.edgeType); err != nil {
 			rows.Close()
 			return err
-		}
-		if allowed != nil && (!allowed[edge.sourceKB] || !allowed[edge.targetKB]) {
-			continue
 		}
 		cross = append(cross, edge)
 		for _, ref := range [][2]string{{edge.sourceKB, edge.sourceNode}, {edge.targetKB, edge.targetNode}} {

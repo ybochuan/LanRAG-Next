@@ -75,11 +75,12 @@ func New(db *store.DB, key string, scopes []lifecycle.PolicyScope) *Server {
 	return s
 }
 
-func (s *Server) knowledgeBases(tenant uint64) []string {
-	out := []string{}
-	for scope := range s.scopes {
-		if scope.TenantID == tenant {
-			out = append(out, scope.KnowledgeBaseID)
+func (s *Server) relationKnowledgeBases(r Request) []string {
+	// Older Core requests authorize only the root library.
+	out := []string{r.KnowledgeBaseID}
+	for _, kb := range r.ReadableKnowledgeBaseIDs {
+		if kb != r.KnowledgeBaseID && s.scopes[lifecycle.PolicyScope{TenantID: r.TenantID, KnowledgeBaseID: kb}] {
+			out = append(out, kb)
 		}
 	}
 	return out
@@ -114,6 +115,8 @@ type Request struct {
 	Parents                []string              `json:"parents,omitempty"`
 	ParentKnowledgeBaseIDs []string              `json:"parent_knowledge_base_ids,omitempty"`
 	Business               json.RawMessage       `json:"business,omitempty"`
+
+	ReadableKnowledgeBaseIDs []string `json:"readable_knowledge_base_ids,omitempty"`
 }
 
 func writeError(w http.ResponseWriter, status int, code string) {

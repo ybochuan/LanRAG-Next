@@ -13,9 +13,9 @@
 | TG-02 | 对账和恢复已接入 | tag-shadow -reconcile 已按文档和类别比较集合。分类写入和治理健康接口核验目录身份，来源未知、已改名和一 ID 多码的绑定进入阻塞 |  |  |
 | TG-03 | 只读入口已验收 | 三入口只读标识：知识库筛选、编辑、FAQ 与上传保留既有治理标签并锁定治理项，治理标签只读、不可切换也不提供创建；工作台健康面板先显示确认范围与阻塞数，阅读器显示状态来源并可跳转对应库文档的工作台详情，深链在所属库打开、跨库链接先切库、不劫持已打开视图。抽屉新增治理同步条带（关联状态、最近同步、受影响类别、未核验依据… |  |  |
 | TG-04 | 隔离候选通过，发布验收待验 | 按源账本推导拆库断言，保留版本和校验和、数据、FTS 与向量检查 | 2026-12-03 | [native-tag-governance-round1-2026-12-03.md](docs/evidence/native-tag-governance-round1-2026-12-03.md) |
-| TG-04A | 功能验收通过，发布验收待验 | Windows Lite 按配置和原生文档库类型确定分类写入范围。Host 核验七项目录，仅恢复缺目录且有已核验事实的投影任务，支持停写 | 2026-12-03 | [native-tag-governance-round1-2026-12-03.md](docs/evidence/native-tag-governance-round1-2026-12-03.md) |
-| TG-05 | 工作台回归与共享撤销通过，其他入口待授权 | 按库校验 v2 普通及生命周期组。组内 OR、组间 AND，先筛候选再计数排序分页。工作台 Core 只做已授权的薄透传 | 2026-12-04 | [tg05-workbench-regression-2026-12-04.md](docs/evidence/tg05-workbench-regression-2026-12-04.md)<br>[tg05-workbench-tag-filters-2026-12-04.md](docs/evidence/tg05-workbench-tag-filters-2026-12-04.md) |
-| TG-06 | 待实施 | 业务族、关系、继承附件与历史 |  |  |
+| TG-04A | 功能验收通过，候选经用户授权放行 | Windows Lite 按配置和原生文档库类型确定分类写入范围。Host 核验七项目录，仅恢复缺目录且有已核验事实的投影任务，支持停写 | 2026-12-03 | [native-tag-governance-round1-2026-12-03.md](docs/evidence/native-tag-governance-round1-2026-12-03.md)<br>[windows-nsis-install-2026-12-03.md](docs/evidence/windows-nsis-install-2026-12-03.md) |
+| TG-05 | 工作台范围已收口 | 普通和生命周期标签组内 OR、组间 AND，先筛选再计数、排序和分页。知识库原生列表保留旧 OR，RAG／Agent 扩展暂缓 | 2026-12-04 | [tg05-workbench-regression-2026-12-04.md](docs/evidence/tg05-workbench-regression-2026-12-04.md)<br>[tg05-workbench-tag-filters-2026-12-04.md](docs/evidence/tg05-workbench-tag-filters-2026-12-04.md) |
+| TG-06 | 跨库读权限隔离与继承附件通过，业务族写入验收进行中 | Core 在两处获准文件内逐请求透传现有权限范围。Host 在关系清单、业务族关系与历史、当前关联、跨库图、独立补充声明、文档详情和附件列表的分页或遍历前过滤；补充声明写入在含不可读父项时以 409 拒绝；附件列表的关系读取按可读范围查询 | 2026-12-04 | [tg06-cross-library-authorization-2026-12-04.md](docs/evidence/tg06-cross-library-authorization-2026-12-04.md) |
 | TG-07 | 待实施 | 对账、逐库发布和旧全量写入收尾 |  |  |
 
 ## 联合路线图：工作台 v1.1 与架构治理 v3.1（2026-11-30）

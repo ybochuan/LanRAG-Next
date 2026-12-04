@@ -45,6 +45,15 @@ func (s *Service) WithRelations(relations relationReader) *Service {
 type Scope struct {
 	Tenant uint64
 	KB     string
+	// ReadableKBs carries the caller's per-request readable libraries. A nil
+	// value keeps the legacy whole-tenant read for internal callers.
+	ReadableKBs []string
+}
+
+// scopedRelationReader is the readable-scope aware relation reader used when a
+// caller supplies its per-request readable libraries.
+type scopedRelationReader interface {
+	QueryRelatedWithin(context.Context, provenance.Scope, string, []string) ([]business.Related, error)
 }
 
 type Result struct {
@@ -246,7 +255,14 @@ func (s *Service) relatedFiles(ctx context.Context, scope Scope, parent string, 
 	if s.relations == nil {
 		return result, nil
 	}
-	related, err := s.relations.QueryRelated(ctx, provenance.Scope{TenantID: scope.Tenant, KnowledgeBaseID: scope.KB}, parent)
+	ps := provenance.Scope{TenantID: scope.Tenant, KnowledgeBaseID: scope.KB}
+	var related []business.Related
+	var err error
+	if scoped, ok := s.relations.(scopedRelationReader); ok && scope.ReadableKBs != nil {
+		related, err = scoped.QueryRelatedWithin(ctx, ps, parent, scope.ReadableKBs)
+	} else {
+		related, err = s.relations.QueryRelated(ctx, ps, parent)
+	}
 	if errors.Is(err, business.ErrConflict) || errors.Is(err, lineage.ErrSourceMissing) || errors.Is(err, business.ErrNotFound) {
 		return result, nil
 	}

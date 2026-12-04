@@ -21,7 +21,7 @@ func (s *Server) executeAttachment(ctx context.Context, r Request) (any, error) 
 	if s.attachments == nil {
 		return nil, business.ErrUnavailable
 	}
-	scope := attachmentworkbench.Scope{Tenant: r.TenantID, KB: r.KnowledgeBaseID}
+	scope := attachmentworkbench.Scope{Tenant: r.TenantID, KB: r.KnowledgeBaseID, ReadableKBs: s.relationKnowledgeBases(r)}
 	switch r.Action {
 	case "business_attachment_tasks":
 		return s.attachments.Tasks(ctx, scope)

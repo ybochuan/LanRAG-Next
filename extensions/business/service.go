@@ -101,6 +101,7 @@ type Command struct {
 	ListEdgeType                  string           `json:"-"`
 	IncludeSupplementDeclarations bool             `json:"-"`
 	IncludeFeedbackContext        bool             `json:"-"`
+	ReadableKnowledgeBaseIDs      []string         `json:"-"`
 }
 
 // Result describes a committed governance state, not a current retrieval permit.

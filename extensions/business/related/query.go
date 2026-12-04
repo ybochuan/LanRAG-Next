@@ -18,7 +18,7 @@ type documentKey struct{ kb, document string }
 // Query refreshes targets outside the DB transaction. It then reads the edges
 // again and checks both ends in the same snapshot before exposing a relation.
 // verifyTarget reports ineligible targets as false.
-func Query(ctx context.Context, db *store.DB, scope provenance.Scope, doc, version string,
+func Query(ctx context.Context, db *store.DB, scope provenance.Scope, doc, version string, readableKBs []string,
 	verifyTarget func(context.Context, provenance.Scope, string) (string, bool, error),
 	checkCurrent func(context.Context, *sql.Tx, provenance.Scope, string, string) (bool, error),
 ) ([]store.RelatedDocument, error) {
@@ -30,7 +30,7 @@ func Query(ctx context.Context, db *store.DB, scope provenance.Scope, doc, versi
 		if !current {
 			return nil, ErrConflict
 		}
-		pins, err := store.ReadRelatedDocumentPinsTx(ctx, tx, scope.TenantID, scope.KnowledgeBaseID, doc, version)
+		pins, err := store.ReadRelatedDocumentPinsTx(ctx, tx, scope.TenantID, scope.KnowledgeBaseID, doc, version, readableKBs)
 		if len(pins) > 100 {
 			return nil, ErrConflict
 		}

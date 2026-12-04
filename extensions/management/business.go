@@ -92,6 +92,10 @@ func (s *Server) executeBusiness(ctx context.Context, r Request) (any, error) {
 	c := business.Command{Scope: provenance.Scope{TenantID: r.TenantID, KnowledgeBaseID: r.KnowledgeBaseID}, ActorID: r.ActorID, Action: strings.TrimPrefix(r.Action, "business_"), OperationID: r.OperationID, ID: body.ID, ExpectedRevision: r.ExpectedRevision, Payload: body.Payload}
 	c.Page = r.Page
 	c.PageSize = r.PageSize
+	switch c.Action {
+	case "related", "relation_list", "family_workspace":
+		c.ReadableKnowledgeBaseIDs = s.relationKnowledgeBases(r)
+	}
 	relationList := r.State == workbenchRelations
 	if c.Action == "relation_list" || c.Action == "related" {
 		if filters, ok := strings.CutPrefix(r.State, workbenchRelations+":"); ok {
@@ -144,15 +148,13 @@ func (s *Server) executeBusiness(ctx context.Context, r Request) (any, error) {
 			}
 			return b.List(ctx, c)
 		}
-		rows, err := b.QueryRelated(ctx, c.Scope, r.DocumentID)
+		rows, err := b.QueryRelatedWithin(ctx, c.Scope, r.DocumentID, c.ReadableKnowledgeBaseIDs)
 		if err != nil {
 			return nil, err
 		}
 		out := make([]relatedResult, 0, len(rows))
 		for _, row := range rows {
-			if s.scopes[lifecycle.PolicyScope{TenantID: r.TenantID, KnowledgeBaseID: row.KnowledgeBaseID}] {
-				out = append(out, relatedResult{Related: row, RelationID: row.RelationID})
-			}
+			out = append(out, relatedResult{Related: row, RelationID: row.RelationID})
 		}
 		return out, nil
 	case "relation_list", "feedback_list", "guidance_list", "revision_list":

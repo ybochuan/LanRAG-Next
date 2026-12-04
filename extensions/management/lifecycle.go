@@ -30,6 +30,16 @@ func (s *Server) executeLifecycle(ctx context.Context, r Request) (any, error) {
 		var receipt *lineage.SupplementReceipt
 		evaluation := "unchanged"
 		if r.Action == "put_supplements" {
+			readable := s.readableKnowledgeBases(r)
+			unreadable, e := s.unreadableSupplementParents(ctx, r, readable)
+			if e != nil {
+				return nil, errDatabase
+			}
+			if unreadable {
+				// The editor rebuilds a declaration from the parents it can see, so
+				// saving a filtered view would silently delete unreadable parents.
+				return nil, lineage.ErrConflict
+			}
 			if s.sources == nil {
 				return nil, errDatabase
 			}
@@ -47,7 +57,7 @@ func (s *Server) executeLifecycle(ctx context.Context, r Request) (any, error) {
 		if e != nil {
 			return nil, errDatabase
 		}
-		return map[string]any{"supplements": view, "receipt": receipt, "evaluation_status": evaluation}, nil
+		return map[string]any{"supplements": readableSupplementView(view, s.readableKnowledgeBases(r)), "receipt": receipt, "evaluation_status": evaluation}, nil
 	case "overview":
 		return s.overview(ctx, r)
 	case "authority":
@@ -92,6 +102,7 @@ func (s *Server) executeLifecycle(ctx context.Context, r Request) (any, error) {
 		if synced, ok, e := outbox.NewStore(s.db).LastSyncedAt(ctx, outbox.Scope{TenantID: r.TenantID, KnowledgeBaseID: r.KnowledgeBaseID}, scope.DocumentID); e == nil && ok {
 			view.LastSyncedAt = &synced
 		}
+		snap.Dependencies = readableAssessment(snap.Dependencies, s.readableKnowledgeBases(r))
 		return map[string]any{"snapshot": snap, "events": events, "events_truncated": truncated, "evaluation_status": evaluation, "business_family": docs[0].BusinessFamily, "governance": view, "can_write": r.CanWrite}, nil
 	case "rules", "put_rules":
 		if r.Action == "put_rules" {
