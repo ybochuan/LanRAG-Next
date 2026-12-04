@@ -14,7 +14,7 @@
 | TG-03 | 只读入口已验收 | 三入口只读标识：知识库筛选、编辑、FAQ 与上传保留既有治理标签并锁定治理项，治理标签只读、不可切换也不提供创建；工作台健康面板先显示确认范围与阻塞数，阅读器显示状态来源并可跳转对应库文档的工作台详情，深链在所属库打开、跨库链接先切库、不劫持已打开视图。抽屉新增治理同步条带（关联状态、最近同步、受影响类别、未核验依据… |  |  |
 | TG-04 | 隔离候选通过，发布验收待验 | 按源账本推导拆库断言，保留版本和校验和、数据、FTS 与向量检查 | 2026-12-03 | [native-tag-governance-round1-2026-12-03.md](docs/evidence/native-tag-governance-round1-2026-12-03.md) |
 | TG-04A | 功能验收通过，发布验收待验 | Windows Lite 按配置和原生文档库类型确定分类写入范围。Host 核验七项目录，仅恢复缺目录且有已核验事实的投影任务，支持停写 | 2026-12-03 | [native-tag-governance-round1-2026-12-03.md](docs/evidence/native-tag-governance-round1-2026-12-03.md) |
-| TG-05 | 工作台隔离验证通过，其他入口待授权 | 按库校验 v2 普通及生命周期组。组内 OR、组间 AND，先筛候选再计数排序分页。工作台 Core 只做已授权的薄透传 | 2026-12-04 | [tg05-workbench-tag-filters-2026-12-04.md](docs/evidence/tg05-workbench-tag-filters-2026-12-04.md) |
+| TG-05 | 工作台回归与共享撤销通过，其他入口待授权 | 按库校验 v2 普通及生命周期组。组内 OR、组间 AND，先筛候选再计数排序分页。工作台 Core 只做已授权的薄透传 | 2026-12-04 | [tg05-workbench-regression-2026-12-04.md](docs/evidence/tg05-workbench-regression-2026-12-04.md)<br>[tg05-workbench-tag-filters-2026-12-04.md](docs/evidence/tg05-workbench-tag-filters-2026-12-04.md) |
 | TG-06 | 待实施 | 业务族、关系、继承附件与历史 |  |  |
 | TG-07 | 待实施 | 对账、逐库发布和旧全量写入收尾 |  |  |
 
