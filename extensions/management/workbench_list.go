@@ -6,6 +6,7 @@ import (
 	"errors"
 
 	"github.com/ybochuan/LanRAG-Next/extensions/store"
+	"github.com/ybochuan/LanRAG-Next/extensions/taggov"
 	"github.com/ybochuan/LanRAG-Next/extensions/weknora"
 )
 
@@ -15,6 +16,14 @@ func (s *Server) workbenchOverview(ctx context.Context, r Request, counts map[st
 	order, err := workbenchOrder(r)
 	if err != nil {
 		return nil, err
+	}
+	var groups taggov.WorkbenchTagGroups
+	filtered := len(r.TagFilter) != 0
+	if filtered {
+		groups, err = parseWorkbenchTagFilter(r.TagFilter)
+		if err != nil {
+			return nil, err
+		}
 	}
 	if s.nativeDB == "" {
 		return nil, errDatabase
@@ -49,7 +58,7 @@ func (s *Server) workbenchOverview(ctx context.Context, r Request, counts map[st
 		LEFT JOIN ext_lifecycle_current c ON c.tenant_id=CAST(q.tenant AS TEXT) AND c.knowledge_base_id=q.kb AND c.document_id=k.id` + store.LifecycleEventJoinSQL
 	state := `CASE WHEN ` + store.LifecycleCurrentVerifiedSQL + ` THEN c.state ELSE 'pending' END`
 	var selected string
-	args := []any{r.TenantID, r.KnowledgeBaseID, r.Title}
+	var listArgs []any
 	extra := `,0 AS attachment_count,0 AS matching_attachments,links.hit,links.sequence`
 	switch r.ListMode {
 	case "main":
@@ -68,26 +77,46 @@ func (s *Server) workbenchOverview(ctx context.Context, r Request, counts map[st
 		extra = `,COALESCE(a.total,0) AS attachment_count,COALESCE(a.hits,0) AS matching_attachments,0 AS hit,
 			NULLIF(f.label,'') AS family,julianday(d.effective_until) AS effective_until`
 		selected = ` WHERE (?='' OR state=?)`
-		args = append(args, r.State, r.State)
+		listArgs = []any{r.State, r.State}
 	case "children":
 		state = nativeOverviewState()
 		from += ` JOIN links ON links.attachment_id=k.id AND links.orphan=0 AND links.parent_document_id=?`
-		args = append(args, r.DocumentID)
+		listArgs = []any{r.DocumentID}
 	case "orphans":
 		from += ` JOIN links ON links.attachment_id=k.id AND links.orphan=1 WHERE (q.needle='' OR links.hit)`
 	}
-	base += `, candidates AS (
+	candidates := `, candidates AS (
 		SELECT k.id,` + state + ` AS state,COALESCE(c.last_event_id,'') AS last_event_id,
 		COALESCE(k.title,'') AS title,CASE WHEN ` + store.LifecycleCurrentVerifiedSQL + ` THEN 1 ELSE 0 END AS verified,
-		c.document_id IS NOT NULL AS observed` + extra + from + `
-	), selected AS (SELECT * FROM candidates` + selected + `) `
+		c.document_id IS NOT NULL AS observed` + extra + from
+	end := `), selected AS (SELECT * FROM candidates` + selected + `) `
 
 	docs := []document{}
 	var total, attachments, orphans int
 	var inconsistent bool
 	err = s.db.ViewNative(ctx, s.nativeDB, func(tx *sql.Tx) error {
+		pageSQL := base + candidates
+		args := []any{r.TenantID, r.KnowledgeBaseID, r.Title}
+		if filtered {
+			tags, err := taggov.ResolveWorkbenchTags(ctx, tx, s.db.NativeSchema(),
+				taggov.Scope{TenantID: r.TenantID, KnowledgeBaseID: r.KnowledgeBaseID}, groups)
+			if err != nil {
+				return err
+			}
+			if len(tags.Ordinary) != 0 {
+				pageSQL += ` AND EXISTS (SELECT 1 FROM ` + s.db.NativeSchema() + `.knowledge_tag_relations tr
+					WHERE tr.knowledge_id=k.id AND tr.tag_id IN (SELECT value FROM json_each(?)))`
+				args = append(args, tagValues(tags.Ordinary))
+			}
+			if len(tags.State) != 0 {
+				pageSQL += ` AND c.state IN (SELECT value FROM json_each(?)) AND (` + store.LifecycleCurrentVerifiedSQL + `)`
+				args = append(args, tagValues(tags.State))
+			}
+		}
+		args = append(args, listArgs...)
+		pageSQL += end
 		if r.ListMode == "main" {
-			countSQL := base + ` SELECT state,COUNT(*),SUM(attachment_count),MAX(observed AND NOT verified) FROM selected GROUP BY state`
+			countSQL := pageSQL + ` SELECT state,COUNT(*),SUM(attachment_count),MAX(observed AND NOT verified) FROM selected GROUP BY state`
 			rows, err := tx.QueryContext(ctx, countSQL, args...)
 			if err != nil {
 				return err
@@ -109,13 +138,17 @@ func (s *Server) workbenchOverview(ctx context.Context, r Request, counts map[st
 			if err := rows.Err(); err != nil {
 				return err
 			}
-			if err := tx.QueryRowContext(ctx, base+`SELECT COUNT(*) FROM links CROSS JOIN scope WHERE orphan=1 AND (needle='' OR hit)`, args...).Scan(&orphans); err != nil {
-				return err
+			// A main-document tag selection may show children of matched parents.
+			// Orphan attachments are outside that result.
+			if !filtered {
+				if err := tx.QueryRowContext(ctx, pageSQL+`SELECT COUNT(*) FROM links CROSS JOIN scope WHERE orphan=1 AND (needle='' OR hit)`, args...).Scan(&orphans); err != nil {
+					return err
+				}
 			}
-		} else if err := tx.QueryRowContext(ctx, base+`SELECT COUNT(*) FROM selected`, args...).Scan(&total); err != nil {
+		} else if err := tx.QueryRowContext(ctx, pageSQL+`SELECT COUNT(*) FROM selected`, args...).Scan(&total); err != nil {
 			return err
 		}
-		rows, err := tx.QueryContext(ctx, base+`SELECT id,state,last_event_id,title,verified,observed,
+		rows, err := tx.QueryContext(ctx, pageSQL+`SELECT id,state,last_event_id,title,verified,observed,
 			attachment_count,matching_attachments,hit FROM selected ORDER BY `+order+` LIMIT ? OFFSET ?`,
 			append(args, r.PageSize, (r.Page-1)*r.PageSize)...)
 		if err != nil {
@@ -134,6 +167,9 @@ func (s *Server) workbenchOverview(ctx context.Context, r Request, counts map[st
 		}
 		return rows.Err()
 	})
+	if errors.Is(err, taggov.ErrInvalidWorkbenchTags) {
+		return nil, err
+	}
 	if err != nil {
 		return nil, errDatabase
 	}
@@ -151,6 +187,10 @@ func (s *Server) workbenchOverview(ctx context.Context, r Request, counts map[st
 	payload["list_mode"] = r.ListMode
 	payload["attachment_total"] = attachments
 	payload["orphan_total"] = orphans
+	payload["tag_filter_version"] = workbenchTagFilterVersion
+	if filtered {
+		payload["tag_filter_applied"] = true
+	}
 	return payload, nil
 }
 

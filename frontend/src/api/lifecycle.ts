@@ -26,8 +26,9 @@ export type CleanupStatus='pending_cleanup'|'awaiting_confirmation'|'held'|'clea
 export interface CleanupTask {tenant_id:number;knowledge_base_id:string;document_id:string;title?:string;native_deleted_at?:string;first_observed_at:string;cleanup_due_at:string;status:CleanupStatus;effective_status:CleanupStatus;hold_until?:string;hold_reason?:string;retained_until?:string;can_confirm:boolean;can_cleanup_now:boolean;last_error?:string;revision:number;cleaned_at?:string}
 export interface CleanupSummary {total:number;pending:number;awaiting:number;held:number;failed:number;due_soon:number;actionable:number}
 export interface CleanupList {tasks:CleanupTask[];total:number;counts:Partial<Record<CleanupStatus,number>>;actionable:number}
-export interface Overview {counts:Record<LifecycleState,number>;total:number;page:number;page_size:number;documents:DocumentRow[];rules:ResolvedRules;rule_revision:number;can_write:boolean;cleanup?:CleanupSummary;degraded?:boolean;degraded_reason?:string;list_mode?:'main';attachment_total?:number;orphan_total?:number}
+export interface Overview {counts:Record<LifecycleState,number>;total:number;page:number;page_size:number;documents:DocumentRow[];rules:ResolvedRules;rule_revision:number;can_write:boolean;cleanup?:CleanupSummary;degraded?:boolean;degraded_reason?:string;list_mode?:'main';attachment_total?:number;orphan_total?:number;tag_filter_version?:number;tag_filter_applied?:boolean}
 export interface WorkbenchSort {by:'title'|'state'|'family'|'effective_until';order:'asc'|'desc'}
+export interface WorkbenchTagGroups {ordinary?:string[];state?:string[]}
 interface AttachmentPage {list_mode:'children'|'orphans';documents:DocumentRow[];total:number;page:number;page_size:number}
 export interface GovernanceTagHealth {ready:boolean;missing:string[];error?:string}
 export interface GovernanceOutboxHealth {pending:number;processing:number;dead:number;blocked:number;blocked_documents:number;oldest_pending_seconds:number}
@@ -39,7 +40,7 @@ export interface ReviewAlert {alert_id:string;document_id:string;review_due:stri
 export interface DependencyParent {knowledge_base_id:string;document_id:string;version_id:string;state:LifecycleState;effective_until?:string;review_due?:string}
 export interface SupplementView {revision:number;declaration_id:string;status:string;parents:string[];parent_knowledge_base_ids:string[];assessment:{configured:boolean;reason?:string;parents:DependencyParent[];review_due?:string}}
 export interface SupplementDetail {supplements:SupplementView;evaluation_status?:string}
-interface Envelope<T> {success:boolean;data:T;error?:{code:string}}
+interface Envelope<T> {success:boolean;data:T;error?:{code:string};workbench_tag_filter_version?:number}
 const base=(kb:string)=>`/api/v1/knowledge-bases/${encodeURIComponent(kb)}/lifecycle`
 async function unwrap<T>(request:Promise<unknown>):Promise<T>{
  const response=await request as Envelope<T>
@@ -65,14 +66,19 @@ function overviewRows<T extends {documents: DocumentRow[]}>(kb: string, data: T)
   }) }
 }
 
-export async function overview(kb: string, page: number, state: string, title = '', pageSize = 20, sort?: WorkbenchSort) {
+export async function overview(kb: string, page: number, state: string, title = '', pageSize = 20, sort?: WorkbenchSort, groups?: WorkbenchTagGroups) {
   const query = new URLSearchParams({page:String(page),page_size:String(pageSize),state,title})
   if (sort) {
     query.set('list_mode', 'main')
     query.set('sort_by', sort.by)
     query.set('sort_order', sort.order)
   }
-  return overviewRows(kb, await unwrap<Overview>(get(`${base(kb)}?${query}`)))
+  if (groups) query.set('tag_filter', JSON.stringify({ version: 2, groups }))
+  const response = await get(`${base(kb)}?${query}`) as Envelope<Overview>
+  const data = await unwrap<Overview>(Promise.resolve(response))
+  const supported = data.list_mode === 'main' && data.tag_filter_version === 2 && response.workbench_tag_filter_version === 2
+  if (groups && (!supported || data.tag_filter_applied !== true)) throw new Error('tag_filter_unavailable')
+  return overviewRows(kb, { ...data, tag_filter_version: supported ? 2 : undefined })
 }
 
 export async function overviewAttachments(kb: string, parent: string, page: number, title: string, pageSize = 20) {

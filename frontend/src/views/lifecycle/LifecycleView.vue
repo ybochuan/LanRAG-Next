@@ -45,6 +45,8 @@
      <t-select id="lifecycle-state-filter" v-model="filter" class="filter-state" :options="stateOptions" :aria-label="$t('workbench.list.filterState')" @update:model-value="syncListQuery" />
      <t-button variant="outline" :loading="busy" :disabled="!kb" @click="loadAll">{{ $t('workbench.common.refresh') }}</t-button>
    </div>
+   <WorkbenchTagFilters v-if="tab==='documents' && canFilterTags" :key="kb"
+     :scope="kb" :value="tagGroups" :busy="busy" @apply="applyTagGroups" />
    <div v-if="busy && tab==='documents'" class="loading" role="status">{{ $t('workbench.list.loading') }}</div>
    <template v-else-if="data || tab==='reviews'">
     <template v-if="data">
@@ -410,6 +412,7 @@ const BusinessView = defineAsyncComponent(() => import('../business/BusinessView
 const CorrectionWorkspace = defineAsyncComponent(() => import('../feedback/CorrectionWorkspace.vue'))
 const LineageView = defineAsyncComponent(() => import('../lineage/LineageView.vue'))
 const GovernanceHealthPanel = defineAsyncComponent(() => import('./GovernanceHealthPanel.vue'))
+const WorkbenchTagFilters = defineAsyncComponent(() => import('./WorkbenchTagFilters.vue'))
 const tabs=[{key:'documents',labelKey:'workbench.tabs.documents'},{key:'cleanup',labelKey:'workbench.tabs.cleanup'},{key:'reviews',labelKey:'workbench.tabs.reviews'},{key:'rules',labelKey:'workbench.tabs.rules'}] as const
 const workspaceTabs=[
   {key:'families',labelKey:'workbench.workspace.families'},
@@ -440,14 +443,17 @@ const listTab=(value:unknown):ListTab=>value==='reviews'||value==='rules'||value
 const listState=(value:unknown):api.LifecycleState|''=>states.find(state=>state===value)||''
 const listTitle=(value:unknown)=>typeof value==='string'?value:''
 const tab=ref(listTab(route.query.tab))
-const kb=ref(''),knowledgeBases=ref<{id:string;name:string}[]>([]),loadingKB=ref(true)
+const kb=ref(''),knowledgeBases=ref<{id:string;name:string;type?:string}[]>([]),loadingKB=ref(true)
 const canOpenStandaloneFeedback=computed(()=>!loadingKB.value&&!kb.value&&auth.isLoggedIn&&auth.hasRole('admin'))
 const feedbackReview=computed(()=>route.query.view==='feedback-governance'||route.query.feedbackTab==='review')
 const feedbackInboxOnly=computed(()=>!kb.value||route.query.inbox==='1')
 const standaloneFeedback=computed(()=>canOpenStandaloneFeedback.value&&workspaceView.value==='feedback-materials')
 const filter=ref(listState(route.query.state))
 const titleQuery=ref(listTitle(route.query.title))
+const tagGroups=ref<api.WorkbenchTagGroups>()
 const data=ref<api.Overview>(),busy=ref(false),error=ref('')
+const canFilterTags=computed(()=>Boolean(tagGroups.value) ||
+ (data.value?.tag_filter_version===2 && knowledgeBases.value.find(item=>item.id===kb.value)?.type!=='faq'))
 const documentPageSize=(()=>{const viewport=typeof window!=='undefined'?Number(window.innerHeight):0;return Math.max(35,Math.floor((viewport||900)/148)*5)})()
 const allDocuments=ref<api.DocumentRow[]>([]),documentTotal=ref(0),nextDocumentPage=ref(0)
 const documentPageBusy=ref(false),documentPageError=ref(''),documentScroller=ref<HTMLElement>()
@@ -789,8 +795,10 @@ async function loadOverview(){
  attachmentQueryVersion++
  attachmentPages.value=new Map()
  busy.value=true;error.value='';documentPageBusy.value=false;documentPageError.value='';nextDocumentPage.value=0
+ const sort=tab.value==='documents'?documentSort():undefined
+ const groups=sort?tagGroups.value:undefined
  try{
-  const first=await api.overview(scope,1,filter.value,titleQuery.value.trim(),documentPageSize,tab.value==='documents'?documentSort():undefined)
+  const first=await api.overview(scope,1,filter.value,titleQuery.value.trim(),documentPageSize,sort,groups)
   if(!listFence.current(token))return
   const rows=first.documents||[]
   const savedRules=ruleVersion!==ruleSnapshotVersion ? data.value : undefined
@@ -803,7 +811,7 @@ async function loadOverview(){
  }catch(e){
   if(listFence.current(token)){
    if(!ruleDirty.value && !savingRules.value)data.value=undefined
-   allDocuments.value=[];documentTotal.value=0;error.value=errorMessage(e,t)
+   allDocuments.value=[];documentTotal.value=0;error.value=groups?t('workbench.list.tagFilterFailed'):errorMessage(e,t)
   }
  }finally{if(listFence.current(token))busy.value=false}
 }
@@ -813,7 +821,7 @@ async function loadMoreDocuments(){
  const token=listFence.begin()
  documentPageBusy.value=true;documentPageError.value=''
  try{
-  const more=await api.overview(scope,page,filter.value,titleQuery.value.trim(),documentPageSize,serverDocumentList.value?documentSort():undefined)
+  const more=await api.overview(scope,page,filter.value,titleQuery.value.trim(),documentPageSize,serverDocumentList.value?documentSort():undefined,tagGroups.value)
   if(!listFence.current(token))return
   const rows=more.documents||[]
   const existing=new Set(allDocuments.value.map(row=>row.document_id))
@@ -824,6 +832,10 @@ async function loadMoreDocuments(){
  }catch{
   if(listFence.current(token))documentPageError.value=t('workbench.lifecycle.loadMoreError')
  }finally{if(listFence.current(token))documentPageBusy.value=false}
+}
+function applyTagGroups(groups?:api.WorkbenchTagGroups){
+ tagGroups.value=groups
+ void loadOverview()
 }
 function restoreExpandedAttachments(rows:api.DocumentRow[]){
  if(!serverDocumentList.value)return
@@ -1152,6 +1164,7 @@ watch(kb,()=>{
  listFence.invalidate();reviewFence.invalidate();cleanupFence.invalidate();cleanupMutationFence.invalidate();detailFence.invalidate();ruleFence.invalidate();taskCleanupFence.invalidate();taskFeedbackFence.invalidate();taskRevisionFence.invalidate()
  savingDocument.value=false;supplementBusy.value=false;childLocked.value=false;viewLocked.value=false;savingRules.value=false;ruleBase.value=undefined
  data.value=undefined;detail.value=undefined;selectedID.value='';selectedKB.value='';dateBaseline.value='';dateConflictDraft.value=undefined
+ tagGroups.value=undefined
  allDocuments.value=[];documentTotal.value=0;nextDocumentPage.value=0;documentPageBusy.value=false;documentPageError.value=''
  reviewItems.value=[];reviewsLoaded.value=false;reviewsTruncated.value=false;reviewBusy.value=false
  taskCleanupItems.value=[];taskCleanupTotal.value=0;taskCleanupPage.value=1;taskCleanupLoading.value=false;taskCleanupError.value=''

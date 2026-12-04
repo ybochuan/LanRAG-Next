@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -120,8 +121,21 @@ func (h *KnowledgeBaseHandler) ExtensionLifecycle(c *gin.Context) {
 		req.GraphMode = c.Query("mode")
 	}
 	if action == "overview" {
+		query, err := url.ParseQuery(c.Request.URL.RawQuery)
+		if err != nil {
+			lifecycleError(c, 400)
+			return
+		}
 		req.Title = c.Query("title")
 		req.ListMode, req.SortBy, req.SortOrder = c.Query("list_mode"), c.Query("sort_by"), c.Query("sort_order")
+		if filters, supplied := query["tag_filter"]; supplied {
+			if len(filters) != 1 || len(filters[0]) > 8<<10 || req.ListMode != "main" ||
+				query.Has("tag_ids") || query.Has("tag_scopes") || !json.Valid([]byte(filters[0])) {
+				lifecycleError(c, 400)
+				return
+			}
+			req.TagFilter = json.RawMessage(filters[0])
+		}
 		switch req.ListMode {
 		case "children":
 			req.DocumentID = c.Query("document_id")
@@ -273,5 +287,9 @@ func (h *KnowledgeBaseHandler) ExtensionLifecycle(c *gin.Context) {
 		lifecycleError(c, extensionbridge.ManagementStatus(err))
 		return
 	}
-	c.JSON(200, gin.H{"success": true, "data": data})
+	response := gin.H{"success": true, "data": data}
+	if action == "overview" && req.ListMode == "main" {
+		response["workbench_tag_filter_version"] = 2
+	}
+	c.JSON(200, response)
 }

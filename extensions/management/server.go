@@ -103,6 +103,7 @@ type Request struct {
 	ListMode               string                `json:"list_mode,omitempty"`
 	SortBy                 string                `json:"sort_by,omitempty"`
 	SortOrder              string                `json:"sort_order,omitempty"`
+	TagFilter              rawTagFilter          `json:"tag_filter,omitempty"`
 	GraphMode              string                `json:"graph_mode,omitempty"`
 	CanWrite               bool                  `json:"can_write"`
 	ExpectedRevision       int64                 `json:"expected_revision"`
@@ -185,6 +186,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.ExpectedRevision < 0 || len(req.DocumentID) > 128 {
+		writeError(w, 400, "invalid_request")
+		return
+	}
+	if len(req.TagFilter) != 0 && (req.Action != "overview" || req.ListMode != "main") {
 		writeError(w, 400, "invalid_request")
 		return
 	}

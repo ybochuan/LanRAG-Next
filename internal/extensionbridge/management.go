@@ -28,6 +28,7 @@ type ManagementRequest struct {
 	ListMode               string          `json:"list_mode,omitempty"`
 	SortBy                 string          `json:"sort_by,omitempty"`
 	SortOrder              string          `json:"sort_order,omitempty"`
+	TagFilter              json.RawMessage `json:"tag_filter,omitempty"`
 	GraphMode              string          `json:"graph_mode,omitempty"`
 	VersionID              string          `json:"version_id,omitempty"`
 	Query                  string          `json:"query,omitempty"`
