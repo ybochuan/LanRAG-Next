@@ -160,6 +160,26 @@
         ],
         "sha256": "02d8c0d59937e167327129850c97c03fb66772237542d4b2dda9302492171736",
         "tree_sha256": "e6d0d27a0f293d82f2ef899109c3b594e9b0b6d8ac3db621a3d184320ca935a9"
+      },
+      {
+        "id": "NATIVE-MODEL-SECRET-ISOLATION",
+        "file": "0012-builtin-model-secret-isolation.patch",
+        "source": "dfb0904d44f48a649486bd6d8b240269197e0638",
+        "owner": "Core model credentials",
+        "tests": [
+          "./internal/application/service",
+          "./internal/handler",
+          "./internal/middleware",
+          "./internal/models/api",
+          "./internal/models/chat",
+          "./internal/models/providers",
+          "./internal/models/runtime",
+          "./internal/models/vlm",
+          "./internal/router",
+          "./internal/types"
+        ],
+        "sha256": "8fbe6cb242d205a3d768ce4d358d8e6f1ba333eeaab7b8e98076aaaaf9ecc2d4",
+        "tree_sha256": "62f414ecb2b2dfad752e2798173da00feb10181f360bfb975d3bbab7337d537c"
       }
     ]
   }
