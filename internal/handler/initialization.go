@@ -1805,6 +1805,25 @@ type ModelTestRequest struct {
 	ModelID string `json:"modelId,omitempty"`
 }
 
+// canTestWorkspaceModels reports whether the caller holds workspace Admin+
+// authority (rather than passing AdminOrSystemAdmin solely as a SystemAdmin
+// editing a platform built-in model from a non-Admin workspace role).
+func (h *InitializationHandler) canTestWorkspaceModels(ctx context.Context) bool {
+	if types.IsSystemAdminBuiltinOnlyFromContext(ctx) {
+		return false
+	}
+	if _, ok := types.TenantAPIKeyScopeFromContext(ctx); ok {
+		return true
+	}
+	if types.CallerFromContext(ctx).Role.HasPermission(types.TenantRoleAdmin) {
+		return true
+	}
+	if middleware.IsCrossTenantSuperuser(ctx, h.config) {
+		return true
+	}
+	return h.config == nil || !h.config.Tenant.IsRBACEnforced()
+}
+
 // fillSecretsFromStoredModel mutates req in place: if req.ModelID is set
 // and a secret field on the request is empty, the corresponding value from
 // the stored (and decrypted) model is copied in. The stored ExtraConfig is
@@ -1813,26 +1832,51 @@ type ModelTestRequest struct {
 // apply to the connection test exactly as they apply to real traffic, and
 // the frontend only sends extraConfig when the user actively edits it.
 // Non-empty request values are always preferred — they represent the user
-// actively typing a new key they want to verify. Missing or inaccessible
-// model is treated as a no-op (the connection test will fail downstream
-// with a clearer "missing apiKey" error than we could produce here).
-func (h *InitializationHandler) fillSecretsFromStoredModel(ctx context.Context, req *ModelTestRequest) {
-	if req == nil || req.ModelID == "" {
-		return
+// actively typing a new key they want to verify.
+//
+// Platform built-in models belong to system administrators; non-system-admins
+// must never substitute built-in credentials into an arbitrary test request
+// (otherwise a workspace admin could redirect BaseURL and exfiltrate platform
+// APIKey / AppSecret / secret extra_config). Missing or inaccessible tenant
+// models remain a no-op for workspace admins so downstream validation reports
+// the missing key.
+func (h *InitializationHandler) fillSecretsFromStoredModel(
+	ctx context.Context, req *ModelTestRequest,
+) (*types.Model, error) {
+	if req == nil || req.ModelID == "" || h.modelService == nil {
+		if !h.canTestWorkspaceModels(ctx) {
+			return nil, errors.NewForbiddenError("only workspace administrators can test workspace models")
+		}
+		return nil, nil
 	}
-	// A request that already carries every secret needs no lookup — but a
-	// secret stored in extra_config (LKEAP / Volcengine secret_key) is
-	// redacted by GET, so "extraConfig is present" does not mean it is
-	// complete.
-	if req.APIKey != "" && req.AppSecret != "" && req.ExtraConfig != nil && req.Spec != nil &&
-		dto.HasAllSecretExtras(req.Provider, req.BaseURL, req.ExtraConfig) {
-		return
-	}
+	// The stored row is resolved before the "request already carries every
+	// secret" shortcut: a request pointing at a platform built-in model must be
+	// rejected even when all credential fields are filled in, otherwise a
+	// workspace admin could skip the built-in ownership check by supplying
+	// dummy values. A secret stored in extra_config (LKEAP / Volcengine
+	// secret_key) is redacted by GET, so "extraConfig is present" does not mean
+	// it is complete.
 	stored, err := h.modelService.GetModelByID(ctx, req.ModelID)
 	if err != nil || stored == nil {
+		if !h.canTestWorkspaceModels(ctx) {
+			return nil, errors.NewForbiddenError("only workspace administrators can test workspace models")
+		}
 		logger.Warnf(ctx, "test-connection: stored model %s not found, leaving secrets empty: %v",
 			utils.SanitizeForLog(req.ModelID), err)
-		return
+		return nil, nil
+	}
+	if stored.IsBuiltin {
+		if !types.IsSystemAdminFromContext(ctx) {
+			logger.Warnf(ctx, "test-connection: non-system-admin attempted to test builtin model %s",
+				utils.SanitizeForLog(req.ModelID))
+			return nil, errors.NewForbiddenError("only system administrators can test builtin models")
+		}
+	} else if !h.canTestWorkspaceModels(ctx) {
+		return nil, errors.NewForbiddenError("only workspace administrators can test workspace models")
+	}
+	if req.APIKey != "" && req.AppSecret != "" && req.ExtraConfig != nil && req.Spec != nil &&
+		dto.HasAllSecretExtras(req.Provider, req.BaseURL, req.ExtraConfig) {
+		return stored, nil
 	}
 	if req.Spec == nil && req.Provider == stored.Parameters.Provider {
 		req.Spec = stored.Parameters.Spec
@@ -1852,6 +1896,7 @@ func (h *InitializationHandler) fillSecretsFromStoredModel(ctx context.Context, 
 		dto.VendorRef{Provider: stored.Parameters.Provider, BaseURL: stored.Parameters.BaseURL},
 		dto.VendorRef{Provider: req.Provider, BaseURL: req.BaseURL},
 	)
+	return stored, nil
 }
 
 // RemoteModelCheckRequest 兼容旧 swagger 定义。
@@ -1920,6 +1965,41 @@ func (h *InitializationHandler) resolveTenantWeKnoraCloudCreds(ctx context.Conte
 	return creds.AppID, creds.AppSecret, true
 }
 
+// resolveTestWeKnoraCloudCreds resolves WeKnoraCloud AppID/AppSecret for a
+// model connection test. The stored row's own credentials take precedence;
+// falling back to the active workspace's WeKnoraCloud credentials is restricted
+// to non-builtin workspace tests by callers with workspace Admin+ authority so
+// a built-in test never sends or exfiltrates the active workspace's AppSecret.
+func (h *InitializationHandler) resolveTestWeKnoraCloudCreds(
+	ctx context.Context, stored *types.Model, model *types.Model,
+) (string, string, bool) {
+	if model.Parameters.Provider != providers.WeKnoraCloudID {
+		return "", "", true
+	}
+	var appID string
+	if stored != nil {
+		appID = stored.Parameters.AppID
+	}
+	appSecret := decryptModelAppSecret(model.Parameters.AppSecret)
+	if appID != "" && appSecret != "" {
+		return appID, appSecret, true
+	}
+	if (stored != nil && stored.IsBuiltin) || !h.canTestWorkspaceModels(ctx) {
+		return appID, appSecret, true
+	}
+	tenantAppID, tenantAppSecret, ok := h.resolveTenantWeKnoraCloudCreds(ctx)
+	if !ok {
+		return "", "", false
+	}
+	if appID == "" {
+		appID = tenantAppID
+	}
+	if appSecret == "" {
+		appSecret = tenantAppSecret
+	}
+	return appID, appSecret, true
+}
+
 // CheckRemoteModel godoc
 // @Summary      检查远程模型
 // @Description  检查远程API模型连接是否正常
@@ -1943,7 +2023,11 @@ func (h *InitializationHandler) CheckRemoteModel(c *gin.Context) {
 		c.Error(errors.NewBadRequestError(err.Error()))
 		return
 	}
-	h.fillSecretsFromStoredModel(ctx, &req)
+	stored, err := h.fillSecretsFromStoredModel(ctx, &req)
+	if err != nil {
+		c.Error(err)
+		return
+	}
 
 	if req.ModelName == "" || req.BaseURL == "" {
 		logger.Error(ctx, "Model name and base URL are required")
@@ -1956,14 +2040,14 @@ func (h *InitializationHandler) CheckRemoteModel(c *gin.Context) {
 		c.Error(errors.NewBadRequestError(utils.FormatSSRFError("Base URL", req.BaseURL, err)))
 		return
 	}
-	appID, appSecret, ok := h.resolveTenantWeKnoraCloudCreds(ctx)
+
+	model := h.buildTestModel(&req, types.ModelTypeKnowledgeQA, types.ModelSourceRemote)
+	appID, appSecret, ok := h.resolveTestWeKnoraCloudCreds(ctx, stored, model)
 	if !ok {
 		logger.Error(ctx, "Tenant info not found")
 		c.Error(errors.NewBadRequestError("空间信息未找到"))
 		return
 	}
-
-	model := h.buildTestModel(&req, types.ModelTypeKnowledgeQA, types.ModelSourceRemote)
 	available, message := h.checkChatModelConnection(ctx, model, appID, appSecret)
 
 	logger.Infof(ctx, "Remote model check completed, available: %v, message: %s", available, message)
@@ -2000,7 +2084,11 @@ func (h *InitializationHandler) TestEmbeddingModel(c *gin.Context) {
 		c.Error(errors.NewBadRequestError(err.Error()))
 		return
 	}
-	h.fillSecretsFromStoredModel(ctx, &req)
+	stored, err := h.fillSecretsFromStoredModel(ctx, &req)
+	if err != nil {
+		c.Error(err)
+		return
+	}
 	if req.Source == "" {
 		req.Source = string(types.ModelSourceRemote)
 	}
@@ -2030,14 +2118,13 @@ func (h *InitializationHandler) TestEmbeddingModel(c *gin.Context) {
 		}
 	}
 
-	appID, appSecret, ok := h.resolveTenantWeKnoraCloudCreds(ctx)
+	model := h.buildTestModel(&req, types.ModelTypeEmbedding, types.ModelSourceRemote)
+	appID, appSecret, ok := h.resolveTestWeKnoraCloudCreds(ctx, stored, model)
 	if !ok {
 		logger.Error(ctx, "Tenant info not found")
 		c.Error(errors.NewBadRequestError("空间信息未找到"))
 		return
 	}
-
-	model := h.buildTestModel(&req, types.ModelTypeEmbedding, types.ModelSourceRemote)
 	emb, err := embedding.NewEmbedder(embedding.ConfigFromModel(model, appID, appSecret), h.pooler, h.ollamaService)
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{"model": utils.SanitizeForLog(req.ModelName)})
@@ -2196,7 +2283,11 @@ func (h *InitializationHandler) CheckRerankModel(c *gin.Context) {
 		c.Error(errors.NewBadRequestError(err.Error()))
 		return
 	}
-	h.fillSecretsFromStoredModel(ctx, &req)
+	stored, err := h.fillSecretsFromStoredModel(ctx, &req)
+	if err != nil {
+		c.Error(err)
+		return
+	}
 
 	if req.ModelName == "" || req.BaseURL == "" {
 		logger.Error(ctx, "Model name and base URL are required")
@@ -2210,14 +2301,13 @@ func (h *InitializationHandler) CheckRerankModel(c *gin.Context) {
 		return
 	}
 
-	appID, appSecret, ok := h.resolveTenantWeKnoraCloudCreds(ctx)
+	model := h.buildTestModel(&req, types.ModelTypeRerank, types.ModelSourceRemote)
+	appID, appSecret, ok := h.resolveTestWeKnoraCloudCreds(ctx, stored, model)
 	if !ok {
 		logger.Error(ctx, "Tenant info not found")
 		c.Error(errors.NewBadRequestError("空间信息未找到"))
 		return
 	}
-
-	model := h.buildTestModel(&req, types.ModelTypeRerank, types.ModelSourceRemote)
 	// LKEAP and Volcengine rerank sign with a key pair stored on the row
 	// itself, not with the tenant's WeKnora Cloud credentials.
 	if p := model.Parameters.Provider; p == providers.LkeapID || p == providers.VolcengineID {
@@ -2260,7 +2350,10 @@ func (h *InitializationHandler) CheckASRModel(c *gin.Context) {
 		c.Error(errors.NewBadRequestError(err.Error()))
 		return
 	}
-	h.fillSecretsFromStoredModel(ctx, &req)
+	if _, err := h.fillSecretsFromStoredModel(ctx, &req); err != nil {
+		c.Error(err)
+		return
+	}
 
 	if req.ModelName == "" || req.BaseURL == "" {
 		logger.Error(ctx, "Model name and base URL are required for ASR check")
