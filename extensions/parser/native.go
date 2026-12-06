@@ -60,7 +60,7 @@ func NewNativeHandler(cfg NativeConfig) (*NativeHandler, error) {
 		return nil, errors.New("invalid parser bulk timeout")
 	}
 	u, err := url.Parse(cfg.UpstreamURL)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil || (u.Path != "" && u.Path != "/") || u.RawPath != "" || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || strings.TrimSpace(cfg.ArtifactRoot) == "" || len(cfg.APIKey) < 16 || len(cfg.APIKey) > 256 || strings.IndexFunc(cfg.APIKey, func(r rune) bool { return r <= 32 || r >= 127 }) >= 0 || len(cfg.Scopes) == 0 || len(cfg.Scopes) > 1000 {
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil || (u.Path != "" && u.Path != "/") || u.RawPath != "" || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || strings.TrimSpace(cfg.ArtifactRoot) == "" || len(cfg.APIKey) < 16 || len(cfg.APIKey) > 256 || strings.IndexFunc(cfg.APIKey, func(r rune) bool { return r <= 32 || r >= 127 }) >= 0 || len(cfg.Scopes) > 1000 {
 		return nil, errors.New("invalid native parser configuration")
 	}
 	h := &NativeHandler{cfg: cfg, auth: sha256.Sum256([]byte("Bearer " + cfg.APIKey)), documents: map[nativeIdentity]*ScopeProxy{}, allowed: map[ScopeIdentity]bool{}}

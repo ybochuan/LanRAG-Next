@@ -309,6 +309,7 @@ R-01 本轮增量通过 Windows 双进程 WAL 兼容测试及候选的 Shared �
 | M4／进行中：后台关联已接线，跨库关系与补充首刀完成 | 同库amends/interprets声明、related_to候选/确认/撤销、双向active/当前版本过滤并联合T3 supplements；schema 30 新增跨库规范性关系（amends/interprets、经二次确认的related_to），跨库关键边独立表，管理API和前端支持目标知识库。关系声明/确认/撤销同事务写关系标签 Outbox，`gov:relation:<edge_type>` 由 Projector 按当前 active 关系重算。schema 31 新增跨库 supplements（cross parents/edges/edge facts），依赖评估、关系查询、`relations-cross` 图和 MCP notices 覆盖同库与跨库声明。MCP消费完善、按库标定与Agentic/Graph预算待做；跨库Graph（relations-cross）已实现。 | 用户2026-11-02业务冲刺授权、2026-11-12跨库关系开工及2026-11-13跨库补充授权；`extensions/business/related.go`、`extensions/lineage/supplements.go`、管理薄转发；见业务验收记录。精确率/召回率不以合成用例冒充，GraphRAG保持关闭。 | 接原生MCP、标注数据可用、更多GraphRAG预算或跨库权限扩展时重审。 |
 | M5／进行中：后台反馈与manual发布已接线 | 管理反馈→审批/冷静期→指导→修订提案→原生Markdown创建/索引→supersedes/旧文档停用；Saga先对账、治理+audit同事务。真实问答事件、guidance预算注入、抽样复核、binary正式文件、family投影和UI待做。 | 架构B/C/D；真实Core/Host业务E2E与SQLite并发/审计故障/未知ACK测试；`extensions/business/{feedback,revision,native}.go`，schema11。 | 详见新增细分条目；不据本批声明M5或M2整体验收完成。 |
 | M6／可视化提前进行中 | 单库血缘图首版已接通，opaque mDNS、认证能力查询、静态节点回退及其余运维／评估 UI 继续按规划推进。 | 用户2026-11-05明确提前启动M6-b；架构11/13/15。 | 单库血缘验收见M6-B；公开网络、跨库或新增权限范围时重审。 |
+| WIN-UNINSTALL-PURGE／进行中（源码、合成脚本与卸载器变体验证通过，交互流程与独立环境待验） | 卸载器新增默认不勾选的可选数据清理：勾选并二次确认后只清理当前用户 `%LOCALAPPDATA%\LanRAG Lite`，目录内备份与程序文件保留；静默卸载、覆盖升级和未勾选一律不清理；路径异常、目录联接、程序运行或文件占用时停止并提示原因，不强杀进程。 | 源码 `deploy/windows-lite.nsi`、`deploy/windows-lite-purge-user-data.ps1`；`makensis 3.10-2` 编译退出 0、警告 0 行；合成数据脚本 11 项与卸载器测试变体 15 项全部通过，真实 profile 只读比对未变。[本轮证据](docs/evidence/windows-uninstall-data-purge-2026-12-06.md)。 | 在专用 Windows 测试账户或 VM 上完成交互卸载（默认不勾选、确认后清理、取消保留）与真实删除验收后结项。 |
 
 ## 细分实施任务：文件、验证与依赖
 
@@ -625,3 +626,31 @@ M2边界：本批没有新增原生补丁，没有接入active检索过滤，也
 | 任务／状态 | 期望结果＋文件 | 依据 | 验证及何时重新审视 |
 |---|---|---|---|
 | BUG-KB-CHAT-EMPTY／已修复并生产验证 | 整库聊天在 `before_retrieve` 前枚举原生授权文档；`guardPromptResults` 把空 `KnowledgeIDs` 视为无文档级限制。文件：`internal/application/service/chat_pipeline/{search_parallel,governance}.go`。 | 用户报告 `hybrid-search` 返回 50 条而 `chunk_search_parallel` 返回 `search_nothing`，要求排查阈值、改写与原始召回。 | 实测原始召回 30 条、策略放行 64/75、合并 14、进入提示词 13，回答带原生 kb 引用。阈值与改写均非原因；`rerank_threshold` 未参与。证据见[`docs/evidence/knowledge-chat-search-nothing-2026-11-16.md`](docs/evidence/knowledge-chat-search-nothing-2026-11-16.md)。枚举上限 200，超限与标签范围继续 fail-closed。 |
+## 全库纳管与接管窗口（2026-12-06）
+
+依据用户 2026-12-06 指令：新增默认关闭的「纳管本租户全部有治理写权限的文档库」开关，Host 运行期轮询、去抖，范围变化才串行重绑并只重启 Host 子进程；补齐「建库后立即导入」的接管窗口；先在夹具与隔离环境验证再上日用 Windows Lite。本轮不修改 `internal/`，不提交、不推送。
+
+| 任务／状态 | 期望结果＋文件 | 依据／验证 | 何时重新审视 |
+|---|---|---|---|
+| ALL-KB-TAKEOVER／已实现并实机通过 | `cmd/desktop/agentrag/host.go`、`core.go`、`scope_test.go`：`AGENTRAG_NATIVE_TAG_ALL_DOCUMENT_KBS=1` 时纳管本租户全部可治理（创建者或租户 owner/admin）文档库，默认关闭时沿用原白名单行为；`AGENTRAG_HOST_POLL_INTERVAL` 可调轮询间隔（默认 2s）。连续 2 次一致快照才动作；范围变化才串行重绑：签新密钥并原子持久化 → 停旧 Host → 换范围 → 撤销旧密钥 → 重启子进程；重绑失败：纯扩容只退避并保留旧范围与旧密钥；撤权或范围收缩则停旧子进程、撤销旧密钥并退避重试（`agentrag_scope_suspended`／`agentrag_scope_resumed`）；范围为空停子进程；查询失败不改不撤。新增报告码 `agentrag_scope_changed`（含 `elapsed_ms`/`host_down_ms`）、`agentrag_scope_rebind_failed`、`agentrag_scope_suspended`、`agentrag_scope_resumed`、`agentrag_scope_empty`、`agentrag_scope_query_failed`、`agentrag_parser_scopes_empty`。 | 门禁：`gofmt -l cmd/desktop/agentrag` 无输出，`go build -mod=readonly ./cmd/desktop/agentrag`、`go vet -mod=readonly ./cmd/desktop/agentrag`、`go test -mod=readonly ./cmd/desktop/agentrag/... -count=1` 均退出 0（18 例）。实机：0.04s 内连续建 3 个文档库只触发一次重绑（`elapsed_ms=2016`、`host_down_ms=11`）；FAQ 库触发重绑但不建治理目录（标签 0），3 个文档库各得 8 个 gov 标签；删 4 个夹具库后一次重绑（`host_down_ms=9`），列表只剩主库且主库 13 篇、附件缺标签 0。 | Core 建库通知、租户角色或 API Key 能力矩阵变化时；当前依赖 2s 轮询，接管延迟随轮询与去抖变化。 |
+| TAKEOVER-WINDOW／已实机通过（时序相关） | `extensions/host/native_tags.go`、`extensions/host/application.go`、`extensions/taggov/attachment_backfill.go`、`extensions/weknora/attachment_ownership.go`、`extensions/parser/native.go`：纳管后按已确认归属幂等补 `gov:family:attachment`（只认 `metadata.is_attachment=true`、父文档在库内且身份字段合法；未确认只计数、不写不排队），失败写 `ext_attachment_tag_tasks` 待办并可在任务中心重试/忽略；解析范围为空改为 deny-all，不再导致 Host 启动失败。 | 实机 2026-12-06 20:35：建库后 0.02s 立即上传 `annex-04.docx`，4.17s 完成接管（`agentrag_scope_changed elapsed_ms=2015 host_down_ms=9`），文档 12.2s 解析 completed，主件 `gov:state:active`，其图片附件带 `gov:family:attachment` + `gov:state:active`，outbox 8 done、待办 0、mapping 8，未点手动重试；接管后再导入 6.0s 落齐。清理测试库期间出现一次 `reconciliation_failed code=upstream_http_error consecutive=1`（删除竞态），重绑后未再出现。 | 解析队列、附件抽取或轮询间隔变化时；首批导入是否落空取决于接管耗时与解析启动的相对顺序，本轮通过不构成时序保证。 |
+| TAKEOVER-TIMING／受控时序已通过（2026-12-06） | `extensions/taggov/attachment_backfill.go`：补标成功后把纳管前遗留的 `ext_attachment_tag_tasks(pending)` 置 `applied`，任务中心不再残留待办。 | `tmp/takeover-timing.py` 受控时序：开关 0 时解析完成（12.1 s）并建立父件与图片附件归属，库内治理标签 0、mapping 0、outbox pending 2、待办 pending 1；开关 1 重启后 3.2 s 补齐 8 个治理标签、附件标签 1/1、父件 `gov:state:active` + 人工标签、outbox done 4、待办 applied 1、文档 ID 未变；再重启幂等（关系 4→4、重复 0、人工标签保留）。证据见 `docs/evidence/attachment-takeover-window-2026-12-06.md`。 | 补标范围、任务表结构或接管初始化顺序变化时。 |
+| DEAUTH-SCOPE／夹具已覆盖（2026-12-06，失败即停） | `cmd/desktop/agentrag/host.go`（`narrowed`／`resumeNarrowed`）、`scope_test.go`：`TestDeauthorizedLibraryLeavesGovernedScope`、`TestDeauthorizationRebindFailureSuspendsOldHost`。现有 API Key 检查不按角色重判（`internal/middleware/api_key_gate.go:14-37`、`internal/router/rbac.go:568-580`），因此撤权或范围收缩且签新密钥失败时改为失败即停：停旧子进程、撤销旧密钥、报 `agentrag_scope_suspended`，退避重试重绑，成功报 `agentrag_scope_resumed` 并重启子进程；纯扩容失败仍保留旧子进程与旧密钥。 | 库仍存在但创建者转走 → 一次重绑后 `spec.ids` 保留该库，`tagScope`／`parserIDs` 与子进程环境移除它；签密钥失败 → `stop:1`＋`revoke:1`＋`agentrag_scope_suspended`，放开后 `create:2`＋`agentrag_scope_resumed`＋`start:2`，仍在授权内的库继续工作（解析范围保留）。实机撤权仍待第二账号。 | 角色判定（`mayGovern`）或 API Key 能力矩阵变化时。 |
+
+未通过／未验证：
+
+- 「撤权但库仍存在」的真实机用例未做：单 owner 账号无法自我降权。夹具已补两条（撤权后从治理／解析范围移除且密钥范围保留、撤权且签密钥失败时先停旧 Host 并撤销旧密钥再重试），另有删库收缩实测；多用户角色降权待有第二账号的环境补验。
+- 失败即停已于 2026-12-06 21:09 部署到日用机：候选 `LanRAG Desktop.exe`（456,754,046 B，sha256 `E80B178229640BB5A88B559F7DA77DE9818E9D4E4E222CCD27ED424E846F25A9`）经 `LanRAG Lite.exe` 启动器重启后安装哈希一致，Core `/health` 200、bridge `ok`、`/readyz` ready，`agentrag_mcp_ready` 已出现；旧版备份 `LanRAG Desktop.exe.bak-20261206-210905`；本地模型未启动（由用户自行启动）。实机撤权仍未验。
+- 「原有人工标签保留」有两份证据：主库 10 个附件（`上门服务`／`公司业务` 与 `gov:family:attachment`、`gov:state:active` 共存）、受控时序测试库（人工标签 `manual-keep-*` 在接管后与 `gov:state:active` 共存，重启后仍在）。
+- PENDING-PARSE-RECOVERY（待办，2026-12-06）：解析失败不会自动恢复——旧测试库 4 篇因本地 embedding 未启动而失败（`embedding: send request: Post "http://127.0.0.1:8081/v1/embeddings" ...`），模型恢复后仍为 `failed`，需重新上传；这不是扩展侧漏标，但没有自动重试。
+- 观察项：清理测试库期间出现过一次 `reconciliation_failed code=upstream_http_error consecutive=1`（删除竞态），重绑后未再出现；持续出现再单独定位。
+- 未运行 `go test -race` 与真实 2s 节奏压测；未在干净 Windows/VM 上做首装与覆盖升级验收。
+
+回滚点：
+
+- 程序：`LanRAG Desktop.exe.bak-20261206-195201`（456,686,959 B，基线 `145a93dab`）、`extension-host.exe.bak-20261206-200725`（28,557,312 B）、`extension-host.exe.bak-20261206-204817`（28,612,608 B，最新）、`resources\web.bak-20261206-183510`，均在安装目录 `C:\Users\ybochuan\AppData\Local\Programs\LanRAG Lite`。
+- 配置：`C:\Users\ybochuan\AppData\Local\LanRAG Lite\.env.lite.bak-20261206-163533`（407 B）；当前 `.env.lite` 含 `AGENTRAG_NATIVE_TAG_GOVERNANCE=1`、`AGENTRAG_NATIVE_TAG_KB_IDS=bf97d19f-1043-40c4-a74f-7b004e8c8f1b`、`AGENTRAG_NATIVE_TAG_ALL_DOCUMENT_KBS=1`。
+- 数据：`C:\Users\ybochuan\AppData\Local\LanRAG Lite.bak-20261206-204817`（434 文件，93,099,028 B，最新）、`.bak-20261206-200725`（418 文件，82,568,063 B）。
+- 关闭开关即回到白名单模式：把 `AGENTRAG_NATIVE_TAG_ALL_DOCUMENT_KBS` 改为 `0` 或删除该行，经 `LanRAG Lite.exe` 重启一次桌面端。
+
+部署注意：把前端构建产物覆盖到安装目录 `resources\web` 后，必须重新向 `resources\web\config.js` 追加 `window.__RUNTIME_CONFIG__ = { ...window.__RUNTIME_CONFIG__, LANRAG_LITE_PRODUCT: true };`（等价于 `scripts/build-windows-lite.ps1` 的步骤），否则「模型进程管理」会退回需要本机访问令牌的浏览器模式。

@@ -17,6 +17,8 @@ import (
 type coreClient struct {
 	base, setup, token string
 	tenant             uint64
+	userID             string
+	admin              bool
 	http               *http.Client
 }
 
@@ -67,13 +69,21 @@ func (c *coreClient) request(ctx context.Context, method, path string, body any,
 	return nil
 }
 
+type kbRow struct {
+	ID        string `json:"id"`
+	Tenant    uint64 `json:"tenant_id"`
+	Type      string `json:"type"`
+	Creator   string `json:"creator_id"`
+	Temporary bool   `json:"is_temporary"`
+}
+
 type kbList struct {
-	Success bool `json:"success"`
-	Data    []struct {
-		ID     string `json:"id"`
-		Tenant uint64 `json:"tenant_id"`
-		Type   string `json:"type"`
-	} `json:"data"`
+	Success bool    `json:"success"`
+	Data    []kbRow `json:"data"`
+}
+
+func validKBID(id string) bool {
+	return id != "" && !strings.ContainsAny(id, ",\r\n")
 }
 
 func (l kbList) ids(tenant uint64) ([]string, error) {
@@ -83,7 +93,7 @@ func (l kbList) ids(tenant uint64) ([]string, error) {
 	var ids []string
 	for _, kb := range l.Data {
 		if kb.Tenant == tenant {
-			if kb.ID == "" || strings.ContainsAny(kb.ID, ",\r\n") {
+			if !validKBID(kb.ID) {
 				return nil, errors.New("invalid knowledge base returned by Core")
 			}
 			ids = append(ids, kb.ID)
@@ -93,10 +103,27 @@ func (l kbList) ids(tenant uint64) ([]string, error) {
 	return slices.Compact(ids), nil
 }
 
-func (c *coreClient) scope(ctx context.Context) (uint64, []string, []string, error) {
+// scopeSnapshot is one consistent view of the desktop account's knowledge bases.
+type scopeSnapshot struct {
+	Tenant     uint64
+	IDs        []string // every knowledge base of the tenant: the Host key scope
+	Documents  []string // document knowledge bases of the tenant
+	Authorized []string // document knowledge bases this account may govern
+}
+
+// mayGovern mirrors Core's OwnedKBOrAdmin rule: the creator may govern its own
+// knowledge base, everybody else needs an owner or admin tenant role.
+func (c *coreClient) mayGovern(kb kbRow) bool {
+	if c.userID != "" && kb.Creator == c.userID {
+		return true
+	}
+	return c.admin
+}
+
+func (c *coreClient) snapshot(ctx context.Context) (scopeSnapshot, error) {
 	if c.token == "" {
 		if err := c.login(ctx); err != nil {
-			return 0, nil, nil, err
+			return scopeSnapshot{}, err
 		}
 	}
 	var list kbList
@@ -105,25 +132,47 @@ func (c *coreClient) scope(ctx context.Context) (uint64, []string, []string, err
 		if errors.As(err, &status) && status.code == http.StatusUnauthorized {
 			c.token = ""
 		}
-		return 0, nil, nil, err
+		return scopeSnapshot{}, err
 	}
 	ids, err := list.ids(c.tenant)
-	var documents []string
+	if err != nil {
+		return scopeSnapshot{}, err
+	}
+	snap := scopeSnapshot{Tenant: c.tenant, IDs: ids}
 	for _, kb := range list.Data {
-		if kb.Tenant == c.tenant && kb.Type == "document" {
-			documents = append(documents, kb.ID)
+		if kb.Tenant != c.tenant || kb.Type != "document" || kb.Temporary || !validKBID(kb.ID) {
+			continue
+		}
+		snap.Documents = append(snap.Documents, kb.ID)
+		if c.mayGovern(kb) {
+			snap.Authorized = append(snap.Authorized, kb.ID)
 		}
 	}
-	slices.Sort(documents)
-	return c.tenant, ids, slices.Compact(documents), err
+	slices.Sort(snap.Documents)
+	snap.Documents = slices.Compact(snap.Documents)
+	slices.Sort(snap.Authorized)
+	snap.Authorized = slices.Compact(snap.Authorized)
+	return snap, nil
+}
+
+// scope keeps the pre-switch contract for callers that only need the key scope
+// and the tenant document libraries.
+func (c *coreClient) scope(ctx context.Context) (uint64, []string, []string, error) {
+	snap, err := c.snapshot(ctx)
+	return snap.Tenant, snap.IDs, snap.Documents, err
 }
 
 func (c *coreClient) login(ctx context.Context) error {
 	var login struct {
 		Token string `json:"token"`
 		User  struct {
+			ID     string `json:"id"`
 			Tenant uint64 `json:"tenant_id"`
 		} `json:"user"`
+		Memberships []struct {
+			Tenant uint64 `json:"tenant_id"`
+			Role   string `json:"role"`
+		} `json:"memberships"`
 	}
 	if err := c.request(ctx, http.MethodPost, "/auth/auto-setup", nil, nil, &login); err != nil {
 		return err
@@ -131,7 +180,13 @@ func (c *coreClient) login(ctx context.Context) error {
 	if login.Token == "" || login.User.Tenant == 0 {
 		return errors.New("desktop authentication did not return a local tenant")
 	}
-	c.token, c.tenant = login.Token, login.User.Tenant
+	c.token, c.tenant, c.userID = login.Token, login.User.Tenant, login.User.ID
+	c.admin = false
+	for _, m := range login.Memberships {
+		if m.Tenant == c.tenant && (m.Role == "owner" || m.Role == "admin") {
+			c.admin = true
+		}
+	}
 	return nil
 }
 
@@ -157,7 +212,18 @@ func (c *coreClient) bind(ctx context.Context, saved *state, tenant uint64, ids 
 			}
 		}
 	}
+	if err := c.issueKey(ctx, saved, tenant, ids); err != nil {
+		return false, err
+	}
+	return true, nil
+}
 
+// issueKey always mints a fresh scoped key. The runtime rebind uses it so the
+// running child keeps its old credential until it has been stopped.
+func (c *coreClient) issueKey(ctx context.Context, saved *state, tenant uint64, ids []string) error {
+	if tenant == 0 || len(ids) == 0 || len(ids) > 1000 {
+		return errors.New("desktop Host needs an explicit knowledge base scope")
+	}
 	var created struct {
 		Success bool `json:"success"`
 		Data    struct {
@@ -171,13 +237,13 @@ func (c *coreClient) bind(ctx context.Context, saved *state, tenant uint64, ids 
 		"knowledge_base_ids": ids, "capabilities": []string{"retrieve", "ingest", "manage_kbs"},
 	}
 	if err := c.request(ctx, http.MethodPost, path, input, nil, &created); err != nil {
-		return false, err
+		return err
 	}
 	if !created.Success || created.Data.ID == 0 || created.Data.Key == "" {
-		return false, errors.New("Core did not confirm the scoped Host key")
+		return errors.New("Core did not confirm the scoped Host key")
 	}
 	saved.APIKey, saved.KeyID, saved.Tenant, saved.KBs = created.Data.Key, created.Data.ID, tenant, ids
-	return true, nil
+	return nil
 }
 
 func (c *coreClient) revoke(ctx context.Context, saved state) error {
