@@ -1087,9 +1087,11 @@ func (r *knowledgeRepository) SearchKnowledge(
 			case "xls":
 				aliases = []string{"%.xlsx"}
 			case "docx":
-				aliases = []string{"%.doc"}
+				aliases = []string{"%.doc", "%.wps"}
 			case "doc":
-				aliases = []string{"%.docx"}
+				aliases = []string{"%.docx", "%.wps"}
+			case "wps":
+				aliases = []string{"%.docx", "%.doc"}
 			case "jpg":
 				aliases = []string{"%.jpeg", "%.png"}
 			case "jpeg":
@@ -1207,9 +1209,11 @@ func (r *knowledgeRepository) SearchKnowledgeInScopes(
 			case "xls":
 				aliases = []string{"%.xlsx"}
 			case "docx":
-				aliases = []string{"%.doc"}
+				aliases = []string{"%.doc", "%.wps"}
 			case "doc":
-				aliases = []string{"%.docx"}
+				aliases = []string{"%.docx", "%.wps"}
+			case "wps":
+				aliases = []string{"%.docx", "%.doc"}
 			case "jpg":
 				aliases = []string{"%.jpeg", "%.png"}
 			case "jpeg":
