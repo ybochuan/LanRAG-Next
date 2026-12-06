@@ -180,6 +180,27 @@
         ],
         "sha256": "8fbe6cb242d205a3d768ce4d358d8e6f1ba333eeaab7b8e98076aaaaf9ecc2d4",
         "tree_sha256": "62f414ecb2b2dfad752e2798173da00feb10181f360bfb975d3bbab7337d537c"
+      },
+      {
+        "id": "NATIVE-KINGSOFT-WPS-FORMATS",
+        "file": "0013-kingsoft-wps-formats.patch",
+        "source": "9fff61f7be2fd67bd001fb665428c61544f6d592",
+        "owner": "Core document parsing",
+        "tests": [
+          "./internal/application/repository",
+          "./internal/application/service",
+          "./internal/datasource/connector/confluence",
+          "./internal/datasource/connector/feishu/core",
+          "./internal/datasource/connector/gitlab",
+          "./internal/handler",
+          "./internal/handler/session",
+          "./internal/infrastructure/docparser",
+          "./internal/infrastructure/docparser/anydoc",
+          "./internal/types",
+          "./internal/utils"
+        ],
+        "sha256": "f4176b0c4d0f56b4b2bb8c17bf5c8d9897406c32d8fd0c72870ef5a337641702",
+        "tree_sha256": "45258f5e09e1eb9c3a86b1e0cf55e1eda4960feeaabfc76274b056d9f21efaec"
       }
     ]
   }

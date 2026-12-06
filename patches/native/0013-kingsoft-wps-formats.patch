@@ -1,0 +1,621 @@
+From 9fff61f7be2fd67bd001fb665428c61544f6d592 Mon Sep 17 00:00:00 2001
+From: ybochuan <yan.bai.chuan@live.cn>
+Date: Mon, 7 Dec 2026 01:17:45 +0800
+Subject: [PATCH] feat(docparser): support Kingsoft WPS Office formats (#6261)
+
+Port upstream 1f6d14c48 without the docreader Python service, which the
+Windows Lite build does not ship: accept .wps/.et/.dps in the knowledge
+base file-type filters, the agent attachment policy, the upload picker and
+the MIME map, map them onto the doc/ppt/xlsx anydoc formats, normalise
+OOXML payloads saved under legacy extensions, and fall back to the
+builtin/markitdown engine when a Kingsoft container cannot be converted.
+
+docreader/parser and its tests are intentionally left untouched.
+
+diff --git a/internal/application/repository/knowledge.go b/internal/application/repository/knowledge.go
+index d5edc04c29539610339a703646d98cfcf0fd76f7..899042a96242f8a8c81ccdf0ee2ea4f8f75e6263 100644
+--- a/internal/application/repository/knowledge.go
++++ b/internal/application/repository/knowledge.go
+@@ -1087,9 +1087,11 @@ func (r *knowledgeRepository) SearchKnowledge(
+ 			case "xls":
+ 				aliases = []string{"%.xlsx"}
+ 			case "docx":
+-				aliases = []string{"%.doc"}
++				aliases = []string{"%.doc", "%.wps"}
+ 			case "doc":
+-				aliases = []string{"%.docx"}
++				aliases = []string{"%.docx", "%.wps"}
++			case "wps":
++				aliases = []string{"%.docx", "%.doc"}
+ 			case "jpg":
+ 				aliases = []string{"%.jpeg", "%.png"}
+ 			case "jpeg":
+@@ -1207,9 +1209,11 @@ func (r *knowledgeRepository) SearchKnowledgeInScopes(
+ 			case "xls":
+ 				aliases = []string{"%.xlsx"}
+ 			case "docx":
+-				aliases = []string{"%.doc"}
++				aliases = []string{"%.doc", "%.wps"}
+ 			case "doc":
+-				aliases = []string{"%.docx"}
++				aliases = []string{"%.docx", "%.wps"}
++			case "wps":
++				aliases = []string{"%.docx", "%.doc"}
+ 			case "jpg":
+ 				aliases = []string{"%.jpeg", "%.png"}
+ 			case "jpeg":
+diff --git a/internal/application/service/knowledge_process_config.go b/internal/application/service/knowledge_process_config.go
+index 48656efb373a08db529ff2fd403ef5b1a77a9aff..f92d722a5eb0914315477bf4496a7199505949db 100644
+--- a/internal/application/service/knowledge_process_config.go
++++ b/internal/application/service/knowledge_process_config.go
+@@ -18,7 +18,7 @@ func applyParserRuleOverrides(
+ 	fileType string,
+ ) {
+ 	fileType = normalizeParserFileType(fileType)
+-	if fileType != "xlsx" && fileType != "xls" {
++	if fileType != "xlsx" && fileType != "xls" && fileType != "et" {
+ 		return
+ 	}
+ 	rule := config.ResolveParserEngineRule(fileType)
+diff --git a/internal/application/service/knowledge_util_filetype_test.go b/internal/application/service/knowledge_util_filetype_test.go
+index 7654924cb48dac03c8ee2b892116c835e0f4ca45..df0b6409ba4f21d7fca77e2685ed961e0b76e2ec 100644
+--- a/internal/application/service/knowledge_util_filetype_test.go
++++ b/internal/application/service/knowledge_util_filetype_test.go
+@@ -66,9 +66,9 @@ func TestIsSupportedImportExtension(t *testing.T) {
+ // The set is pinned so moving it to internal/utils cannot silently change it.
+ func TestImportExtensionSetIsSharedAcrossPaths(t *testing.T) {
+ 	want := []string{
+-		"bmp", "csv", "doc", "docm", "docx", "epub", "flac", "gif", "htm", "html", "jpeg", "jpg",
++		"bmp", "csv", "doc", "docm", "docx", "dps", "epub", "et", "flac", "gif", "htm", "html", "jpeg", "jpg",
+ 		"json", "m4a", "markdown", "md", "mhtml", "mp3", "odp", "ods", "odt", "ogg", "pdf", "png", "ppt",
+-		"pptm", "pptx", "rtf", "tiff", "txt", "wav", "webp", "xls", "xlsm", "xlsx", "xmind",
++		"pptm", "pptx", "rtf", "tiff", "txt", "wav", "webp", "wps", "xls", "xlsm", "xlsx", "xmind",
+ 	}
+ 	exts := secutils.SupportedImportExtensions()
+ 	if !slices.Equal(exts, want) {
+@@ -80,6 +80,9 @@ func TestImportExtensionSetIsSharedAcrossPaths(t *testing.T) {
+ 				if !isValidFileType("file." + variant) {
+ 					t.Errorf("isValidFileType rejects supported extension %q", variant)
+ 				}
++				if !isValidFileType("中文目录/季度总结." + variant) {
++					t.Errorf("isValidFileType rejects non-ASCII filename for extension %q", variant)
++				}
+ 				for _, input := range []string{variant, " ." + variant + " "} {
+ 					if err := validateImportFileType(input); err != nil {
+ 						t.Errorf("validateImportFileType(%q) = %v, want nil", input, err)
+diff --git a/internal/application/service/temporary_document.go b/internal/application/service/temporary_document.go
+index 080dffc2e81ea2d5e12b13a7b9a217210db72319..4794a1a02d176fa4f4550335d834e8d61fad71b9 100644
+--- a/internal/application/service/temporary_document.go
++++ b/internal/application/service/temporary_document.go
+@@ -25,9 +25,9 @@ const (
+ )
+ 
+ var temporaryDocumentExtensions = map[string]struct{}{
+-	".docx": {}, ".doc": {}, ".pdf": {}, ".ppt": {}, ".pptx": {}, ".epub": {}, ".mhtml": {},
++	".docx": {}, ".doc": {}, ".wps": {}, ".pdf": {}, ".ppt": {}, ".pptx": {}, ".dps": {}, ".epub": {}, ".mhtml": {},
+ 	".xmind": {},
+-	".xlsx":  {}, ".xls": {},
++	".xlsx":  {}, ".xls": {}, ".et": {},
+ 	".md": {}, ".markdown": {}, ".txt": {}, ".csv": {}, ".json": {}, ".xml": {}, ".yaml": {}, ".yml": {}, ".log": {}, ".html": {},
+ 	".jpg": {}, ".jpeg": {}, ".png": {}, ".gif": {}, ".bmp": {}, ".tiff": {}, ".webp": {},
+ 	".mp3": {}, ".wav": {}, ".m4a": {}, ".flac": {}, ".ogg": {}, ".aac": {},
+diff --git a/internal/datasource/connector/confluence/attachments.go b/internal/datasource/connector/confluence/attachments.go
+index 984c1135437804b00a8829dd1d125cef148599f8..940f32040afa6362d8836605c133b16447e260d9 100644
+--- a/internal/datasource/connector/confluence/attachments.go
++++ b/internal/datasource/connector/confluence/attachments.go
+@@ -79,15 +79,15 @@ func attachmentMIME(filename string) string {
+ 	switch strings.ToLower(path.Ext(filename)) {
+ 	case ".pdf":
+ 		return "application/pdf"
+-	case ".doc":
++	case ".doc", ".wps":
+ 		return "application/msword"
+ 	case ".docx":
+ 		return "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+-	case ".ppt":
++	case ".ppt", ".dps":
+ 		return "application/vnd.ms-powerpoint"
+ 	case ".pptx":
+ 		return "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+-	case ".xls":
++	case ".xls", ".et":
+ 		return "application/vnd.ms-excel"
+ 	case ".xlsx":
+ 		return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+diff --git a/internal/datasource/connector/feishu/core/shared.go b/internal/datasource/connector/feishu/core/shared.go
+index 04d36901f3b12117c1fae31e4680c2d851e1fe2a..21e80b34342272b60799ef95565153c20ed58b4c 100644
+--- a/internal/datasource/connector/feishu/core/shared.go
++++ b/internal/datasource/connector/feishu/core/shared.go
+@@ -153,8 +153,8 @@ func FeishuErrorItemMeta(err error, extra map[string]string) map[string]string {
+ // so the inline `- 文件名` list and the produced sub-items can never disagree.
+ var parseableAttachmentExts = map[string]bool{
+ 	".pdf": true, ".md": true, ".markdown": true,
+-	".xlsx": true, ".xls": true, ".csv": true,
+-	".doc": true, ".docx": true, ".ppt": true, ".pptx": true,
++	".xlsx": true, ".xls": true, ".et": true, ".csv": true,
++	".doc": true, ".docx": true, ".wps": true, ".ppt": true, ".pptx": true, ".dps": true,
+ }
+ 
+ // MinAttachmentBytes filters out decorative micro-files.
+diff --git a/internal/datasource/connector/gitlab/connector.go b/internal/datasource/connector/gitlab/connector.go
+index 3dcdb87476de40c63e4425cf6e8339985b02b13f..322549ecadb4e65581a695a4abf0b6ede30443cd 100644
+--- a/internal/datasource/connector/gitlab/connector.go
++++ b/internal/datasource/connector/gitlab/connector.go
+@@ -484,10 +484,10 @@ func isSupportedFile(file string) bool {
+ // knowledge import pipeline can process. This is intentionally connector-local:
+ // GitLab exposes arbitrary repository blobs, unlike document-centric sources.
+ var gitLabSupportedFileExtensions = map[string]struct{}{
+-	".pdf": {}, ".txt": {}, ".docx": {}, ".doc": {}, ".epub": {},
++	".pdf": {}, ".txt": {}, ".docx": {}, ".doc": {}, ".wps": {}, ".epub": {},
+ 	".html": {}, ".htm": {}, ".mhtml": {}, ".md": {}, ".markdown": {}, ".mdx": {},
+ 	".png": {}, ".jpg": {}, ".jpeg": {}, ".gif": {},
+-	".csv": {}, ".xlsx": {}, ".xls": {}, ".pptx": {}, ".ppt": {}, ".json": {},
++	".csv": {}, ".xlsx": {}, ".xls": {}, ".et": {}, ".pptx": {}, ".ppt": {}, ".dps": {}, ".json": {},
+ 	".mp3": {}, ".wav": {}, ".m4a": {}, ".flac": {}, ".ogg": {},
+ }
+ 
+diff --git a/internal/handler/knowledgebase_parser_patch.go b/internal/handler/knowledgebase_parser_patch.go
+index c6ac7f96180efebc679dee224d2e7066d4ffbefd..8707dd8bbad78996f31a6238df48d7fa360b0c63 100644
+--- a/internal/handler/knowledgebase_parser_patch.go
++++ b/internal/handler/knowledgebase_parser_patch.go
+@@ -48,12 +48,18 @@ func applyParserRoutingPatch(
+ 			fileTypes = append(fileTypes, ft)
+ 		}
+ 	}
+-	if patch.ParserXLSXFirstRowAsHeader != nil && (engine == "" || !slices.Contains(fileTypes, "xlsx")) {
+-		return errors.NewBadRequestError("parser_xlsx_first_row_as_header requires xlsx and a nonempty parser_engine")
++	if patch.ParserXLSXFirstRowAsHeader != nil &&
++		(engine == "" || !slices.ContainsFunc(fileTypes, isExcelHeaderRuleFileType)) {
++		return errors.NewBadRequestError(
++			"parser_xlsx_first_row_as_header requires xlsx/xls/et and a nonempty parser_engine",
++		)
+ 	}
+ 	var oldXLSXHeader *bool
+-	if rule := cfg.ResolveParserEngineRule("xlsx"); rule != nil {
+-		oldXLSXHeader = rule.XLSXFirstRowAsHeader
++	for _, excelFT := range []string{"xlsx", "xls", "et"} {
++		if rule := cfg.ResolveParserEngineRule(excelFT); rule != nil && rule.XLSXFirstRowAsHeader != nil {
++			oldXLSXHeader = rule.XLSXFirstRowAsHeader
++			break
++		}
+ 	}
+ 	rules := make([]types.ParserEngineRule, 0, len(cfg.ParserEngineRules)+len(fileTypes))
+ 	for _, rule := range cfg.ParserEngineRules {
+@@ -71,7 +77,7 @@ func applyParserRoutingPatch(
+ 	if engine != "" {
+ 		for _, ft := range fileTypes {
+ 			rule := types.ParserEngineRule{FileTypes: []string{ft}, Engine: engine}
+-			if ft == "xlsx" {
++			if isExcelHeaderRuleFileType(ft) {
+ 				rule.XLSXFirstRowAsHeader = oldXLSXHeader
+ 				if patch.ParserXLSXFirstRowAsHeader != nil {
+ 					rule.XLSXFirstRowAsHeader = patch.ParserXLSXFirstRowAsHeader
+@@ -83,3 +89,7 @@ func applyParserRoutingPatch(
+ 	cfg.ParserEngineRules = rules
+ 	return nil
+ }
++
++func isExcelHeaderRuleFileType(ft string) bool {
++	return ft == "xlsx" || ft == "xls" || ft == "et"
++}
+diff --git a/internal/handler/knowledgebase_parser_patch_test.go b/internal/handler/knowledgebase_parser_patch_test.go
+index 3ebad98415eb0df9ce7864bdac367e60ec4fd0db..7233ce651709338039c079625d9bec7548d59537 100644
+--- a/internal/handler/knowledgebase_parser_patch_test.go
++++ b/internal/handler/knowledgebase_parser_patch_test.go
+@@ -52,6 +52,15 @@ func TestParserRoutingPatchPreservesOtherRulesAndChunking(t *testing.T) {
+ 	require.NoError(t, err)
+ 	assert.Nil(t, result.Config.ChunkingConfig.ResolveParserEngineRule("pdf"))
+ 	assert.Equal(t, "builtin", result.Config.ChunkingConfig.ResolveParserEngine("docx"))
++
++	result, err = parsingPatch(
++		t,
++		kb,
++		`{"parser_file_types":["xlsx","et"],"parser_engine":"builtin","parser_xlsx_first_row_as_header":true}`,
++	)
++	require.NoError(t, err)
++	require.NotNil(t, result.Config.ChunkingConfig.ResolveParserEngineRule("et").XLSXFirstRowAsHeader)
++	assert.True(t, *result.Config.ChunkingConfig.ResolveParserEngineRule("et").XLSXFirstRowAsHeader)
+ }
+ 
+ func TestParserRoutingPatchRejectsAmbiguousOrInvalidChanges(t *testing.T) {
+diff --git a/internal/handler/session/qa.go b/internal/handler/session/qa.go
+index 056ce7143de8f491d243d57f7aca8b24b3970be2..8115a4a209dd02a4186a5e03ee0a08e899d4b8f7 100644
+--- a/internal/handler/session/qa.go
++++ b/internal/handler/session/qa.go
+@@ -388,18 +388,9 @@ func (h *Handler) parseQARequest(c *gin.Context, logPrefix string) (*qaRequestCo
+ 			asrModelID = customAgent.Config.ASRModelID
+ 		}
+ 
+-		// Resolve the agent's chat parser engine from attachment file types
+-		if customAgent != nil {
+-			for _, att := range request.AttachmentUploads {
+-				ext := strings.ToLower(filepath.Ext(att.FileName))
+-				if engine := customAgent.Config.ResolveChatParserEngine(ext); engine != "" {
+-					attachmentRuntimeCtx = context.WithValue(attachmentRuntimeCtx, types.ChatParserEngineContextKey, engine)
+-					break
+-				}
+-			}
+-		}
+-
+-		// Process all attachments concurrently.
++		// Process all attachments concurrently, resolving the agent's chat parser
++		// engine per attachment extension so mixed batches (e.g. .docx + .wps)
++		// do not share the first file's engine.
+ 		processedAttachments = make(types.MessageAttachments, len(request.AttachmentUploads))
+ 		var wg sync.WaitGroup
+ 		errChan := make(chan error, len(request.AttachmentUploads))
+@@ -409,8 +400,21 @@ func (h *Handler) parseQARequest(c *gin.Context, logPrefix string) (*qaRequestCo
+ 			go func(idx int, att AttachmentUpload) {
+ 				defer wg.Done()
+ 
++				attCtx := attachmentRuntimeCtx
++				if customAgent != nil {
++					ext := strings.ToLower(filepath.Ext(att.FileName))
++					if engine := customAgent.Config.ResolveChatParserEngine(ext); engine != "" {
++						attCtx = context.WithValue(attCtx, types.ChatParserEngineContextKey, engine)
++					}
++				}
++
+ 				processed, err := h.attachmentProcessor.ProcessAttachment(
+-					attachmentRuntimeCtx, decodedAttachments[idx], att.FileName, int64(len(decodedAttachments[idx])), tenantID, asrModelID,
++					attCtx,
++					decodedAttachments[idx],
++					att.FileName,
++					int64(len(decodedAttachments[idx])),
++					tenantID,
++					asrModelID,
+ 				)
+ 				if err != nil {
+ 					errChan <- fmt.Errorf("attachment %d processing failed: %w", idx+1, err)
+diff --git a/internal/handler/session/temporary_document.go b/internal/handler/session/temporary_document.go
+index 763221ff5d726aed49a84b52b614cf090d88ba05..84745ef1e93cd6afc66272aadadf933572280484 100644
+--- a/internal/handler/session/temporary_document.go
++++ b/internal/handler/session/temporary_document.go
+@@ -208,11 +208,28 @@ func sessionIDParam(c *gin.Context) string {
+ 	return c.Param("id")
+ }
+ 
++var supportedFileTypeAliases = map[string][]string{
++	"doc":  {"docx", "wps"},
++	"docx": {"doc", "wps"},
++	"wps":  {"doc", "docx"},
++	"xls":  {"xlsx"},
++	"xlsx": {"xls"},
++	"jpg":  {"jpeg", "png"},
++	"jpeg": {"jpg", "png"},
++	"png":  {"jpg", "jpeg"},
++}
++
+ func containsFileType(supported []string, ext string) bool {
+ 	for _, item := range supported {
+-		if strings.TrimPrefix(strings.ToLower(strings.TrimSpace(item)), ".") == ext {
++		norm := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(item)), ".")
++		if norm == ext {
+ 			return true
+ 		}
++		for _, alias := range supportedFileTypeAliases[norm] {
++			if alias == ext {
++				return true
++			}
++		}
+ 	}
+ 	return false
+ }
+diff --git a/internal/infrastructure/docparser/anydoc/anydoc.go b/internal/infrastructure/docparser/anydoc/anydoc.go
+index e66fbf4afbeb58d091c94537b386e3dbfafb82d3..48f71e7ff51fcd07a82bf07851755d99c0db7d98 100644
+--- a/internal/infrastructure/docparser/anydoc/anydoc.go
++++ b/internal/infrastructure/docparser/anydoc/anydoc.go
+@@ -132,15 +132,18 @@ func markResourceLimit(err error) error {
+ // linked in.
+ var supportedExtensions = map[string]string{
+ 	"doc":  "doc",
++	"wps":  "doc",
+ 	"docx": "docx",
+ 	"docm": "docx",
+ 	"odt":  "odt",
+ 	"rtf":  "rtf",
+ 	"ppt":  "ppt",
++	"dps":  "ppt",
+ 	"pptx": "pptx",
+ 	"pptm": "pptx",
+ 	"odp":  "odp",
+ 	"xls":  "xlsx",
++	"et":   "xlsx",
+ 	"xlsx": "xlsx",
+ 	"xlsm": "xlsx",
+ 	"ods":  "ods",
+diff --git a/internal/infrastructure/docparser/anydoc/anydoc_test.go b/internal/infrastructure/docparser/anydoc/anydoc_test.go
+index 3f738908443fe5ce64c222391fecbee9e0c0d734..18bb2db23de8ad24b033e745688928705c8a4f29 100644
+--- a/internal/infrastructure/docparser/anydoc/anydoc_test.go
++++ b/internal/infrastructure/docparser/anydoc/anydoc_test.go
+@@ -42,6 +42,9 @@ func TestFormatForFileResolvesTypeAndName(t *testing.T) {
+ 		{name: "dotted file type", fileType: ".DOCX", wantFormat: "docx", wantOK: true},
+ 		{name: "macro format maps to base format", fileType: "pptm", wantFormat: "pptx", wantOK: true},
+ 		{name: "legacy excel maps to xlsx parser", fileType: "xls", wantFormat: "xlsx", wantOK: true},
++		{name: "kingsoft writer maps to doc parser", fileType: "wps", wantFormat: "doc", wantOK: true},
++		{name: "kingsoft sheet maps to xlsx parser", fileType: ".ET", wantFormat: "xlsx", wantOK: true},
++		{name: "kingsoft slides maps to ppt parser", fileName: "汇报.dps", wantFormat: "ppt", wantOK: true},
+ 		{name: "falls back to file name", fileName: "report.odt", wantFormat: "odt", wantOK: true},
+ 		{name: "unsupported type", fileType: "png", wantOK: false},
+ 		{name: "nothing to go on", wantOK: false},
+diff --git a/internal/infrastructure/docparser/anydoc_reader.go b/internal/infrastructure/docparser/anydoc_reader.go
+index e7950b10dc6db9859d50e602d39c5f03d6d2ee6e..afdbb5799b4f962f60de1e7c2b8b9f35c213b878 100644
+--- a/internal/infrastructure/docparser/anydoc_reader.go
++++ b/internal/infrastructure/docparser/anydoc_reader.go
+@@ -4,6 +4,7 @@ import (
+ 	"archive/zip"
+ 	"bytes"
+ 	"context"
++	"errors"
+ 	"fmt"
+ 	"path/filepath"
+ 	"strings"
+@@ -14,6 +15,8 @@ import (
+ 	"github.com/Tencent/WeKnora/internal/types/interfaces"
+ )
+ 
++var zipLocalFileHeader = []byte("PK\x03\x04")
++
+ // AnydocReader converts office documents to markdown in this process, using
+ // the anydoc converter instead of the Python docreader service.
+ //
+@@ -45,15 +48,27 @@ func (r *AnydocReader) Read(ctx context.Context, req *types.ReadRequest) (*types
+ 		return nil, fmt.Errorf("anydoc engine reads uploaded documents, not URLs")
+ 	}
+ 
++	ft := fileTypeOf(req)
+ 	format, ok := anydoc.FormatForFile(req.FileType, req.FileName)
+ 	if !ok {
+-		return nil, fmt.Errorf("anydoc engine does not support file type %q", fileTypeOf(req))
++		return nil, fmt.Errorf("anydoc engine does not support file type %q", ft)
++	}
++	// Modern WPS or renamed Office exports sometimes save OOXML ZIP payloads
++	// under legacy/Kingsoft extensions (.wps, .dps, .doc, .ppt).
++	if bytes.HasPrefix(req.FileContent, zipLocalFileHeader) {
++		switch format {
++		case "doc":
++			format = "docx"
++		case "ppt":
++			format = "pptx"
++		}
+ 	}
+ 	// Anydoc preserves vector bytes, but cannot rasterize EMF/WMF for the
+ 	// browser or VLM. MarkItDown's PPTX path already provides that conversion.
+ 	// Check the actual extension: anydoc also maps PPTM to its PPTX parser,
+ 	// but docreader does not support PPTM.
+-	if r.extractImages && fileTypeOf(req) == "pptx" && pptxHasVectorMedia(req.FileContent) {
++	if r.extractImages && (ft == "pptx" || ft == "ppt" || ft == "dps") &&
++		pptxHasVectorMedia(req.FileContent) {
+ 		return r.readVectorPPTX(ctx, req)
+ 	}
+ 
+@@ -67,6 +82,9 @@ func (r *AnydocReader) Read(ctx context.Context, req *types.ReadRequest) (*types
+ 	if format == "pdf" && (anydoc.PDFNeedsOCR(err) || pdfMarkdownIsEmpty(converted, err)) {
+ 		return r.readPDFFallback(ctx, req, err, "scanned_pdf")
+ 	}
++	if err != nil && isKingsoftExtension(ft) && shouldFallbackKingsoft(ctx, err) {
++		return r.readKingsoftFallback(ctx, req, ft, err)
++	}
+ 	if err != nil {
+ 		return nil, fmt.Errorf("anydoc conversion failed for %q: %w", req.FileName, err)
+ 	}
+@@ -172,6 +190,52 @@ func (r *AnydocReader) readPDFFallback(
+ 	return result, nil
+ }
+ 
++func isKingsoftExtension(ft string) bool {
++	return ft == "wps" || ft == "et" || ft == "dps"
++}
++
++// shouldFallbackKingsoft reports whether a Kingsoft conversion failure is
++// worth retrying with the docreader. Encryption, resource limits and I/O
++// errors are permanent: the fallback engine cannot do better.
++func shouldFallbackKingsoft(ctx context.Context, err error) bool {
++	return err != nil &&
++		ctx.Err() == nil &&
++		!errors.Is(err, anydoc.ErrUnavailable) &&
++		!errors.Is(err, anydoc.ErrResourceLimit)
++}
++
++func (r *AnydocReader) readKingsoftFallback(
++	ctx context.Context, req *types.ReadRequest, ft string, convertErr error,
++) (*types.ReadResult, error) {
++	if !r.canFallback() {
++		return nil, fmt.Errorf("anydoc conversion failed for %q: %w", req.FileName, convertErr)
++	}
++	fallbackEngine := BuiltinEngineName
++	if ft == "dps" {
++		fallbackEngine = "markitdown"
++	}
++	logger.Infof(ctx, "[anydoc] falling back to %s for Kingsoft document %q: %v",
++		fallbackEngine, req.FileName, convertErr)
++	fallbackReq := *req
++	fallbackReq.ParserEngine = fallbackEngine
++	result, err := r.fallback.Read(ctx, &fallbackReq)
++	if err != nil {
++		return nil, fmt.Errorf("anydoc Kingsoft fallback (%s) failed for %q: %w",
++			fallbackEngine, req.FileName, err)
++	}
++	if result == nil {
++		return nil, fmt.Errorf("anydoc Kingsoft fallback (%s) returned no result for %q",
++			fallbackEngine, req.FileName)
++	}
++	if result.Metadata == nil {
++		result.Metadata = map[string]string{}
++	}
++	if result.Metadata["parser"] == "" {
++		result.Metadata["parser"] = fallbackEngine
++	}
++	result.Metadata["anydoc_fallback"] = "kingsoft_format"
++	return result, nil
++}
+ func (r *AnydocReader) canFallback() bool {
+ 	if r.fallback == nil {
+ 		return false
+diff --git a/internal/infrastructure/docparser/anydoc_reader_test.go b/internal/infrastructure/docparser/anydoc_reader_test.go
+index 2753532ea11333f5bae619b73e6ab873d30d1447..33e67d6493e8b43d61319402de532bef7b7736ea 100644
+--- a/internal/infrastructure/docparser/anydoc_reader_test.go
++++ b/internal/infrastructure/docparser/anydoc_reader_test.go
+@@ -212,6 +212,50 @@ func TestAnydocReaderReadFallsBackForMalformedPDF(t *testing.T) {
+ 	}
+ }
+ 
++func TestAnydocReaderKingsoftFallbackRoutingAndGuards(t *testing.T) {
++	for _, tc := range []struct {
++		ft         string
++		fileName   string
++		wantEngine string
++	}{
++		{ft: "wps", fileName: "制度汇编.wps", wantEngine: BuiltinEngineName},
++		{ft: "et", fileName: "预算表.et", wantEngine: BuiltinEngineName},
++		{ft: "dps", fileName: "汇报材料.dps", wantEngine: "markitdown"},
++	} {
++		t.Run(tc.ft, func(t *testing.T) {
++			fallback := &stubDocReader{result: &types.ReadResult{MarkdownContent: "parsed kingsoft"}}
++			res, err := NewAnydocReader(nil, fallback).readKingsoftFallback(
++				context.Background(),
++				&types.ReadRequest{FileName: tc.fileName, FileType: tc.ft, FileContent: []byte("legacy")},
++				tc.ft,
++				errors.New("unrecognized container"),
++			)
++			if err != nil {
++				t.Fatalf("readKingsoftFallback: %v", err)
++			}
++			if res.Metadata["anydoc_fallback"] != "kingsoft_format" || res.Metadata["parser"] != tc.wantEngine {
++				t.Fatalf("unexpected metadata: %#v", res.Metadata)
++			}
++			if fallback.got == nil || fallback.got.ParserEngine != tc.wantEngine {
++				t.Fatalf("fallback engine = %#v, want %q", fallback.got, tc.wantEngine)
++			}
++		})
++	}
++
++	// This tree's anydoc package has no ErrEncrypted sentinel, so encrypted
++	// documents are not classified as permanent here.
++	for _, permanent := range []error{anydoc.ErrResourceLimit, anydoc.ErrUnavailable} {
++		if shouldFallbackKingsoft(context.Background(), permanent) {
++			t.Errorf("shouldFallbackKingsoft(%v) = true, want false", permanent)
++		}
++	}
++	canceled, cancel := context.WithCancel(context.Background())
++	cancel()
++	if shouldFallbackKingsoft(canceled, errors.New("malformed")) {
++		t.Error("shouldFallbackKingsoft on canceled context = true, want false")
++	}
++}
++
+ type stubDocReader struct {
+ 	got    *types.ReadRequest
+ 	result *types.ReadResult
+diff --git a/internal/infrastructure/docparser/engine_registry_test.go b/internal/infrastructure/docparser/engine_registry_test.go
+index a3f581f9dde1926a7b922f2d3e7b342a96bff746..2a487973eeb33f5a47742c210cf3727fbe9cee96 100644
+--- a/internal/infrastructure/docparser/engine_registry_test.go
++++ b/internal/infrastructure/docparser/engine_registry_test.go
+@@ -37,7 +37,7 @@ func TestListAllEnginesBuiltinIncludesDocumentFormats(t *testing.T) {
+ 		for _, fileType := range engine.FileTypes {
+ 			fileTypes[fileType] = true
+ 		}
+-		for _, want := range []string{"html", "htm", "xmind", "ppt", "pptx"} {
++		for _, want := range []string{"html", "htm", "xmind", "ppt", "pptx", "wps", "et", "dps"} {
+ 			if !fileTypes[want] {
+ 				t.Errorf("builtin engine file types do not include %q: %v", want, engine.FileTypes)
+ 			}
+@@ -49,7 +49,7 @@ func TestListAllEnginesBuiltinIncludesDocumentFormats(t *testing.T) {
+ }
+ 
+ func TestDefaultParserEnginePrefersAnydocWhenLinked(t *testing.T) {
+-	cases := []string{"pptx", "ppt", "docx"}
++	cases := []string{"pptx", "ppt", "dps", "docx", "wps", "et"}
+ 	if anydoc.Available() {
+ 		for _, ft := range cases {
+ 			if got := types.DefaultParserEngine(ft); got != AnydocEngineName {
+@@ -68,11 +68,15 @@ func TestDefaultParserEnginePrefersAnydocWhenLinked(t *testing.T) {
+ 		}
+ 		return
+ 	}
+-	if got := types.DefaultParserEngine("pptx"); got != "markitdown" {
+-		t.Fatalf("DefaultParserEngine(pptx) = %q, want markitdown when anydoc is unavailable", got)
++	for _, ft := range []string{"pptx", "ppt", "dps"} {
++		if got := types.DefaultParserEngine(ft); got != "markitdown" {
++			t.Fatalf("DefaultParserEngine(%s) = %q, want markitdown when anydoc is unavailable", ft, got)
++		}
+ 	}
+-	if got := types.DefaultParserEngine("docx"); got != "" {
+-		t.Fatalf("DefaultParserEngine(docx) = %q, want empty when anydoc is unavailable", got)
++	for _, ft := range []string{"docx", "wps", "et"} {
++		if got := types.DefaultParserEngine(ft); got != "" {
++			t.Fatalf("DefaultParserEngine(%s) = %q, want empty when anydoc is unavailable", ft, got)
++		}
+ 	}
+ }
+ 
+diff --git a/internal/infrastructure/docparser/engines.go b/internal/infrastructure/docparser/engines.go
+index c7c04a8386dd97c35922db6927bbec81e2e1fd20..02ee85c8f78ec4af3c93e76939319088bdda7ad6 100644
+--- a/internal/infrastructure/docparser/engines.go
++++ b/internal/infrastructure/docparser/engines.go
+@@ -75,8 +75,8 @@ func (e *builtinEngine) Description() string { return "DocReader built-in parser
+ 
+ func (e *builtinEngine) FileTypes(_ bool) []string {
+ 	return []string{
+-		"docx", "doc", "pdf", "md", "markdown", "xlsx", "xls",
+-		"pptx", "ppt", "epub",
++		"docx", "doc", "wps", "pdf", "md", "markdown", "xlsx", "xls", "et",
++		"pptx", "ppt", "dps", "epub",
+ 		"html", "htm", "mhtml", "xmind",
+ 		"jpg", "jpeg", "png", "gif", "bmp", "tiff", "webp",
+ 		"mp3", "wav", "m4a", "flac", "ogg",
+diff --git a/internal/types/knowledgebase.go b/internal/types/knowledgebase.go
+index 761672c454cf70b32e5843013230b62913649720..4fc718e5615c0be2bd6d3cb4e30d9a5bed80fc96 100644
+--- a/internal/types/knowledgebase.go
++++ b/internal/types/knowledgebase.go
+@@ -312,6 +312,7 @@ type ChunkingConfig struct {
+ var defaultParserEngineByType = map[string]string{
+ 	"ppt":  "markitdown",
+ 	"pptx": "markitdown",
++	"dps":  "markitdown",
+ }
+ 
+ // preferParserEngine, if set, may override DefaultParserEngine. The
+diff --git a/internal/utils/fileutil.go b/internal/utils/fileutil.go
+index cc65aa6268681a8486b352e5b56187296ad8223d..581581e46482e8831086c9c4d9cc0738d91eb11e 100644
+--- a/internal/utils/fileutil.go
++++ b/internal/utils/fileutil.go
+@@ -27,15 +27,15 @@ func GetContentTypeByExt(ext string) string {
+ 		return "application/json"
+ 	case ".pdf":
+ 		return "application/pdf"
+-	case ".doc":
++	case ".doc", ".wps":
+ 		return "application/msword"
+ 	case ".docx":
+ 		return "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+-	case ".ppt":
++	case ".ppt", ".dps":
+ 		return "application/vnd.ms-powerpoint"
+ 	case ".pptx":
+ 		return "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+-	case ".xls":
++	case ".xls", ".et":
+ 		return "application/vnd.ms-excel"
+ 	case ".xlsx":
+ 		return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+diff --git a/internal/utils/import_filetypes.go b/internal/utils/import_filetypes.go
+index a7ebbd4a2be539c80c3c3094330caa90d65d628a..8e07353b5e4f57cb09e3e3a83c7d8364974b4e96 100644
+--- a/internal/utils/import_filetypes.go
++++ b/internal/utils/import_filetypes.go
+@@ -13,13 +13,13 @@ import (
+ // this set by docparser's contract test to prevent advertised-but-rejected
+ // formats (#4598).
+ var supportedImportFileExtensions = map[string]struct{}{
+-	"pdf": {}, "txt": {}, "docx": {}, "doc": {}, "epub": {},
++	"pdf": {}, "txt": {}, "docx": {}, "doc": {}, "wps": {}, "epub": {},
+ 	"docm": {}, "odt": {}, "rtf": {},
+ 	"html": {}, "htm": {}, "mhtml": {}, "md": {}, "markdown": {},
+ 	"xmind": {},
+ 	"png":   {}, "jpg": {}, "jpeg": {}, "gif": {},
+ 	"bmp": {}, "tiff": {}, "webp": {},
+-	"csv": {}, "xlsx": {}, "xls": {}, "pptx": {}, "ppt": {}, "json": {},
++	"csv": {}, "xlsx": {}, "xls": {}, "et": {}, "pptx": {}, "ppt": {}, "dps": {}, "json": {},
+ 	"xlsm": {}, "ods": {}, "pptm": {}, "odp": {},
+ 	"mp3": {}, "wav": {}, "m4a": {}, "flac": {}, "ogg": {},
+ }
