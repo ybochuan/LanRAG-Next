@@ -10,7 +10,7 @@ import * as businessModel from '../business/model'
 import { readerRoute } from '../document-reader/model'
 import type { WorkbenchReturn } from '@/stores/documentReader'
 
-function mountSetup(api: Record<string, unknown>, routeQuery: Record<string, string> = {}, knowledgeBases = [{ id: 'kb', name: '测试库' }]) {
+function mountSetup(api: Record<string, unknown>, routeQuery: Record<string, string> = {}, knowledgeBases = [{ id: 'kb', name: '测试库' }], returning?: WorkbenchReturn) {
   const scope = vue.effectScope()
   const route = vue.reactive({ query: routeQuery, hash: '#panel', fullPath: '/platform/documents?kb=kb#panel' })
   const captured: WorkbenchReturn[] = []
@@ -19,6 +19,7 @@ function mountSetup(api: Record<string, unknown>, routeQuery: Record<string, str
   const tagCalls: unknown[][] = []
   const warnings: string[] = []
   const guards: ((to: { name: string }) => boolean)[] = []
+  let mount: (() => Promise<void>) | undefined
   const router = {
     options: { history: { state: {}, replace: (...args: unknown[]) => marks.push(args) } },
     push: async (to: unknown) => { pushes.push(to) },
@@ -28,7 +29,7 @@ function mountSetup(api: Record<string, unknown>, routeQuery: Record<string, str
   const source = parse(readFileSync(new URL('./LifecycleView.vue', import.meta.url), 'utf8')).descriptor.scriptSetup!.content
   const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText
   const modules: Record<string, unknown> = {
-    vue: { ...vue, onMounted() {}, onBeforeUnmount() {} },
+    vue: { ...vue, onMounted(callback: () => Promise<void>) { mount = callback }, onBeforeUnmount() {} },
     'vue-router': { useRoute:()=>route, useRouter:()=>router, onBeforeRouteLeave: (guard: typeof guards[number]) => guards.push(guard), onBeforeRouteUpdate(){} },
     'tdesign-vue-next': { MessagePlugin: { warning: (value: string) => warnings.push(value) } },
     '@/api/business': { list: async () => [], ...api },
@@ -56,7 +57,10 @@ function mountSetup(api: Record<string, unknown>, routeQuery: Record<string, str
     },
     '@/stores/auth': { useAuthStore: () => ({ effectiveTenantId: 7 }) },
     '@/stores/documentReader': {
-      useDocumentReaderStore: () => ({ captureWorkbench: (snapshot: WorkbenchReturn) => { captured.push(snapshot); return 'return-id' } }),
+      useDocumentReaderStore: () => ({
+        captureWorkbench: (snapshot: WorkbenchReturn) => { captured.push(snapshot); return 'return-id' },
+        takeWorkbench: () => returning,
+      }),
       workbenchTarget: (query: object, hash: string) => ({ name:'documents', query, hash }),
     },
     '../document-reader/model': { readerRoute },
@@ -66,8 +70,36 @@ function mountSetup(api: Record<string, unknown>, routeQuery: Record<string, str
   const state = scope.run(() => new Function('require', 'defineProps', 'setInterval', 'clearInterval', 'window', 'document', 'exports', `${code}\nreturn {kb,tab,data,busy,error,reviewItems,reviewError,reviewBusy,reviewsLoaded,taskQueuesLoaded,taskBusy,taskCleanupItems,taskCleanupPage,taskCleanupError,taskFeedbackItems,taskFeedbackPage,taskFeedbackHasMore,taskFeedbackError,taskRevisionItems,taskRevisionPage,taskRevisionHasMore,taskRevisionError,taskQueues,loadTaskCleanup,loadTaskFeedback,loadTaskRevisions,loadTaskQueues,refreshTasks,retryTaskQueue,moveTaskQueue,openTaskRecord,attachmentTaskList,attachmentTaskError,attachmentTaskDocuments,taskReasonLabel,collapsedTaskSections,isTaskSectionCollapsed,toggleTaskSection,openPendingAttachment,loadOverview,loadReviews,loadAll,loadKnowledgeBases,filter,titleQuery,openDocument,openLinkedDocument,showWorkspace,submitDocument,reloadDocument,applyDateConflictDraft,dateForm,dateConflictDraft,documentConflict,cleanupItems,loadCleanup,confirmCleanup,cleanupPage,cleanupTotal,cleanupFilter,cleanupActionCount,cleanupSelected,cleanupSelectionCount,cleanupSelectable,cleanupPageAllSelected,cleanupPageIndeterminate,toggleCleanupSelection,toggleCleanupPageSelection,clearCleanupSelection,batchCleanup,allDocuments,loadMoreDocuments,documentPageError,nextDocumentPage,documentGroups,mainDocumentCount,attachmentCount,isDocumentExpanded,toggleDocument,loadDocumentAttachments,sortDocuments,attachmentMatchesQuery,ruleForm,ruleDirty,ruleOutdated,resetRuleForm,submitRules,navigateReader,detail,governanceSync,detailTab,selectedID,selectedKB,viewLocked,supplementBusy,attachmentTagBusy,resolveAttachmentTag};`)(
     (id: string) => modules[id], () => ({}), () => 0, () => {}, {}, { activeElement: null, querySelector: () => null }, {},
   ))
-  return { state, route, captured, pushes, marks, warnings, guards, tagCalls, stop: () => scope.stop() }
+  return { state, route, captured, pushes, marks, warnings, guards, tagCalls, mount: () => mount?.(), stop: () => scope.stop() }
 }
+
+test('return fetches the recorded sort and v2 filters from page one without an interim request', async () => {
+  const origin = mountSetup({}, { kb: 'kb', title: 'manual' })
+  try {
+    origin.state.kb.value = 'kb'
+    await vue.nextTick()
+    await origin.state.navigateReader({ left: { kb: 'kb', id: 'doc' }, source: { kind: 'document' } }, 'drawer')
+    const groups = { ordinary: ['ordinary'], state: ['active'] }
+    const snapshot: WorkbenchReturn = { ...origin.captured[0]!, tagGroups: groups, sort: { key: 'state', direction: -1 }, pages: 1 }
+    const requests: unknown[][] = []
+    const returned = mountSetup({
+      overview: async (...args: unknown[]) => { requests.push(args); return { documents: [], total: 0 } },
+    }, { kb: 'kb', title: 'manual' }, undefined, snapshot)
+    try {
+      await returned.mount()
+      assert.deepEqual(requests, [['kb', 1, '', 'manual', 35, { by: 'state', order: 'desc' }, groups]])
+    } finally { returned.stop() }
+  } finally { origin.stop() }
+})
+
+test('a missing explicit library never falls back to another library', async () => {
+  const view = mountSetup({ overview: async () => assert.fail('unexpected overview') }, { kb: 'unavailable', document: 'doc' })
+  try {
+    await view.state.loadKnowledgeBases()
+    assert.equal(view.state.kb.value, '')
+    assert.equal(view.state.selectedID.value, '')
+  } finally { view.stop() }
+})
 
 test('reader captures the origin route and the supplied comparison, then honors dirty and lock state', async () => {
   const view = mountSetup({}, { kb: 'kb', view: 'families' })

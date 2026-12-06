@@ -1,16 +1,21 @@
 <template>
- <main ref="workspaceScroller" class="lifecycle-page" :class="{'lifecycle-page--documents':tab==='documents'&&!workspaceView, 'lifecycle-page--cleanup':tab==='cleanup'&&!workspaceView, 'lifecycle-page--workspace':!!workspaceView}" aria-labelledby="lifecycle-title">
-  <header class="page-heading">
-   <h1 id="lifecycle-title"><ResourceIcon type="document" :size="20" class="page-icon" />{{ $t('workbench.title') }}</h1>
-   <div class="scope-bar">
+ <section ref="workspaceScroller" class="section lifecycle-page" :class="{'lifecycle-page--documents':tab==='documents'&&!workspaceView, 'lifecycle-page--cleanup':tab==='cleanup'&&!workspaceView, 'lifecycle-page--workspace':!!workspaceView}" aria-labelledby="lifecycle-title">
+  <header class="section-header">
+   <div class="section-header__top">
+    <h2 id="lifecycle-title"><ResourceIcon type="document" :size="20" class="page-icon" />{{ $t('workbench.title') }}</h2>
+    <div class="scope-bar">
     <label for="lifecycle-kb">{{ $t('workbench.lifecycle.knowledgeBase') }}</label>
     <t-select id="lifecycle-kb" v-model="kb" :options="kbOptions" :disabled="loadingKB || detailLocked || viewLocked" :placeholder="$t('workbench.lifecycle.selectKnowledgeBase')" class="scope-select" @update:model-value="syncScopeQuery" />
     <t-tag v-if="data" :theme="data.can_write?'primary':'default'" variant="light" size="small">{{ data.can_write ? $t('workbench.lifecycle.managed') : $t('workbench.lifecycle.readOnly') }}</t-tag>
+    <t-button v-if="kb" variant="outline" :disabled="!allowNavigation()" @click="router.push(nativeKnowledgeLocation(kb))">{{ $t('workbench.lifecycle.openNativeLibrary') }}</t-button>
+    </div>
    </div>
+   <p class="section-description">{{ $t('workbench.lifecycle.description') }}</p>
   </header>
   <t-alert v-if="error" theme="error">{{ error }} <t-button variant="text" size="small" @click="loadAll">{{ $t('workbench.common.reload') }}</t-button></t-alert>
+  <t-alert v-if="scopeUnavailable" theme="warning" role="status">{{ $t('workbench.lifecycle.scopeUnavailable') }}</t-alert>
   <t-alert v-if="data?.degraded" theme="info" role="status">{{ degradedMessage }}</t-alert>
-  <t-empty v-if="loadingKB" class="empty" role="status" :description="$t('workbench.lifecycle.loadingKnowledgeBases')" />
+  <t-loading v-if="loadingKB" class="empty" role="status" :text="$t('workbench.lifecycle.loadingKnowledgeBases')" />
   <t-empty v-else-if="!knowledgeBases.length && !error && !standaloneFeedback" class="empty" :description="$t('workbench.lifecycle.noKnowledgeBases')" />
   <t-empty v-else-if="!kb && !standaloneFeedback && knowledgeBases.length" class="empty" :description="$t('workbench.lifecycle.selectKnowledgeBasePrompt')" />
   <template v-if="kb || standaloneFeedback">
@@ -47,7 +52,7 @@
    </div>
    <WorkbenchTagFilters v-if="tab==='documents' && canFilterTags" :key="kb"
      :scope="kb" :value="tagGroups" :busy="busy" @apply="applyTagGroups" />
-   <div v-if="busy && tab==='documents'" class="loading" role="status">{{ $t('workbench.list.loading') }}</div>
+   <t-loading v-if="busy && tab==='documents'" class="loading" role="status" :text="$t('workbench.list.loading')" />
    <template v-else-if="data || tab==='reviews'">
     <template v-if="data">
     <section v-if="tab==='cleanup'" id="panel-cleanup" class="document-panel cleanup-panel" role="tabpanel" aria-labelledby="tab-cleanup">
@@ -381,7 +386,7 @@
      </template>
    </div>
   </SettingDrawer>
- </main>
+ </section>
 </template>
 
 <script setup lang="ts">
@@ -398,6 +403,7 @@ import { listKnowledgeBases } from '@/api/knowledge-base'
 import * as api from '@/api/lifecycle'
 import { detailLifecycleState, verifiedLifecycleState } from '@/utils/governanceDisplay'
 import ResourceIcon from '@/components/icons/ResourceIcon.vue'
+import { nativeKnowledgeLocation } from '@/router/documentLocations'
 import SettingDrawer from '@/components/settings/SettingDrawer.vue'
 import { confirmAction } from '@/utils/confirm'
 import SupplementEditor from './SupplementEditor.vue'
@@ -448,6 +454,7 @@ const listState=(value:unknown):api.LifecycleState|''=>states.find(state=>state=
 const listTitle=(value:unknown)=>typeof value==='string'?value:''
 const tab=ref(listTab(route.query.tab))
 const kb=ref(''),knowledgeBases=ref<{id:string;name:string;type?:string}[]>([]),loadingKB=ref(true)
+const scopeUnavailable=computed(()=>!loadingKB.value&&!error.value&&route.query.kb!==undefined&&!kb.value)
 const canOpenStandaloneFeedback=computed(()=>!loadingKB.value&&!kb.value&&auth.isLoggedIn&&auth.hasRole('admin'))
 const feedbackReview=computed(()=>route.query.view==='feedback-governance'||route.query.feedbackTab==='review')
 const feedbackInboxOnly=computed(()=>!kb.value||route.query.inbox==='1')
@@ -826,7 +833,12 @@ async function loadOverview(){
  }catch(e){
   if(listFence.current(token)){
    if(!ruleDirty.value && !savingRules.value)data.value=undefined
-   allDocuments.value=[];documentTotal.value=0;error.value=groups?t('workbench.list.tagFilterFailed'):errorMessage(e,t)
+   allDocuments.value=[];documentTotal.value=0
+   const status=httpStatus(e)
+   if(status===403)error.value=t('workbench.lifecycle.scopeUnavailable')
+   else if(status===503)error.value=t('workbench.lifecycle.hostUnavailable')
+   else if(groups&&(status===400||e instanceof Error&&e.message==='tag_filter_unavailable'))error.value=t('workbench.list.tagFilterFailed')
+   else error.value=t('workbench.lifecycle.overviewUnavailable')
   }
  }finally{if(listFence.current(token))busy.value=false}
 }
@@ -1072,7 +1084,7 @@ async function navigateReader(request:WorkbenchReaderRequest,area:WorkbenchRetur
   ...request,path,target,targetPath:router.resolve(target).fullPath,kb:kb.value,area,
   document:selectedID.value ? {id:selectedID.value,tab:detailTab.value,kb:selectedKB.value,scroll:detailScroller()?.scrollTop || 0,activityPage:activityPage.value} : undefined,
   scroll:workspaceScroller.value?.scrollTop || 0,documentScroll:documentScroller.value?.scrollTop || 0,pages:Math.ceil(allDocuments.value.length/documentPageSize),
-  sort:{key:sortKey.value,direction:sortDirection.value},expanded:[...expandedDocumentIDs.value],reviewSort:reviewSort.value,collapsedTaskSections:[...collapsedTaskSections.value],
+  sort:{key:sortKey.value,direction:sortDirection.value},tagGroups:tagGroups.value,expanded:[...expandedDocumentIDs.value],reviewSort:reviewSort.value,collapsedTaskSections:[...collapsedTaskSections.value],
   mainFamily:mainFamily.value?.readerState(),drawerFamily:drawerFamily.value?.readerState(),correction:correctionWorkspace.value?.readerState(),
   mainBusiness:mainBusiness.value?.readerState(),drawerBusiness:drawerBusiness.value?.readerState(),
  })
@@ -1179,7 +1191,16 @@ watch(kb,()=>{
  listFence.invalidate();reviewFence.invalidate();cleanupFence.invalidate();cleanupMutationFence.invalidate();detailFence.invalidate();ruleFence.invalidate();taskCleanupFence.invalidate();taskFeedbackFence.invalidate();taskRevisionFence.invalidate()
  savingDocument.value=false;supplementBusy.value=false;childLocked.value=false;viewLocked.value=false;savingRules.value=false;ruleBase.value=undefined
  data.value=undefined;detail.value=undefined;selectedID.value='';selectedKB.value='';dateBaseline.value='';dateConflictDraft.value=undefined
- tagGroups.value=undefined
+ const snapshot=readerRestore.value?.kb===kb.value ? readerRestore.value : undefined
+ tagGroups.value=snapshot?.tagGroups
+ expandedDocumentIDs.value=new Set(snapshot?.expanded)
+ if(snapshot){
+  const column=documentColumns.find(item=>item.key===snapshot.sort.key)
+  if(column)sortKey.value=column.key
+  sortDirection.value=snapshot.sort.direction===-1?-1:1
+  reviewSort.value=snapshot.reviewSort
+  collapsedTaskSections.value=new Set(snapshot.collapsedTaskSections)
+ }
  allDocuments.value=[];documentTotal.value=0;nextDocumentPage.value=0;documentPageBusy.value=false;documentPageError.value=''
  reviewItems.value=[];reviewsLoaded.value=false;reviewsTruncated.value=false;reviewBusy.value=false
  taskCleanupItems.value=[];taskCleanupTotal.value=0;taskCleanupPage.value=1;taskCleanupLoading.value=false;taskCleanupError.value=''
@@ -1192,7 +1213,10 @@ watch(kb,()=>{
 })
 watch([tab,kb],([value,scope],[,previousScope])=>{if(!scope||scope!==previousScope)return;if(value==='documents'&&!serverDocumentList.value)void loadOverview();if(value==='reviews'){if(!reviewsLoaded.value&&!reviewBusy.value)void loadReviews().then(openPendingAttachment);loadTaskQueues()}if(value==='cleanup'&&!cleanupBusy.value)void loadCleanup()})
 
-function scopeFromQuery(value:unknown){return knowledgeBases.value.find(row=>row.id===value)?.id||knowledgeBases.value[0]?.id||''}
+function scopeFromQuery(value:unknown){
+ if(value===undefined)return knowledgeBases.value[0]?.id||''
+ return knowledgeBases.value.find(row=>row.id===value)?.id||''
+}
 async function loadKnowledgeBases(){const token=kbFence.begin();kb.value='';knowledgeBases.value=[];loadingKB.value=true;error.value='';try{const response=await listKnowledgeBases();if(!kbFence.current(token))return;if(!response.success)throw new Error();knowledgeBases.value=response.data||[];kb.value=scopeFromQuery(route.query.kb)}catch{if(kbFence.current(token))error.value=t('workbench.lifecycle.knowledgeBasesError')}finally{if(kbFence.current(token))loadingKB.value=false}}
 watch(()=>auth.effectiveTenantId,()=>void loadKnowledgeBases())
 watch(()=>[route.query.document, kb.value],openLinkedDocument,{flush:'post'})
@@ -1218,15 +1242,6 @@ onMounted(async()=>{
  if(!snapshot)return
  const matches=()=>scope===readerSession.scope&&route.fullPath===path&&kb.value===snapshot.kb
  if(!matches()){readerRestore.value=undefined;return}
- const column=documentColumns.find(item=>item.key===snapshot.sort.key)
- const previousSort=documentSort()
- if(column)sortKey.value=column.key
- sortDirection.value=snapshot.sort.direction===-1?-1:1
- expandedDocumentIDs.value=new Set(snapshot.expanded)
- reviewSort.value=snapshot.reviewSort
- collapsedTaskSections.value=new Set(snapshot.collapsedTaskSections)
- if(tab.value==='documents'&&(previousSort.by!==sortKey.value||previousSort.order!==documentSort().order))await loadOverview()
- else restoreExpandedAttachments(allDocuments.value)
  const restoreListScroll=async()=>{
   if(tab.value==='documents'&&!workspaceView.value){
    for(let page=1;matches()&&page<snapshot.pages&&nextDocumentPage.value&&!documentPageError.value;page++)await loadMoreDocuments()
@@ -1347,15 +1362,15 @@ onBeforeUnmount(()=>{clearTimeout(searchTimer);attachmentQueryVersion++;kbFence.
   overflow:hidden;
   box-sizing:border-box;
 }
-.lifecycle-page--workspace > .page-heading,
+.lifecycle-page--workspace > .section-header,
 .lifecycle-page--workspace > .tabs,
 .lifecycle-page--workspace > .notice { flex:none; }
 .lifecycle-page--workspace > #panel-workspace { flex:1; min-height:0; }
-.lifecycle-page--documents > .page-heading,
+.lifecycle-page--documents > .section-header,
 .lifecycle-page--documents > .tabs,
 .lifecycle-page--documents > .document-filters,
 .lifecycle-page--documents > .notice { flex:none; }
-.lifecycle-page--cleanup > .page-heading,
+.lifecycle-page--cleanup > .section-header,
 .lifecycle-page--cleanup > .tabs,
 .lifecycle-page--cleanup > .notice { flex:none; }
 .lifecycle-page--cleanup > #panel-cleanup { flex:1; min-height:0; display:flex; flex-direction:column; }
@@ -1413,16 +1428,23 @@ onBeforeUnmount(()=>{clearTimeout(searchTimer);attachmentQueryVersion++;kbFence.
   background:transparent;
   color:var(--td-text-color-primary);
 }
-.page-heading,.scope-bar,.section-heading,.pagination {
+.section-header__top,.scope-bar,.section-heading,.pagination {
   display:flex;
   align-items:center;
   justify-content:space-between;
   gap:16px;
 }
-.page-heading {
+.section-header {
+  margin-bottom:12px;
+}
+.section-header__top {
   flex-wrap:wrap;
   gap:12px;
-  margin-bottom:12px;
+}
+.section-description {
+  margin:8px 0 0;
+  color:var(--td-text-color-secondary);
+  font-size:var(--td-font-size-body-medium);
 }
 .eyebrow {
   color:var(--td-brand-color);
@@ -1430,7 +1452,7 @@ onBeforeUnmount(()=>{clearTimeout(searchTimer);attachmentQueryVersion++;kbFence.
   letter-spacing:.08em;
   font-weight:600;
 }
-h1 {
+.section-header h2 {
   font-size:var(--td-font-size-title-large);
   font-weight:600;
   line-height:var(--td-line-height-title-large);
@@ -2114,10 +2136,7 @@ form label {
   .lifecycle-page {
     padding:16px;
   }
-  .page-heading h1 {
-    font-size:var(--td-font-size-title-large);
-  }
-  .page-heading {
+  .section-header__top {
     align-items:flex-start;
   }
   .scope-bar .scope-select { width:180px; }

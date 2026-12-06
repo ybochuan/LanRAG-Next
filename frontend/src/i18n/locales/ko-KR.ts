@@ -10162,6 +10162,11 @@ pendingDraft: "읽기 센터를 열기 전에 현재 편집을 완료하거나 �
       "dependencyUnverified": "종속성 정보를 확인할 수 없습니다.",
     },
     "lifecycle": {
+      "openNativeLibrary": "지식베이스 열기",
+      "description": "수명 주기, 버전, 첨부 파일 관계를 관리합니다. 문서 가져오기와 수동 태그 편집은 지식베이스에서 합니다.",
+      "scopeUnavailable": "요청한 지식베이스에 접근할 수 없습니다. 접근 가능한 지식베이스를 선택하세요.",
+      "hostUnavailable": "거버넌스 서비스를 일시적으로 사용할 수 없습니다. 문서를 보려면 지식베이스를 여세요.",
+      "overviewUnavailable": "작업대 문서를 불러오지 못했습니다. 다시 시도하세요.",
       "knowledgeBase": "지식베이스",
       "selectKnowledgeBase": "지식베이스 선택",
       "managed": "관리 가능",

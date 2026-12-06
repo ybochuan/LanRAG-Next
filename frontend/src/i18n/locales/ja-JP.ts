@@ -10162,6 +10162,11 @@ pendingDraft: "リーダーを開く前に、現在の編集を完了するか�
       "dependencyUnverified": "依存情報を確認できません。",
     },
     "lifecycle": {
+      "openNativeLibrary": "ナレッジベースを開く",
+      "description": "ライフサイクル、バージョン、添付ファイルの関連を管理します。文書の取り込みと手動タグの編集はナレッジベースで行います。",
+      "scopeUnavailable": "指定されたナレッジベースにアクセスできません。アクセスできるナレッジベースを選択してください。",
+      "hostUnavailable": "ガバナンスサービスは一時的に利用できません。文書の閲覧にはナレッジベースを開いてください。",
+      "overviewUnavailable": "ワークベンチの文書を読み込めませんでした。もう一度お試しください。",
       "knowledgeBase": "ナレッジベース",
       "selectKnowledgeBase": "ナレッジベースを選択",
       "managed": "管理可能",

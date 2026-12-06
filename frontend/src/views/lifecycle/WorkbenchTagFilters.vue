@@ -6,11 +6,14 @@
     <t-select v-model="state" class="tag-filter-select" multiple filterable clearable
       :placeholder="$t('workbench.list.tagFilterState')" :aria-label="$t('workbench.list.tagFilterState')"
       :options="options.state" :loading="loading" :disabled="loading || failed || busy" />
-    <t-button variant="outline" :disabled="loading || failed || busy || selectionCount === 0 || selectionCount > 50"
+    <t-button theme="primary" :disabled="loading || failed || busy || !changed || selectionCount === 0 || selectionCount > 50"
       @click="apply">{{ $t('workbench.list.tagFilterApply') }}</t-button>
     <t-button variant="text" :disabled="busy || (!value && selectionCount === 0)"
       @click="clear">{{ $t('workbench.list.tagFilterClear') }}</t-button>
-    <t-alert v-if="failed" theme="warning">{{ $t('workbench.list.tagFilterCatalogError') }}</t-alert>
+    <t-alert v-if="failed" theme="warning">
+      {{ $t('workbench.list.tagFilterCatalogError') }}
+      <t-button variant="text" size="small" @click="loadTags">{{ $t('workbench.common.retry') }}</t-button>
+    </t-alert>
     <p v-else class="tag-filter-hint">{{ $t(selectionCount > 50 ? 'workbench.list.tagFilterLimit' : 'workbench.list.tagFilterHint') }}</p>
   </div>
 </template>
@@ -28,6 +31,10 @@ const { t } = useI18n()
 const ordinary = ref<string[]>([...(props.value?.ordinary ?? [])])
 const state = ref<string[]>([...(props.value?.state ?? [])])
 const selectionCount = computed(() => ordinary.value.length + state.value.length)
+function sameTags(draft: string[], applied: readonly string[] = []) {
+  return draft.length === applied.length && draft.every(id => applied.includes(id))
+}
+const changed = computed(() => !sameTags(ordinary.value, props.value?.ordinary) || !sameTags(state.value, props.value?.state))
 const loading = ref(true)
 const failed = ref(false)
 const tags = ref<{ id: string; name: string }[]>([])
@@ -43,6 +50,8 @@ const options = computed(() => {
 })
 
 async function loadTags() {
+  loading.value = true
+  failed.value = false
   const pageSize = 1000
   const found = new Map<string, { id: string; name: string }>()
   try {
@@ -73,7 +82,7 @@ function apply() {
 function clear() {
   ordinary.value = []
   state.value = []
-  emit('apply')
+  if (props.value) emit('apply')
 }
 
 onMounted(loadTags)

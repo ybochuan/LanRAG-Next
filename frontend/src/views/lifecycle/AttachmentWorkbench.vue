@@ -137,6 +137,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import { nativeKnowledgeLocation } from '@/router/documentLocations'
 import { useI18n } from 'vue-i18n'
 import type { UploadFile } from 'tdesign-vue-next'
 import { listKnowledgeFiles, moveKnowledgeToFolder, delKnowledgeDetails } from '@/api/knowledge-base'
@@ -517,7 +518,7 @@ function executeAction() {
 }
 
 function knowledgeRoute(id: string) {
-  return { name: 'knowledgeBaseDetail', params: { kbId: props.kb }, query: { knowledge_id: id } }
+  return nativeKnowledgeLocation(props.kb, id)
 }
 
 function download(item: AttachmentItem) {

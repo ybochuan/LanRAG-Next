@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, shallowRef, watch } from 'vue'
 import type { LocationQuery } from 'vue-router'
 import type { AttachmentReference } from '@/api/attachmentWorkbench'
+import type { WorkbenchTagGroups } from '@/api/lifecycle'
 import type { BusinessSection, CorrectionFilters, CorrectionState, RelationFilters } from '@/api/business'
 import type { FamilyTab } from '@/api/families'
 import { readerID, readerKey, readReaderQuestion, type ReaderDocument, type ReaderIntent, type ReaderQuestion } from '@/views/document-reader/model'
@@ -81,6 +82,7 @@ export interface WorkbenchReturn extends WorkbenchReaderRequest {
   documentScroll: number
   pages: number
   sort: { key: string; direction: number }
+  tagGroups?: WorkbenchTagGroups
   expanded: readonly string[]
   reviewSort: 'asc' | 'desc'
   collapsedTaskSections: ('attachments' | 'reviews' | 'cleanup' | 'feedback' | 'revisions')[]
