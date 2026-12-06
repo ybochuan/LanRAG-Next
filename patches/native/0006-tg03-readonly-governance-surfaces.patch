@@ -1,0 +1,1186 @@
+From b778fb4aad466ee79a35470ab0a97ce615721304 Mon Sep 17 00:00:00 2001
+From: ybochuan <yan.bai.chuan@live.cn>
+Date: Wed, 2 Dec 2026 23:31:33 +0800
+Subject: [PATCH] feat(taggov): complete TG-03 read-only governance surfaces
+
+- keep existing governance associations on save, reject the reserved prefix, mark unverified state
+- reader shows the lifecycle state source and deep links into the owning knowledge base
+- workbench drawer gains a governance sync strip (association, last sync, affected categories, basis) and a health link
+- health panel states the confirmed scope, blocked backlog and distinct blocked documents before detail cards
+- outbox adds per-document LastSyncedAt and blocked_documents aggregation
+- six-locale copy, design and evidence docs, TG-03 backlog row
+
+diff --git a/internal/application/repository/governed_knowledge_tag.go b/internal/application/repository/governed_knowledge_tag.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..fc60dde3ae07b50ea1493f8a059fa0736d605f59
+--- /dev/null
++++ b/internal/application/repository/governed_knowledge_tag.go
+@@ -0,0 +1,229 @@
++package repository
++
++import (
++	"context"
++	"errors"
++	"maps"
++	"slices"
++	"strings"
++	"time"
++
++	werrors "github.com/Tencent/WeKnora/internal/errors"
++	"github.com/Tencent/WeKnora/internal/types"
++	"github.com/mattn/go-sqlite3"
++	"gorm.io/gorm"
++	"gorm.io/gorm/clause"
++)
++
++func governedTagConflict() error {
++	return werrors.NewConflictError("governed_tag_conflict")
++}
++
++// nativeTagTransaction retries a whole deferred SQLite transaction when another
++// process wins the write lock after its read snapshot. No remote side effects
++// may run in the callback.
++func nativeTagTransaction(db *gorm.DB, apply func(*gorm.DB) error) error {
++	if _, nested := db.Statement.ConnPool.(gorm.TxCommitter); nested {
++		return db.Transaction(apply)
++	}
++	for attempt := 0; ; attempt++ {
++		err := db.Transaction(apply)
++		var lock sqlite3.Error
++		if attempt == 4 || !errors.As(err, &lock) || (lock.Code != sqlite3.ErrBusy && lock.Code != sqlite3.ErrLocked) {
++			return err
++		}
++		select {
++		case <-db.Statement.Context.Done():
++			return db.Statement.Context.Err()
++		case <-time.After(10 * time.Millisecond << attempt):
++		}
++	}
++}
++
++func loadTagMutationDocument(tx *gorm.DB, id string) (types.Knowledge, error) {
++	var document types.Knowledge
++	err := tx.Select("id", "tenant_id", "knowledge_base_id", "parse_status").First(&document, "id = ?", id).Error
++	return document, err
++}
++
++func liveNativeTags(tx *gorm.DB, tenant uint64, kb string, ids []string) (map[string]types.KnowledgeTag, error) {
++	result := make(map[string]types.KnowledgeTag, len(ids))
++	if len(ids) == 0 {
++		return result, nil
++	}
++	var tags []types.KnowledgeTag
++	err := tx.Select("id", "name").Where("tenant_id = ? AND knowledge_base_id = ? AND id IN ? AND deleted_at IS NULL", tenant, kb, ids).Find(&tags).Error
++	if err != nil {
++		return nil, err
++	}
++	for _, tag := range tags {
++		result[tag.ID] = tag
++	}
++	if len(result) != len(ids) {
++		return nil, governedTagConflict()
++	}
++	return result, nil
++}
++
++// currentNativeTags retains every association, including dangling or otherwise
++// unverified rows. Only a live in-scope tag has a known name.
++func currentNativeTags(tx *gorm.DB, document types.Knowledge) (map[string]string, error) {
++	var rows []struct {
++		TagID string
++		Name  string
++	}
++	err := tx.Table("knowledge_tag_relations r").Select("r.tag_id, COALESCE(t.name, '') AS name").
++		Joins(`LEFT JOIN knowledge_tags t ON t.id = r.tag_id AND t.tenant_id = ?
++			AND t.knowledge_base_id = ? AND t.deleted_at IS NULL`, document.TenantID, document.KnowledgeBaseID).
++		Where("r.knowledge_id = ?", document.ID).Scan(&rows).Error
++	if err != nil {
++		return nil, err
++	}
++	current := make(map[string]string, len(rows))
++	for _, row := range rows {
++		current[row.TagID] = row.Name
++	}
++	return current, nil
++}
++
++func tagIDSet(ids []string) map[string]bool {
++	set := make(map[string]bool, len(ids))
++	for _, id := range ids {
++		if id != "" {
++			set[id] = true
++		}
++	}
++	return set
++}
++
++func replaceOrdinaryTags(tx *gorm.DB, document types.Knowledge, ids []string) error {
++	if tx.Dialector.Name() != "sqlite" || document.ParseStatus == types.ParseStatusDeleting {
++		return governedTagConflict()
++	}
++	current, err := currentNativeTags(tx, document)
++	if err != nil {
++		return err
++	}
++	tags, err := liveNativeTags(tx, document.TenantID, document.KnowledgeBaseID, slices.Collect(maps.Keys(tagIDSet(ids))))
++	if err != nil {
++		return err
++	}
++	desired := make(map[string]bool)
++	for id, tag := range tags {
++		if !types.ReservedGovernanceTagName(tag.Name) {
++			desired[id] = true
++			continue
++		}
++		if current[id] != tag.Name {
++			return governedTagConflict()
++		}
++	}
++	ordinary := make(map[string]bool)
++	for id, name := range current {
++		if name != "" && !types.ReservedGovernanceTagName(name) {
++			ordinary[id] = true
++		}
++	}
++	return writeNativeTagDelta(tx, document.ID, ordinary, desired)
++}
++
++// ApplyGovernedKnowledgeTags conditionally updates a single managed category.
++// Scope and directory identity are read again inside the native transaction.
++func (r *knowledgeRepository) ApplyGovernedKnowledgeTags(ctx context.Context, tenant uint64, kb, documentID string, update types.GovernedTagUpdate) ([]string, error) {
++	if !types.ProtectNativeTags(tenant, kb) || r.db.Dialector.Name() != "sqlite" ||
++		(update.Category != "state" && update.Category != "family" && update.Category != "relation") ||
++		update.Directory == nil || update.ExpectedIDs == nil || update.DesiredIDs == nil ||
++		len(update.Directory) > 1000 || len(update.ExpectedIDs) > 1000 || len(update.DesiredIDs) > 1000 ||
++		update.FactVersion == "" || update.OperationID == "" ||
++		(update.Category == "state" && (len(update.DesiredIDs) > 1 || len(update.DesiredIDs) == 0 && !update.AllowEmpty)) {
++		return nil, governedTagConflict()
++	}
++	directory := make(map[string]string, len(update.Directory))
++	names := make(map[string]bool, len(update.Directory))
++	for _, tag := range update.Directory {
++		if tag.ID == "" || directory[tag.ID] != "" || names[tag.Name] || types.ManagedTagCategory(tag.Name) != update.Category {
++			return nil, governedTagConflict()
++		}
++		directory[tag.ID] = tag.Name
++		names[tag.Name] = true
++	}
++	expected, desired := tagIDSet(update.ExpectedIDs), tagIDSet(update.DesiredIDs)
++	if len(expected) != len(update.ExpectedIDs) || len(desired) != len(update.DesiredIDs) {
++		return nil, governedTagConflict()
++	}
++	for _, id := range append(slices.Clone(update.ExpectedIDs), update.DesiredIDs...) {
++		if directory[id] == "" {
++			return nil, governedTagConflict()
++		}
++	}
++	result := slices.Clone(update.DesiredIDs)
++	slices.Sort(result)
++	err := nativeTagTransaction(r.db.WithContext(ctx), func(tx *gorm.DB) error {
++		doc, err := loadTagMutationDocument(tx, documentID)
++		if err != nil {
++			return err
++		}
++		if doc.TenantID != tenant || doc.KnowledgeBaseID != kb || doc.ParseStatus == types.ParseStatusDeleting {
++			return governedTagConflict()
++		}
++		tags, err := liveNativeTags(tx, tenant, kb, slices.Collect(maps.Keys(directory)))
++		if err != nil {
++			return err
++		}
++		for id, tag := range tags {
++			if tag.Name != directory[id] {
++				return governedTagConflict()
++			}
++		}
++		current, err := currentNativeTags(tx, doc)
++		if err != nil {
++			return err
++		}
++		managed := make(map[string]bool)
++		namespace := "gov:" + update.Category + ":"
++		for id, name := range current {
++			if !strings.HasPrefix(strings.ToLower(strings.TrimSpace(name)), namespace) {
++				continue
++			}
++			if directory[id] != name {
++				return governedTagConflict()
++			}
++			managed[id] = true
++		}
++		if maps.Equal(managed, desired) {
++			return nil
++		}
++		if !maps.Equal(managed, expected) {
++			return governedTagConflict()
++		}
++		return writeNativeTagDelta(tx, documentID, managed, desired)
++	})
++	if err != nil {
++		return nil, err
++	}
++	return result, nil
++}
++
++func writeNativeTagDelta(tx *gorm.DB, documentID string, current, desired map[string]bool) error {
++	var remove []string
++	for id := range current {
++		if !desired[id] {
++			remove = append(remove, id)
++		}
++	}
++	var add []types.KnowledgeTagRelation
++	for id := range desired {
++		if !current[id] {
++			add = append(add, types.KnowledgeTagRelation{KnowledgeID: documentID, TagID: id})
++		}
++	}
++	if len(remove) > 0 {
++		if err := tx.Where("knowledge_id = ? AND tag_id IN ?", documentID, remove).Delete(&types.KnowledgeTagRelation{}).Error; err != nil {
++			return err
++		}
++	}
++	if len(add) > 0 {
++		return tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&add).Error
++	}
++	return nil
++}
+diff --git a/internal/application/repository/governed_knowledge_tag_test.go b/internal/application/repository/governed_knowledge_tag_test.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..67f592986f51e026055dcb1ccb2ea8f45f637ce4
+--- /dev/null
++++ b/internal/application/repository/governed_knowledge_tag_test.go
+@@ -0,0 +1,115 @@
++package repository
++
++import (
++	"context"
++	"sync"
++	"testing"
++
++	"github.com/Tencent/WeKnora/internal/types"
++	"github.com/stretchr/testify/require"
++)
++
++func TestGovernedTagsOrdinaryAndManagedWritesPreserveEachOther(t *testing.T) {
++	db := setupKnowledgeTagTestDB(t)
++	kb, doc, first, second := seedKnowledgeTagFixture(t, db)
++	t.Setenv("AGENTRAG_NATIVE_TAG_GOVERNANCE", "1")
++	t.Setenv("AGENTRAG_TENANT_ID", "1")
++	t.Setenv("AGENTRAG_KB_IDS", kb)
++	require.NoError(t, db.Exec(`ALTER TABLE knowledge_tags ADD COLUMN deleted_at DATETIME`).Error)
++	require.NoError(t, db.Exec(`INSERT INTO knowledge_tags(id,seq_id,tenant_id,knowledge_base_id,name,deleted_at)
++		VALUES ('active',3,1,?,'gov:state:active',NULL),('archived',4,1,?,'gov:state:archived',NULL),
++		('relation',5,1,?,'gov:relation:cites',NULL),('deleted',6,1,?,'gov:state:failed',CURRENT_TIMESTAMP),
++		('foreign',7,2,?,'gov:state:active',NULL)`, kb, kb, kb, kb, kb).Error)
++	sqlDB, err := db.DB()
++	require.NoError(t, err)
++	// The Lite Core uses a single SQLite connection. Competing goroutines must
++	// converge regardless of which operation acquires the connection first.
++	sqlDB.SetMaxOpenConns(1)
++	repo := &knowledgeRepository{db: db}
++	ctx := context.Background()
++	update := types.GovernedTagUpdate{
++		Category: "state", FactVersion: "event", OperationID: "outbox",
++		Directory:   []types.ManagedNativeTag{{ID: "active", Name: "gov:state:active"}, {ID: "archived", Name: "gov:state:archived"}},
++		ExpectedIDs: []string{"active"}, DesiredIDs: []string{"archived"},
++	}
++	reset := func() {
++		t.Helper()
++		require.NoError(t, db.Exec(`DELETE FROM knowledge_tag_relations WHERE knowledge_id=?`, doc).Error)
++		require.NoError(t, db.Exec(`INSERT INTO knowledge_tag_relations(knowledge_id,tag_id) VALUES (?,?),(?,'active'),(?,'relation'),(?,'unknown')`, doc, first, doc, doc, doc).Error)
++	}
++	ordinary := func() error { return repo.SetKnowledgeTags(ctx, doc, []string{second}) }
++	managed := func() error {
++		_, err := repo.ApplyGovernedKnowledgeTags(ctx, 1, kb, doc, update)
++		return err
++	}
++	check := func(ids ...string) {
++		t.Helper()
++		var actual []string
++		require.NoError(t, db.Model(&types.KnowledgeTagRelation{}).Where("knowledge_id = ?", doc).Pluck("tag_id", &actual).Error)
++		require.ElementsMatch(t, ids, actual)
++	}
++	for _, operations := range [][]func() error{{ordinary, managed}, {managed, ordinary}} {
++		reset()
++		for _, operation := range operations {
++			require.NoError(t, operation())
++		}
++		check(second, "archived", "relation", "unknown")
++	}
++	for range 16 {
++		reset()
++		var wg sync.WaitGroup
++		errs := make(chan error, 2)
++		for _, operation := range []func() error{ordinary, managed} {
++			wg.Go(func() { errs <- operation() })
++		}
++		wg.Wait()
++		require.NoError(t, <-errs)
++		require.NoError(t, <-errs)
++		check(second, "archived", "relation", "unknown")
++	}
++	require.NoError(t, repo.SetKnowledgeTags(ctx, doc, []string{"archived"}))
++	check("archived", "relation", "unknown")
++	require.NoError(t, repo.SetKnowledgeTags(ctx, doc, []string{}))
++	require.Error(t, repo.SetKnowledgeTags(ctx, doc, []string{first, "active"}))
++	require.Error(t, repo.AddKnowledgeTagRelations(ctx, 1, kb, doc, []string{first, "active"}))
++	for _, tc := range []types.GovernedTagUpdate{
++		{Category: "state", FactVersion: "event", OperationID: "incomplete", Directory: []types.ManagedNativeTag{{ID: "active", Name: "gov:state:active"}}, ExpectedIDs: []string{}, DesiredIDs: []string{"active"}},
++		{Category: "state", FactVersion: "event", OperationID: "stale", Directory: update.Directory, ExpectedIDs: []string{}, DesiredIDs: []string{"active"}},
++		{Category: "state", FactVersion: "event", OperationID: "null", Directory: update.Directory, ExpectedIDs: []string{"archived"}},
++		{Category: "state", FactVersion: "event", OperationID: "deleted", Directory: []types.ManagedNativeTag{{ID: "deleted", Name: "gov:state:failed"}}, ExpectedIDs: []string{}, DesiredIDs: []string{"deleted"}},
++		{Category: "state", FactVersion: "event", OperationID: "foreign", Directory: []types.ManagedNativeTag{{ID: "foreign", Name: "gov:state:active"}}, ExpectedIDs: []string{}, DesiredIDs: []string{"foreign"}},
++	} {
++		_, err := repo.ApplyGovernedKnowledgeTags(ctx, 1, kb, doc, tc)
++		require.Error(t, err, tc.OperationID)
++	}
++	require.NoError(t, managed()) // idempotent retry after the commit
++	check("archived", "relation", "unknown")
++}
++
++func TestGovernedTagCatalogRefusesLegacyClaimAndKeepsUnused(t *testing.T) {
++	db := setupKnowledgeTagTestDB(t)
++	kb, _, _, _ := seedKnowledgeTagFixture(t, db)
++	t.Setenv("AGENTRAG_NATIVE_TAG_GOVERNANCE", "1")
++	t.Setenv("AGENTRAG_TENANT_ID", "1")
++	t.Setenv("AGENTRAG_KB_IDS", kb)
++	require.NoError(t, db.Exec(`ALTER TABLE knowledge_tags ADD COLUMN deleted_at DATETIME;
++		CREATE TABLE knowledge_bases(id TEXT PRIMARY KEY,tenant_id INTEGER,type TEXT,deleted_at DATETIME);`).Error)
++	require.NoError(t, db.Exec(`INSERT INTO knowledge_bases(id,tenant_id,type) VALUES (?,1,'document');
++		INSERT INTO knowledge_tags(id,seq_id,tenant_id,knowledge_base_id,name) VALUES ('legacy',3,1,?,' Gov:state:stale ');`, kb, kb).Error)
++	repo := &knowledgeTagRepository{db: db}
++	ctx := context.Background()
++	_, err := repo.EnsureGovernedTag(ctx, 1, kb, "gov:state:stale")
++	require.Error(t, err)
++	first, err := repo.EnsureGovernedTag(ctx, 1, kb, "gov:state:active")
++	require.NoError(t, err)
++	second, err := repo.EnsureGovernedTag(ctx, 1, kb, "gov:state:active")
++	require.NoError(t, err)
++	require.Equal(t, first.ID, second.ID)
++	deleted, err := repo.DeleteUnusedTags(ctx, 1, kb)
++	require.NoError(t, err)
++	require.EqualValues(t, 2, deleted)
++	_, err = repo.GetByID(ctx, 1, first.ID)
++	require.NoError(t, err)
++	_, err = repo.GetByID(ctx, 1, "legacy")
++	require.NoError(t, err)
++}
+diff --git a/internal/application/repository/governed_tag_catalog.go b/internal/application/repository/governed_tag_catalog.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..9e7b3b546222e05609349dfcd5baade0d6c13457
+--- /dev/null
++++ b/internal/application/repository/governed_tag_catalog.go
+@@ -0,0 +1,54 @@
++package repository
++
++import (
++	"context"
++	"fmt"
++	"strings"
++
++	"github.com/Tencent/WeKnora/internal/types"
++	"github.com/google/uuid"
++	"gorm.io/gorm"
++)
++
++// EnsureGovernedTag creates a canonical tag with a stable ID for this trusted
++// creation protocol. An older same-name row is a conflict requiring provenance.
++func (r *knowledgeTagRepository) EnsureGovernedTag(ctx context.Context, tenant uint64, kb, name string) (types.KnowledgeTag, error) {
++	if r.db.Dialector.Name() != "sqlite" || !types.ProtectNativeTags(tenant, kb) || types.ManagedTagCategory(name) == "" {
++		return types.KnowledgeTag{}, governedTagConflict()
++	}
++	id := uuid.NewSHA1(uuid.NameSpaceOID, fmt.Appendf(nil, "agentrag/native-tag/v1:%d:%s:%s", tenant, kb, name)).String()
++	var tag types.KnowledgeTag
++	err := nativeTagTransaction(r.db.WithContext(ctx), func(tx *gorm.DB) error {
++		tag = types.KnowledgeTag{}
++		var count int64
++		if err := tx.Model(&types.KnowledgeBase{}).Where("tenant_id = ? AND id = ? AND type = ?", tenant, kb, types.KnowledgeBaseTypeDocument).Count(&count).Error; err != nil {
++			return err
++		}
++		if count != 1 {
++			return governedTagConflict()
++		}
++		var catalog []struct {
++			types.KnowledgeTag
++			Live bool
++		}
++		if err := tx.Model(&types.KnowledgeTag{}).Select("knowledge_tags.*, deleted_at IS NULL AS live").
++			Where("tenant_id = ? AND knowledge_base_id = ?", tenant, kb).Find(&catalog).Error; err != nil {
++			return err
++		}
++		for _, row := range catalog {
++			if row.ID != id && !strings.EqualFold(strings.TrimSpace(row.Name), name) {
++				continue
++			}
++			if row.ID != id || row.Name != name || !row.Live {
++				return governedTagConflict()
++			}
++			tag = row.KnowledgeTag
++		}
++		if tag.ID != "" {
++			return nil
++		}
++		tag = types.KnowledgeTag{ID: id, TenantID: tenant, KnowledgeBaseID: kb, Name: name}
++		return tx.Create(&tag).Error
++	})
++	return tag, err
++}
+diff --git a/internal/application/repository/knowledge_tag.go b/internal/application/repository/knowledge_tag.go
+index 66b147e806fa31a2b5fcc28195839b72b5eb9263..0ac23d56bc62ff8ceb5a04e4fd600dbb9b48f5ee 100644
+--- a/internal/application/repository/knowledge_tag.go
++++ b/internal/application/repository/knowledge_tag.go
+@@ -17,7 +17,23 @@ func (r *knowledgeRepository) SetKnowledgeTags(
+ 	knowledgeID string,
+ 	tagIDs []string,
+ ) error {
+-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
++	db := r.db.WithContext(ctx)
++	transaction := func(apply func(*gorm.DB) error) error {
++		if types.NativeTagProtectionEnabled() {
++			return nativeTagTransaction(db, apply)
++		}
++		return db.Transaction(apply)
++	}
++	return transaction(func(tx *gorm.DB) error {
++		if types.NativeTagProtectionEnabled() {
++			knowledge, err := loadTagMutationDocument(tx, knowledgeID)
++			if err != nil {
++				return err
++			}
++			if types.ProtectNativeTags(knowledge.TenantID, knowledge.KnowledgeBaseID) {
++				return replaceOrdinaryTags(tx, knowledge, tagIDs)
++			}
++		}
+ 		// Delete all existing tag relations for this knowledge
+ 		if err := tx.Where("knowledge_id = ?", knowledgeID).
+ 			Delete(&types.KnowledgeTagRelation{}).Error; err != nil {
+@@ -101,6 +117,17 @@ func (r *knowledgeRepository) AddKnowledgeTagRelations(
+ 		if tagCount != int64(len(unique)) {
+ 			return fmt.Errorf("one or more tags do not belong to tenant %d and knowledge base %s", tenantID, kbID)
+ 		}
++		if types.ProtectNativeTags(tenantID, kbID) {
++			tags, err := liveNativeTags(tx, tenantID, kbID, unique)
++			if err != nil {
++				return err
++			}
++			for _, tag := range tags {
++				if types.ReservedGovernanceTagName(tag.Name) {
++					return governedTagConflict()
++				}
++			}
++		}
+ 
+ 		now := time.Now()
+ 		relations := make([]types.KnowledgeTagRelation, 0, len(unique))
+diff --git a/internal/application/repository/tag.go b/internal/application/repository/tag.go
+index 7e39f400849185968f82f36b615bd946a178a0a4..4bd60721870d8a56b7ea8259eb4340d6e8a56161 100644
+--- a/internal/application/repository/tag.go
++++ b/internal/application/repository/tag.go
+@@ -227,8 +227,34 @@ func (r *knowledgeTagRepository) BatchCountReferences(
+ // DeleteUnusedTags deletes tags that are not referenced by any knowledge or chunk.
+ // Returns the number of deleted tags.
+ func (r *knowledgeTagRepository) DeleteUnusedTags(ctx context.Context, tenantID uint64, kbID string) (int64, error) {
++	if types.ProtectNativeTags(tenantID, kbID) {
++		var deleted int64
++		err := nativeTagTransaction(r.db.WithContext(ctx), func(tx *gorm.DB) error {
++			var tags []types.KnowledgeTag
++			if err := tx.Select("id", "name").Where("tenant_id = ? AND knowledge_base_id = ?", tenantID, kbID).Find(&tags).Error; err != nil {
++				return err
++			}
++			var kept []string
++			for _, tag := range tags {
++				if types.ReservedGovernanceTagName(tag.Name) {
++					kept = append(kept, tag.ID)
++				}
++			}
++			if len(kept) != 0 {
++				tx = tx.Where("id NOT IN ?", kept)
++			}
++			var err error
++			deleted, err = deleteUnusedTags(tx, tenantID, kbID)
++			return err
++		})
++		return deleted, err
++	}
++	return deleteUnusedTags(r.db.WithContext(ctx), tenantID, kbID)
++}
++
++func deleteUnusedTags(tx *gorm.DB, tenantID uint64, kbID string) (int64, error) {
+ 	// Delete tags that have no references in both knowledges and chunks tables (excluding soft-deleted records)
+-	result := r.db.WithContext(ctx).
++	result := tx.
+ 		Where("tenant_id = ? AND knowledge_base_id = ?", tenantID, kbID).
+ 		Where("id NOT IN (SELECT DISTINCT ktr.tag_id FROM knowledge_tag_relations ktr JOIN knowledges k ON ktr.knowledge_id = k.id AND k.deleted_at IS NULL AND k.tenant_id = ? AND k.knowledge_base_id = ?)", tenantID, kbID).
+ 		Where("id NOT IN (SELECT DISTINCT tag_id FROM chunks WHERE tenant_id = ? AND knowledge_base_id = ? AND tag_id IS NOT NULL AND tag_id != '' AND deleted_at IS NULL)", tenantID, kbID).
+diff --git a/internal/application/service/governed_tag.go b/internal/application/service/governed_tag.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..e128d0a45dc7547c801189878be6458c9046f4d3
+--- /dev/null
++++ b/internal/application/service/governed_tag.go
+@@ -0,0 +1,52 @@
++package service
++
++import (
++	"context"
++
++	werrors "github.com/Tencent/WeKnora/internal/errors"
++	"github.com/Tencent/WeKnora/internal/types"
++)
++
++func (s *knowledgeService) preflightNewKnowledgeTags(ctx context.Context, kb *types.KnowledgeBase, ids []string) error {
++	if len(ids) == 0 || !types.ProtectNativeTags(kb.TenantID, kb.ID) {
++		return nil
++	}
++	return s.validateKnowledgeTagIDs(ctx, kb.TenantID, kb.ID, ids, true)
++}
++
++// EnsureGovernedTag is the native catalog operation for the authenticated Host.
++func (s *knowledgeTagService) EnsureGovernedTag(ctx context.Context, kbID, name string) (types.KnowledgeTag, error) {
++	kb, err := s.kbService.GetKnowledgeBaseByID(ctx, kbID)
++	if err != nil {
++		return types.KnowledgeTag{}, err
++	}
++	ctx, err = requireKBWrite(ctx, kb)
++	if err != nil {
++		return types.KnowledgeTag{}, err
++	}
++	repo, ok := s.repo.(interface {
++		EnsureGovernedTag(context.Context, uint64, string, string) (types.KnowledgeTag, error)
++	})
++	if !ok {
++		return types.KnowledgeTag{}, werrors.NewServiceUnavailableError("native tag governance unavailable")
++	}
++	return repo.EnsureGovernedTag(ctx, kb.TenantID, kb.ID, name)
++}
++
++// ApplyGovernedKnowledgeTags reuses native document write authorization.
++func (s *knowledgeService) ApplyGovernedKnowledgeTags(ctx context.Context, kbID, documentID string, update types.GovernedTagUpdate) ([]string, error) {
++	doc, kb, err := loadKnowledgeWrite(ctx, s.repo, s.kbService, documentID)
++	if err != nil {
++		return nil, err
++	}
++	if kb.ID != kbID || kb.Type != types.KnowledgeBaseTypeDocument {
++		return nil, werrors.NewForbiddenError("native tag governance outside knowledge base scope")
++	}
++	repo, ok := s.repo.(interface {
++		ApplyGovernedKnowledgeTags(context.Context, uint64, string, string, types.GovernedTagUpdate) ([]string, error)
++	})
++	if !ok {
++		return nil, werrors.NewServiceUnavailableError("native tag governance unavailable")
++	}
++	return repo.ApplyGovernedKnowledgeTags(ctx, doc.TenantID, doc.KnowledgeBaseID, doc.ID, update)
++}
+diff --git a/internal/application/service/governed_tag_test.go b/internal/application/service/governed_tag_test.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..13fa618c92ec620ce62bbf5707f1f82fdf177f7c
+--- /dev/null
++++ b/internal/application/service/governed_tag_test.go
+@@ -0,0 +1,33 @@
++package service
++
++import (
++	"testing"
++
++	"github.com/Tencent/WeKnora/internal/types"
++	"github.com/stretchr/testify/require"
++)
++
++func TestGovernedTagProtectionRejectsBeforeDeletingFAQContent(t *testing.T) {
++	f := newFAQWriteFixture(t)
++	t.Setenv("AGENTRAG_NATIVE_TAG_GOVERNANCE", "1")
++	t.Setenv("AGENTRAG_TENANT_ID", "7")
++	t.Setenv("AGENTRAG_KB_IDS", "kb")
++	require.NoError(t, f.db.Model(&types.KnowledgeTag{}).Where("id = ?", "tag").Update("name", " Gov:relation:cites ").Error)
++	_, err := f.tags.CreateTag(f.ctx, "kb", " GOV:state:active ", "", 0)
++	require.ErrorContains(t, err, "governed_tag_conflict")
++	_, err = f.tags.FindOrCreateTagByName(f.ctx, "kb", " Gov:relation:cites ")
++	require.ErrorContains(t, err, "governed_tag_conflict")
++	_, err = f.tags.UpdateTag(f.ctx, "tag", nil, nil, nil)
++	require.ErrorContains(t, err, "governed_tag_conflict")
++	for _, contentOnly := range []bool{true, false} {
++		require.ErrorContains(t, f.tags.DeleteTag(f.ctx, "tag", true, contentOnly, nil), "governed_tag_conflict")
++	}
++	protected := "tag"
++	require.ErrorContains(t, f.svc.UpdateFAQEntryTag(f.ctx, "kb", "one", &protected), "governed_tag_conflict")
++	var chunk types.Chunk
++	require.NoError(t, f.db.First(&chunk, "id = ?", "one").Error)
++	require.Equal(t, "tag", chunk.TagID)
++	require.Empty(t, f.index.tags)
++	_, err = f.tags.CreateTag(f.ctx, "kb", "有效", "", 0)
++	require.NoError(t, err)
++}
+diff --git a/internal/application/service/knowledge.go b/internal/application/service/knowledge.go
+index 1b6b0a92a06db40cbb655918357e559ddf271a82..220d119fdef85a65c127f53e6b5d075b597d1730 100644
+--- a/internal/application/service/knowledge.go
++++ b/internal/application/service/knowledge.go
+@@ -1015,6 +1015,7 @@ func (s *knowledgeService) validateKnowledgeTagIDs(
+ 	tenantID uint64,
+ 	kbID string,
+ 	tagIDs []string,
++	ordinaryOnly bool,
+ ) error {
+ 	unique := make([]string, 0, len(tagIDs))
+ 	seen := make(map[string]struct{}, len(tagIDs))
+@@ -1048,6 +1049,9 @@ func (s *knowledgeService) validateKnowledgeTagIDs(
+ 		if tag.KnowledgeBaseID != kbID {
+ 			return werrors.NewBadRequestError("标签不属于当前知识库")
+ 		}
++		if ordinaryOnly && types.ReservedGovernanceTagName(tag.Name) {
++			return werrors.NewConflictError("governed_tag_conflict")
++		}
+ 	}
+ 	return nil
+ }
+@@ -1075,7 +1079,7 @@ func (s *knowledgeService) setAndAttachKnowledgeTags(
+ 	knowledge *types.Knowledge,
+ 	tagIDs []string,
+ ) error {
+-	if err := s.validateKnowledgeTagIDs(ctx, tenantID, kbID, tagIDs); err != nil {
++	if err := s.validateKnowledgeTagIDs(ctx, tenantID, kbID, tagIDs, types.ProtectNativeTags(tenantID, kbID)); err != nil {
+ 		return err
+ 	}
+ 	if len(tagIDs) > 0 {
+@@ -1099,9 +1103,12 @@ func (s *knowledgeService) UpdateKnowledgeTag(ctx context.Context, knowledgeID s
+ 		return err
+ 	}
+ 	tenantID := knowledge.TenantID
++	if types.ProtectNativeTags(tenantID, knowledge.KnowledgeBaseID) && types.IsNativeTagWriter(ctx) {
++		return werrors.NewConflictError("native_tag_writer_requires_classified_protocol")
++	}
+ 
+ 	// Validate all tag IDs
+-	if err := s.validateKnowledgeTagIDs(ctx, tenantID, knowledge.KnowledgeBaseID, tagIDs); err != nil {
++	if err := s.validateKnowledgeTagIDs(ctx, tenantID, knowledge.KnowledgeBaseID, tagIDs, false); err != nil {
+ 		return err
+ 	}
+ 
+@@ -1171,10 +1178,16 @@ func (s *knowledgeService) UpdateKnowledgeTagBatch(
+ 
+ 	// Validate tag ownership per knowledge
+ 	for _, knowledge := range knowledgeList {
++		if types.ProtectNativeTags(knowledge.TenantID, knowledge.KnowledgeBaseID) && types.IsNativeTagWriter(ctx) {
++			return werrors.NewConflictError("native_tag_writer_requires_classified_protocol")
++		}
+ 		tagIDs, exists := updates[knowledge.ID]
+ 		if !exists {
+ 			continue
+ 		}
++		if tagIDs == nil && types.ProtectNativeTags(knowledge.TenantID, knowledge.KnowledgeBaseID) {
++			return werrors.NewBadRequestError("tag IDs must be an explicit array")
++		}
+ 		for _, tagID := range tagIDs {
+ 			if tagID == "" {
+ 				continue
+diff --git a/internal/application/service/knowledge_auto_tag.go b/internal/application/service/knowledge_auto_tag.go
+index 971abd5cdb875b748ae061b439502a59dd9381c9..928c67b1d015137f56f8ee9bb1b3c4c853e3a5ed 100644
+--- a/internal/application/service/knowledge_auto_tag.go
++++ b/internal/application/service/knowledge_auto_tag.go
+@@ -4,6 +4,7 @@ import (
+ 	"context"
+ 	"encoding/json"
+ 	"fmt"
++	"slices"
+ 	"sort"
+ 	"strings"
+ 
+@@ -175,6 +176,13 @@ func (s *KnowledgeAutoTagService) Handle(ctx context.Context, task *asynq.Task)
+ 		s.tracker().FailSpan(ctx, span, "AUTO_TAG_LIST_TAGS_FAILED", err.Error(), err)
+ 		return fmt.Errorf("list auto tag candidates: %w", err)
+ 	}
++	candidatesTruncated := totalTags > int64(len(tags))
++	protected := types.ProtectNativeTags(payload.TenantID, payload.KnowledgeBaseID)
++	if protected {
++		tags = slices.DeleteFunc(tags, func(tag *types.KnowledgeTag) bool {
++			return types.ReservedGovernanceTagName(tag.Name)
++		})
++	}
+ 	if len(tags) == 0 {
+ 		return skip("no_candidate_tags", nil)
+ 	}
+@@ -182,7 +190,6 @@ func (s *KnowledgeAutoTagService) Handle(ctx context.Context, task *asynq.Task)
+ 	// set yields a stable prefix. Classifying that prefix keeps the feature
+ 	// working on large knowledge bases instead of disabling it outright, which
+ 	// is what dropping the task did before.
+-	candidatesTruncated := totalTags > int64(len(tags))
+ 	if candidatesTruncated {
+ 		logger.Warnf(ctx,
+ 			"[KnowledgeAutoTag] Knowledge base %s has %d tags; classifying the first %d only",
+@@ -199,6 +206,11 @@ func (s *KnowledgeAutoTagService) Handle(ctx context.Context, task *asynq.Task)
+ 		return fmt.Errorf("get existing knowledge tags: %w", err)
+ 	}
+ 	existingTags := existing[payload.KnowledgeID]
++	if protected {
++		existingTags = slices.DeleteFunc(existingTags, func(tag *types.KnowledgeTag) bool {
++			return types.ReservedGovernanceTagName(tag.Name)
++		})
++	}
+ 	if len(existingTags) > 0 && config.ShouldSkipIfTagged() {
+ 		return skip("knowledge_already_tagged", types.JSONMap{
+ 			"existing_tag_count": len(existingTags),
+diff --git a/internal/application/service/knowledge_clone_move.go b/internal/application/service/knowledge_clone_move.go
+index b1b25d2275697e2c39ef5dbae6f9d528f00bbcc5..e281d30244eafaab091217b74b6f152c8f36b268 100644
+--- a/internal/application/service/knowledge_clone_move.go
++++ b/internal/application/service/knowledge_clone_move.go
+@@ -1609,6 +1609,11 @@ func (s *knowledgeService) getOrCreateTagInTarget(
+ 		tagIDMapping[srcTagID] = "" // Cache empty result to avoid repeated lookups
+ 		return ""
+ 	}
++	if (types.ProtectNativeTags(srcTenantID, srcTag.KnowledgeBaseID) || types.ProtectNativeTags(dstTenantID, dstKnowledgeBaseID)) &&
++		types.ReservedGovernanceTagName(srcTag.Name) {
++		tagIDMapping[srcTagID] = ""
++		return ""
++	}
+ 
+ 	// Try to find existing tag with same name in target KB
+ 	dstTag, err := s.tagRepo.GetByName(ctx, dstTenantID, dstKnowledgeBaseID, srcTag.Name)
+diff --git a/internal/application/service/knowledge_create.go b/internal/application/service/knowledge_create.go
+index 8dd7de092d4c82e4364d456e00855ad94032412a..476305ca9ee5d78da6d089741a8a3cbba964f9e2 100644
+--- a/internal/application/service/knowledge_create.go
++++ b/internal/application/service/knowledge_create.go
+@@ -75,6 +75,9 @@ func (s *knowledgeService) createKnowledgeFromFile(ctx context.Context,
+ 	if kb.Type == types.KnowledgeBaseTypeFAQ {
+ 		return nil, werrors.NewBadRequestError("FAQ 知识库不支持文件上传，请使用 FAQ 导入功能")
+ 	}
++	if err := s.preflightNewKnowledgeTags(ctx, kb, tagIDs); err != nil {
++		return nil, err
++	}
+ 
+ 	if err := s.checkStorageEngineConfigured(ctx, kb); err != nil {
+ 		return nil, err
+@@ -356,6 +359,9 @@ func (s *knowledgeService) createKnowledgeFromURL(ctx context.Context,
+ 		logger.Errorf(ctx, "Failed to get knowledge base: %v", err)
+ 		return nil, err
+ 	}
++	if err := s.preflightNewKnowledgeTags(ctx, kb, tagIDs); err != nil {
++		return nil, err
++	}
+ 
+ 	if err := s.checkStorageEngineConfigured(ctx, kb); err != nil {
+ 		return nil, err
+@@ -572,6 +578,9 @@ func (s *knowledgeService) createKnowledgeFromFileURLWithReplacement(
+ 	}
+ 
+ 	// Validate URL format and security (static check only, no HEAD request)
++	if err := s.preflightNewKnowledgeTags(ctx, kb, tagIDs); err != nil {
++		return nil, err
++	}
+ 	if !isValidURL(fileURL) || !secutils.IsValidURL(fileURL) {
+ 		logger.Error(ctx, "Invalid or unsafe file URL format")
+ 		return nil, ErrInvalidURL
+@@ -811,6 +820,9 @@ func (s *knowledgeService) CreateKnowledgeFromManual(ctx context.Context,
+ 	tenantID := ctx.Value(types.TenantIDContextKey).(uint64)
+ 	now := time.Now()
+ 	title := safeTitle
++	if err := s.preflightNewKnowledgeTags(ctx, kb, payload.TagIDs); err != nil {
++		return nil, err
++	}
+ 	if title == "" {
+ 		title = fmt.Sprintf("Knowledge-%s", now.Format("20060102-150405"))
+ 	}
+diff --git a/internal/application/service/knowledge_datasource_replace.go b/internal/application/service/knowledge_datasource_replace.go
+index 7dc9cb346039563309eb064dc1647b0ae2bcc74e..d9226b30c814c92beb3e84c8ec91af67ae1c6b1b 100644
+--- a/internal/application/service/knowledge_datasource_replace.go
++++ b/internal/application/service/knowledge_datasource_replace.go
+@@ -92,7 +92,7 @@ func (s *knowledgeService) ReplaceKnowledgeFromDataSource(ctx context.Context, k
+ 		stored["datasource_id"] != metadata["datasource_id"] || stored["external_id"] != metadata["external_id"] {
+ 		return nil, fmt.Errorf("datasource knowledge identity changed")
+ 	}
+-	if err := s.validateKnowledgeTagIDs(plan.ctx, previous.TenantID, previous.KnowledgeBaseID, tagIDs); err != nil {
++	if err := s.validateKnowledgeTagIDs(plan.ctx, previous.TenantID, previous.KnowledgeBaseID, tagIDs, types.ProtectNativeTags(previous.TenantID, previous.KnowledgeBaseID)); err != nil {
+ 		return nil, err
+ 	}
+ 	resources, err := attachmentResourceSnapshot(plan.ctx, s.resourceCatalog, plan.knowledge, plan.imageInfo)
+diff --git a/internal/application/service/knowledge_faq.go b/internal/application/service/knowledge_faq.go
+index 49aa52ec44f5d4d4e4f9e05d42b8caccd01964e5..711668eb4916b0bd0337943b4d11bf5c0b012d3a 100644
+--- a/internal/application/service/knowledge_faq.go
++++ b/internal/application/service/knowledge_faq.go
+@@ -863,8 +863,8 @@ func (s *knowledgeService) UpdateFAQEntryTag(ctx context.Context, kbID string, e
+ 		if err != nil {
+ 			return err
+ 		}
+-		if tag.KnowledgeBaseID != kb.ID {
+-			return werrors.NewBadRequestError("标签不属于当前知识库")
++		if err := validateFAQTagScope(tag, tenantID, kb.ID); err != nil {
++			return err
+ 		}
+ 		resolvedTagID = tag.ID
+ 	}
+@@ -1782,7 +1782,7 @@ func (s *knowledgeService) buildFAQTagResolver(
+ 
+ 	nameToUUID := make(map[string]string)
+ 	for _, name := range names {
+-		if tag, err := s.tagRepo.GetByName(ctx, tenantID, kbID, name); err == nil && tag != nil {
++		if tag, err := s.tagRepo.GetByName(ctx, tenantID, kbID, name); err == nil && validateFAQTagScope(tag, tenantID, kbID) == nil {
+ 			nameToUUID[name] = tag.ID
+ 		}
+ 	}
+diff --git a/internal/application/service/knowledge_faq_batch.go b/internal/application/service/knowledge_faq_batch.go
+index 4087020cb511261cbde61f3e75e2c7e2967470e1..8fef9381a44579f148d358acaf2ad4233df41f1b 100644
+--- a/internal/application/service/knowledge_faq_batch.go
++++ b/internal/application/service/knowledge_faq_batch.go
+@@ -128,6 +128,9 @@ func validateFAQTagScope(tag *types.KnowledgeTag, tenantID uint64, kbID string)
+ 	if tag.TenantID != tenantID || tag.KnowledgeBaseID != kbID {
+ 		return apperrors.NewForbiddenError("标签不属于当前知识库")
+ 	}
++	if types.ProtectNativeTags(tenantID, kbID) && types.ReservedGovernanceTagName(tag.Name) {
++		return apperrors.NewConflictError("governed_tag_conflict")
++	}
+ 	return nil
+ }
+ 
+@@ -142,6 +145,8 @@ func (s *knowledgeService) validateFAQImportTags(
+ 	for _, entry := range entries {
+ 		if entry.TagID != 0 {
+ 			req.ByTag[entry.TagID] = types.FAQEntryFieldsUpdate{}
++		} else if types.ProtectNativeTags(kb.TenantID, kb.ID) && types.ReservedGovernanceTagName(entry.TagName) {
++			return apperrors.NewConflictError("governed_tag_conflict")
+ 		}
+ 	}
+ 	_, err := s.planFAQFields(ctx, kb, req)
+diff --git a/internal/application/service/knowledge_faq_import.go b/internal/application/service/knowledge_faq_import.go
+index 260843b3f86a2e864e7c1747df5daab0fb2538aa..2be8a84fb00b9cc3e077ee67b344474966d62d51 100644
+--- a/internal/application/service/knowledge_faq_import.go
++++ b/internal/application/service/knowledge_faq_import.go
+@@ -1277,7 +1277,9 @@ func (s *knowledgeService) calculateReplaceOperations(ctx context.Context,
+ 			logger.Warnf(ctx, "Failed to batch load tags by seq_ids: %v", err)
+ 		} else {
+ 			for _, tag := range tags {
+-				tagSeqIDToUUID[tag.SeqID] = tag.ID
++				if validateFAQTagScope(tag, tenantID, kbID) == nil {
++					tagSeqIDToUUID[tag.SeqID] = tag.ID
++				}
+ 			}
+ 		}
+ 	}
+@@ -1286,7 +1288,7 @@ func (s *knowledgeService) calculateReplaceOperations(ctx context.Context,
+ 	tagNameToUUID := make(map[string]string)
+ 	if len(tagNameSet) > 0 && kbID != "" {
+ 		for name := range tagNameSet {
+-			if tag, err := s.tagRepo.GetByName(ctx, tenantID, kbID, name); err == nil && tag != nil {
++			if tag, err := s.tagRepo.GetByName(ctx, tenantID, kbID, name); err == nil && validateFAQTagScope(tag, tenantID, kbID) == nil {
+ 				tagNameToUUID[name] = tag.ID
+ 			}
+ 		}
+diff --git a/internal/application/service/tag.go b/internal/application/service/tag.go
+index 50d8010e5e622bf57e4ae70c97998802f5615640..f8014fe02609eaca4a3adb2c28cd1da5d4bde915 100644
+--- a/internal/application/service/tag.go
++++ b/internal/application/service/tag.go
+@@ -149,6 +149,9 @@ func (s *knowledgeTagService) CreateTag(
+ 	if err != nil {
+ 		return nil, err
+ 	}
++	if types.ProtectNativeTags(kb.TenantID, kbID) && types.ReservedGovernanceTagName(name) {
++		return nil, werrors.NewConflictError("governed_tag_conflict")
++	}
+ 
+ 	// Check if tag with same name already exists
+ 	existingTag, err := s.repo.GetByName(ctx, kb.TenantID, kbID, name)
+@@ -205,6 +208,10 @@ func (s *knowledgeTagService) UpdateTag(
+ 	if err != nil {
+ 		return nil, err
+ 	}
++	if types.ProtectNativeTags(tenantID, tag.KnowledgeBaseID) &&
++		(types.ReservedGovernanceTagName(tag.Name) || name != nil && types.ReservedGovernanceTagName(*name)) {
++		return nil, werrors.NewConflictError("governed_tag_conflict")
++	}
+ 
+ 	if name != nil {
+ 		newName := strings.TrimSpace(*name)
+@@ -247,6 +254,9 @@ func (s *knowledgeTagService) DeleteTag(ctx context.Context, id string, force bo
+ 	if err != nil {
+ 		return err
+ 	}
++	if types.ProtectNativeTags(tenantID, kb.ID) && types.ReservedGovernanceTagName(tag.Name) {
++		return werrors.NewConflictError("governed_tag_conflict")
++	}
+ 	if err := s.validateTagDeleteExclusions(ctx, kb, excludeIDs); err != nil {
+ 		return err
+ 	}
+@@ -489,6 +499,9 @@ func (s *knowledgeTagService) FindOrCreateTagByName(ctx context.Context, kbID st
+ 	}
+ 
+ 	tenantID := kb.TenantID
++	if types.ProtectNativeTags(tenantID, kbID) && types.ReservedGovernanceTagName(name) {
++		return nil, werrors.NewConflictError("governed_tag_conflict")
++	}
+ 
+ 	// 先尝试查找现有标签
+ 	tag, err := s.repo.GetByName(ctx, tenantID, kbID, name)
+diff --git a/internal/handler/governed_tag.go b/internal/handler/governed_tag.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..eb743132cd18506dff4d6d1f5d11951ea281b7c1
+--- /dev/null
++++ b/internal/handler/governed_tag.go
+@@ -0,0 +1,94 @@
++package handler
++
++import (
++	"context"
++	"crypto/subtle"
++	"encoding/json"
++	"io"
++	"net"
++	"net/http"
++	"os"
++
++	"github.com/Tencent/WeKnora/internal/errors"
++	"github.com/Tencent/WeKnora/internal/types"
++	"github.com/gin-gonic/gin"
++)
++
++func authorizeNativeTagWrite(c *gin.Context, kb string) error {
++	ctx := c.Request.Context()
++	host, _, err := net.SplitHostPort(c.Request.RemoteAddr)
++	key := os.Getenv("AGENTRAG_NATIVE_TAG_WRITE_KEY")
++	if !types.IsNativeTagWriter(ctx) || err != nil || !net.ParseIP(host).IsLoopback() || len(key) < 32 ||
++		subtle.ConstantTimeCompare([]byte(c.GetHeader("X-AgentRAG-Native-Tag-Key")), []byte(key)) != 1 ||
++		!types.ProtectNativeTags(types.CallerFromContext(ctx).TenantID, kb) {
++		return errors.NewForbiddenError("native tag writer authorization required")
++	}
++	if c.GetHeader("X-AgentRAG-Bridge-Version") != "1" {
++		return errors.NewBadRequestError("unsupported native tag writer protocol")
++	}
++	return requireTenantAPIKeyKnowledgeBases(ctx, kb)
++}
++
++func decodeNativeTagWrite(c *gin.Context, target any) bool {
++	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 256<<10)
++	decoder := json.NewDecoder(c.Request.Body)
++	decoder.DisallowUnknownFields()
++	return decoder.Decode(target) == nil && decoder.Decode(new(any)) == io.EOF
++}
++
++// EnsureGovernedTag admits only the configured Host's native tag writer.
++func (h *TagHandler) EnsureGovernedTag(c *gin.Context) {
++	kb := c.Param("id")
++	if err := authorizeNativeTagWrite(c, kb); err != nil {
++		_ = c.Error(err)
++		return
++	}
++	var req struct {
++		Name        string `json:"name"`
++		OperationID string `json:"operation_id"`
++	}
++	if !decodeNativeTagWrite(c, &req) || req.OperationID == "" || types.ManagedTagCategory(req.Name) == "" {
++		_ = c.Error(errors.NewBadRequestError("invalid native tag creation"))
++		return
++	}
++	service, ok := h.tagService.(interface {
++		EnsureGovernedTag(context.Context, string, string) (types.KnowledgeTag, error)
++	})
++	if !ok {
++		_ = c.Error(errors.NewServiceUnavailableError("native tag governance unavailable"))
++		return
++	}
++	tag, err := service.EnsureGovernedTag(c.Request.Context(), kb, req.Name)
++	if err != nil {
++		_ = c.Error(err)
++		return
++	}
++	c.JSON(http.StatusOK, gin.H{"success": true, "data": tag})
++}
++
++// ApplyGovernedTags changes only the verified category for the selected document.
++func (h *KnowledgeHandler) ApplyGovernedTags(c *gin.Context) {
++	kb := c.Param("id")
++	if err := authorizeNativeTagWrite(c, kb); err != nil {
++		_ = c.Error(err)
++		return
++	}
++	var req types.GovernedTagUpdate
++	if !decodeNativeTagWrite(c, &req) {
++		_ = c.Error(errors.NewBadRequestError("invalid native tag update"))
++		return
++	}
++	service, ok := h.kgService.(interface {
++		ApplyGovernedKnowledgeTags(context.Context, string, string, types.GovernedTagUpdate) ([]string, error)
++	})
++	if !ok {
++		_ = c.Error(errors.NewServiceUnavailableError("native tag governance unavailable"))
++		return
++	}
++	ids, err := service.ApplyGovernedKnowledgeTags(c.Request.Context(), kb, c.Param("knowledge_id"), req)
++	if err != nil {
++		_ = c.Error(err)
++		return
++	}
++	c.JSON(http.StatusOK, gin.H{"success": true, "data": gin.H{"tag_ids": ids}})
++}
+diff --git a/internal/handler/governed_tag_test.go b/internal/handler/governed_tag_test.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..9411a20ab5363a984cbe74d393f29c193d96c22d
+--- /dev/null
++++ b/internal/handler/governed_tag_test.go
+@@ -0,0 +1,52 @@
++package handler
++
++import (
++	"net/http/httptest"
++	"strings"
++	"testing"
++
++	"github.com/Tencent/WeKnora/internal/types"
++	"github.com/gin-gonic/gin"
++	"github.com/stretchr/testify/require"
++)
++
++func TestGovernedTagWriterRequiresBothCredentialsAndScope(t *testing.T) {
++	secret := strings.Repeat("t", 32)
++	t.Setenv("AGENTRAG_NATIVE_TAG_GOVERNANCE", "1")
++	t.Setenv("AGENTRAG_TENANT_ID", "7")
++	t.Setenv("AGENTRAG_KB_IDS", "kb,other")
++	t.Setenv("AGENTRAG_NATIVE_TAG_WRITE_KEY", secret)
++	t.Setenv("AGENTRAG_NATIVE_TAG_WRITER_KEY_ID", "5")
++	for _, tc := range []struct {
++		label, address, key, kb, version string
++		tenant                           uint64
++		machine, allowed                 bool
++	}{
++		{"paired", "127.0.0.1:30000", secret, "kb", "1", 7, true, true},
++		{"ordinary key", "127.0.0.1:30000", "", "kb", "1", 7, true, false},
++		{"ordinary user", "127.0.0.1:30000", secret, "kb", "1", 7, false, false},
++		{"nonlocal", "192.0.2.1:30000", secret, "kb", "1", 7, true, false},
++		{"other tenant", "127.0.0.1:30000", secret, "kb", "1", 8, true, false},
++		{"outside app scope", "127.0.0.1:30000", secret, "external", "1", 7, true, false},
++		{"outside key scope", "127.0.0.1:30000", secret, "other", "1", 7, true, false},
++		{"wrong version", "127.0.0.1:30000", secret, "kb", "2", 7, true, false},
++	} {
++		t.Run(tc.label, func(t *testing.T) {
++			c, _ := gin.CreateTestContext(httptest.NewRecorder())
++			req := httptest.NewRequest("PUT", "/", nil)
++			req.RemoteAddr = tc.address
++			req.Header.Set("X-AgentRAG-Native-Tag-Key", tc.key)
++			req.Header.Set("X-AgentRAG-Bridge-Version", tc.version)
++			ctx := types.WithCaller(req.Context(), types.Caller{TenantID: tc.tenant})
++			if tc.machine {
++				ctx = types.WithTenantAPIKeyScope(ctx, types.TenantAPIKeyScope{KeyID: 5, ScopeType: types.APIKeyScopeTenant, KnowledgeBaseIDs: types.StringArray{"kb"}})
++			}
++			c.Request = req.WithContext(ctx)
++			if tc.allowed {
++				require.NoError(t, authorizeNativeTagWrite(c, tc.kb))
++			} else {
++				require.Error(t, authorizeNativeTagWrite(c, tc.kb))
++			}
++		})
++	}
++}
+diff --git a/internal/router/routes_knowledge.go b/internal/router/routes_knowledge.go
+index 1d6ef1d8cb913bafc3c101b2c7ebdca638b9ea92..2fa491b7e68166475e843a946662479c0ef8010d 100644
+--- a/internal/router/routes_knowledge.go
++++ b/internal/router/routes_knowledge.go
+@@ -65,6 +65,8 @@ func RegisterChunkRoutes(r *gin.RouterGroup, handler *handler.ChunkHandler, g *r
+ // Body-scoped batch operations have a Contributor route gate and resolve
+ // their KB ownership plus Editor operation grant inside the handler.
+ func RegisterKnowledgeRoutes(r *gin.RouterGroup, handler *handler.KnowledgeHandler, g *rbacGuards) {
++	g.apiKeyRoute(r, http.MethodPut, "/knowledge-bases/:id/tags/governance/documents/:knowledge_id",
++		apiKeyIngest(apiKeyFullAccess()), g.KBAccessWrite("id"), handler.ApplyGovernedTags)
+ 	// 知识库下的知识路由组（URL :id is the KB id）。Scoped API key 需要
+ 	// ingest 能力才能写内容，且仍受 KB 范围限制；清空 KB 只允许 full-access key。
+ 	kb := g.apiKeyGroup(r.Group("/knowledge-bases/:id/knowledge"), apiKeyIngest(apiKeyFullAccess()))
+@@ -360,6 +362,7 @@ func RegisterKnowledgeTagRoutes(r *gin.RouterGroup, tagHandler *handler.TagHandl
+ 		kbTags.POST("", g.OwnedKBOrAdmin(), g.KBAccessWrite("id"), tagHandler.CreateTag)
+ 		kbTags.PUT("/:tag_id", g.OwnedKBOrAdmin(), g.KBAccessWrite("id"), tagHandler.UpdateTag)
+ 		kbTags.DELETE("/:tag_id", g.OwnedKBOrAdmin(), g.KBAccessWrite("id"), tagHandler.DeleteTag)
++		kbTags.POST("/governance/ensure", g.KBAccessWrite("id"), tagHandler.EnsureGovernedTag)
+ 	}
+ }
+ 
+diff --git a/internal/types/governed_tag.go b/internal/types/governed_tag.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..26f002169e3cbcff42926908c407de4bb7dd0afb
+--- /dev/null
++++ b/internal/types/governed_tag.go
+@@ -0,0 +1,92 @@
++package types
++
++import (
++	"context"
++	"os"
++	"strconv"
++	"strings"
++)
++
++// NativeTagProtectionEnabled enables the paired Core/Host protocol for an
++// explicitly selected Lite profile. It does not depend on Host availability.
++func NativeTagProtectionEnabled() bool {
++	return os.Getenv("AGENTRAG_NATIVE_TAG_GOVERNANCE") == "1"
++}
++
++// ProtectNativeTags limits the new behavior to the configured tenant and KBs.
++func ProtectNativeTags(tenant uint64, kb string) bool {
++	if !NativeTagProtectionEnabled() || tenant == 0 || kb == "" {
++		return false
++	}
++	configured, err := strconv.ParseUint(os.Getenv("AGENTRAG_TENANT_ID"), 10, 64)
++	if err != nil || configured != tenant {
++		return false
++	}
++	for _, id := range strings.Split(os.Getenv("AGENTRAG_KB_IDS"), ",") {
++		if strings.TrimSpace(id) == kb {
++			return true
++		}
++	}
++	return false
++}
++
++// IsNativeTagWriter identifies the configured machine principal, separately
++// from the operation-specific credential checked at the internal route.
++func IsNativeTagWriter(ctx context.Context) bool {
++	scope, ok := TenantAPIKeyScopeFromContext(ctx)
++	id, err := strconv.ParseUint(os.Getenv("AGENTRAG_NATIVE_TAG_WRITER_KEY_ID"), 10, 64)
++	return ok && err == nil && id != 0 && scope.KeyID == id
++}
++
++// ReservedGovernanceTagName detects reserved names, including unverified legacy
++// variants. This check protects a name and does not prove managed identity.
++func ReservedGovernanceTagName(name string) bool {
++	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(name)), "gov:")
++}
++
++// ManagedTagCategory returns the accepted write category for a canonical name.
++func ManagedTagCategory(name string) string {
++	if len(name) > 128 {
++		return ""
++	}
++	_, suffix, ok := strings.Cut(name, "gov:")
++	if !ok || !strings.HasPrefix(name, "gov:") {
++		return ""
++	}
++	category, value, ok := strings.Cut(suffix, ":")
++	if !ok || value == "" {
++		return ""
++	}
++	for _, c := range value {
++		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c == '-' || c == '_') {
++			return ""
++		}
++	}
++	switch category {
++	case "state":
++		switch value {
++		case "pending", "scheduled", "active", "stale", "archived", "superseded", "failed":
++			return category
++		}
++	case "family", "relation":
++		return category
++	}
++	return ""
++}
++
++// ManagedNativeTag binds a verified directory entry to its exact native ID.
++type ManagedNativeTag struct {
++	ID   string `json:"id"`
++	Name string `json:"name"`
++}
++
++// GovernedTagUpdate replaces one verified category if the observed set still matches.
++type GovernedTagUpdate struct {
++	Category    string             `json:"category"`
++	Directory   []ManagedNativeTag `json:"directory"`
++	ExpectedIDs []string           `json:"expected_ids"`
++	DesiredIDs  []string           `json:"desired_ids"`
++	FactVersion string             `json:"fact_version"`
++	OperationID string             `json:"operation_id"`
++	AllowEmpty  bool               `json:"allow_empty"`
++}

@@ -1,0 +1,386 @@
+From 1283639a912f7a775d88b512cda61f38bcdc638e Mon Sep 17 00:00:00 2001
+From: ybochuan <yan.bai.chuan@live.cn>
+Date: Thu, 3 Dec 2026 21:42:25 +0800
+Subject: [PATCH] feat(taggov): complete TG-04A desktop automatic tagging
+
+Record Windows Lite functional acceptance and keep NSIS release verification pending. The two Windows renameat test failures also reproduce on the clean base.
+
+diff --git a/cmd/desktop/agentrag/core.go b/cmd/desktop/agentrag/core.go
+index 6a96e8cd49d01bab01518c3571b58aca8285aa8e..4435f05ed26d99df3e5d4b42766891da91b6914d 100644
+--- a/cmd/desktop/agentrag/core.go
++++ b/cmd/desktop/agentrag/core.go
+@@ -72,6 +72,7 @@ type kbList struct {
+ 	Data    []struct {
+ 		ID     string `json:"id"`
+ 		Tenant uint64 `json:"tenant_id"`
++		Type   string `json:"type"`
+ 	} `json:"data"`
+ }
+ 
+@@ -92,10 +93,10 @@ func (l kbList) ids(tenant uint64) ([]string, error) {
+ 	return slices.Compact(ids), nil
+ }
+ 
+-func (c *coreClient) scope(ctx context.Context) (uint64, []string, error) {
++func (c *coreClient) scope(ctx context.Context) (uint64, []string, []string, error) {
+ 	if c.token == "" {
+ 		if err := c.login(ctx); err != nil {
+-			return 0, nil, err
++			return 0, nil, nil, err
+ 		}
+ 	}
+ 	var list kbList
+@@ -104,10 +105,17 @@ func (c *coreClient) scope(ctx context.Context) (uint64, []string, error) {
+ 		if errors.As(err, &status) && status.code == http.StatusUnauthorized {
+ 			c.token = ""
+ 		}
+-		return 0, nil, err
++		return 0, nil, nil, err
+ 	}
+ 	ids, err := list.ids(c.tenant)
+-	return c.tenant, ids, err
++	var documents []string
++	for _, kb := range list.Data {
++		if kb.Tenant == c.tenant && kb.Type == "document" {
++			documents = append(documents, kb.ID)
++		}
++	}
++	slices.Sort(documents)
++	return c.tenant, ids, slices.Compact(documents), err
+ }
+ 
+ func (c *coreClient) login(ctx context.Context) error {
+diff --git a/cmd/desktop/agentrag/host.go b/cmd/desktop/agentrag/host.go
+index 35b3faff3eade3584c867babbd51c3fcd561d1ab..0dc33a5779599132ffb1b50ce328a50f8c9adcba 100644
+--- a/cmd/desktop/agentrag/host.go
++++ b/cmd/desktop/agentrag/host.go
+@@ -7,6 +7,7 @@ import (
+ 	"os"
+ 	"os/exec"
+ 	"path/filepath"
++	"slices"
+ 	"strconv"
+ 	"strings"
+ 	"time"
+@@ -14,11 +15,13 @@ import (
+ 
+ // Host manages the installed Extension Host for one native desktop profile.
+ type Host struct {
+-	dir, binary string
+-	current     state
+-	dbMode      string
+-	cancel      context.CancelFunc
+-	done        chan struct{}
++	dir, binary    string
++	current        state
++	dbMode         string
++	nativeTags     bool
++	selectedTagKBs []string
++	cancel         context.CancelFunc
++	done           chan struct{}
+ }
+ 
+ // New prepares persistent credentials before the native router starts.
+@@ -41,16 +44,42 @@ func New(dir, binary string, sharedDB bool) (*Host, error) {
+ 		settings["AGENTRAG_PARSER_PROXY_ADDR"] = "http://127.0.0.1:8090"
+ 		settings["AGENTRAG_PARSER_PROXY_KEY"] = s.Parser
+ 	}
++	mode := "separate"
++	if sharedDB {
++		mode = "shared"
++	}
++	h := &Host{dir: dir, binary: binary, current: s, dbMode: mode}
++	if os.Getenv("AGENTRAG_NATIVE_TAG_GOVERNANCE") == "1" {
++		h.nativeTags = true
++		for _, id := range strings.Split(os.Getenv("AGENTRAG_NATIVE_TAG_KB_IDS"), ",") {
++			if id = strings.TrimSpace(id); id != "" && id != "[]" {
++				h.selectedTagKBs = append(h.selectedTagKBs, id)
++			}
++		}
++		settings["AGENTRAG_NATIVE_TAG_WRITE_KEY"] = generateKey(32)
++		settings["AGENTRAG_NATIVE_TAG_WRITER_KEY_ID"] = strconv.FormatUint(s.KeyID, 10)
++		settings["AGENTRAG_NATIVE_TAG_KB_IDS"] = h.nativeTagScope(s.DocumentKBs)
++		settings["AGENTRAG_TENANT_ID"] = strconv.FormatUint(s.Tenant, 10)
++	}
+ 	for k, v := range settings {
+ 		if err := os.Setenv(k, v); err != nil {
+ 			return nil, err
+ 		}
+ 	}
+-	mode := "separate"
+-	if sharedDB {
+-		mode = "shared"
++	return h, nil
++}
++
++func (h *Host) nativeTagScope(documents []string) string {
++	var allowed []string
++	for _, kb := range documents {
++		if slices.Contains(h.selectedTagKBs, kb) {
++			allowed = append(allowed, kb)
++		}
++	}
++	if len(allowed) == 0 {
++		return "[]"
+ 	}
+-	return &Host{dir: dir, binary: binary, current: s, dbMode: mode}, nil
++	return strings.Join(allowed, ",")
+ }
+ 
+ // Start waits for the signed-in local desktop account to have a knowledge base.
+@@ -82,7 +111,7 @@ func (h *Host) run(ctx context.Context, url, setupToken string, report func(stri
+ 			return
+ 		case <-tick.C:
+ 		}
+-		tenant, ids, err := client.scope(ctx)
++		tenant, ids, documents, err := client.scope(ctx)
+ 		if err != nil || len(ids) == 0 {
+ 			continue
+ 		}
+@@ -92,19 +121,26 @@ func (h *Host) run(ctx context.Context, url, setupToken string, report func(stri
+ 			report("agentrag_scope_binding_failed")
+ 			return
+ 		}
+-		if changed {
++		if changed || !slices.Equal(documents, h.current.DocumentKBs) {
++			h.current.DocumentKBs = documents
+ 			if err := saveState(h.dir, h.current); err != nil {
+-				_ = client.revoke(ctx, h.current)
++				if changed {
++					_ = client.revoke(ctx, h.current)
++				}
+ 				report("agentrag_scope_persist_failed")
+ 				return
+ 			}
+-			if previous.Tenant == h.current.Tenant && client.revoke(ctx, previous) != nil {
++			if changed && previous.Tenant == h.current.Tenant && client.revoke(ctx, previous) != nil {
+ 				report("agentrag_previous_key_revoke_failed")
+ 			}
+ 		}
+ 		tenantString, kbString := strconv.FormatUint(tenant, 10), strings.Join(ids, ",")
+ 		_ = os.Setenv("AGENTRAG_TENANT_ID", tenantString)
+ 		_ = os.Setenv("AGENTRAG_KB_IDS", kbString)
++		if h.nativeTags {
++			_ = os.Setenv("AGENTRAG_NATIVE_TAG_WRITER_KEY_ID", strconv.FormatUint(h.current.KeyID, 10))
++			_ = os.Setenv("AGENTRAG_NATIVE_TAG_KB_IDS", h.nativeTagScope(documents))
++		}
+ 		register := func(childCtx context.Context) {
+ 			if err := client.provisionHostMCP(childCtx, h.current.Management); err != nil {
+ 				if errors.Is(err, errHostMCPDisabled) {
+diff --git a/cmd/desktop/agentrag/host_test.go b/cmd/desktop/agentrag/host_test.go
+index 50cdc54917218e2de511678c521ace64916302e6..a0d4ed2525d50ae127cc312fd2851a8b05b716cc 100644
+--- a/cmd/desktop/agentrag/host_test.go
++++ b/cmd/desktop/agentrag/host_test.go
+@@ -27,9 +27,9 @@ func TestBootstrapUsesOnlyLocalKnowledgeBases(t *testing.T) {
+ 				t.Error("native session missing")
+ 			}
+ 			json.NewEncoder(w).Encode(map[string]any{"success": true, "data": []any{
+-				map[string]any{"id": "kb-b", "tenant_id": 7},
+-				map[string]any{"id": "other-tenant", "tenant_id": 8},
+-				map[string]any{"id": "kb-a", "tenant_id": 7},
++				map[string]any{"id": "kb-b", "tenant_id": 7, "type": "faq"},
++				map[string]any{"id": "other-tenant", "tenant_id": 8, "type": "document"},
++				map[string]any{"id": "kb-a", "tenant_id": 7, "type": "document"},
+ 			}})
+ 		case "POST /api/v1/tenants/7/api-keys":
+ 			requests++
+@@ -51,10 +51,14 @@ func TestBootstrapUsesOnlyLocalKnowledgeBases(t *testing.T) {
+ 	defer server.Close()
+ 
+ 	client := newCoreClient(server.URL, "native-test-token")
+-	tenant, ids, err := client.scope(context.Background())
++	tenant, ids, documents, err := client.scope(context.Background())
+ 	if err != nil || tenant != 7 || !reflect.DeepEqual(ids, []string{"kb-a", "kb-b"}) {
+ 		t.Fatalf("unexpected scope: %d %v %v", tenant, ids, err)
+ 	}
++	h := Host{selectedTagKBs: []string{"kb-a", "kb-b", "other-tenant"}}
++	if h.nativeTagScope(documents) != "kb-a" || h.nativeTagScope(nil) != "[]" {
++		t.Fatalf("native tag scope did not restrict confirmed documents: %v", documents)
++	}
+ 	s := state{}
+ 	if changed, err := client.bind(context.Background(), &s, tenant, ids); err != nil || !changed {
+ 		t.Fatalf("issuing scoped key: changed=%t err=%v", changed, err)
+diff --git a/cmd/desktop/agentrag/state.go b/cmd/desktop/agentrag/state.go
+index adeb7a398a32a603774ff08d692b56b1fe8f57a6..efb0d5959ca3dbc71d5d77634cf2c93fbe6660e7 100644
+--- a/cmd/desktop/agentrag/state.go
++++ b/cmd/desktop/agentrag/state.go
+@@ -19,6 +19,7 @@ type state struct {
+ 	AESKey         string   `json:"system_aes_key"`
+ 	Tenant         uint64   `json:"tenant_id,omitempty"`
+ 	KBs            []string `json:"knowledge_base_ids,omitempty"`
++	DocumentKBs    []string `json:"document_knowledge_base_ids,omitempty"`
+ 	APIKey         string   `json:"api_key,omitempty"`
+ 	KeyID          uint64   `json:"api_key_id,omitempty"`
+ }
+diff --git a/cmd/desktop/storage_split_windows_test.go b/cmd/desktop/storage_split_windows_test.go
+index 8b846bb284b7f0aa787b0e315879f8991802a734..ea2b3eea5d5470e92a65961588a30520e1422a97 100644
+--- a/cmd/desktop/storage_split_windows_test.go
++++ b/cmd/desktop/storage_split_windows_test.go
+@@ -30,6 +30,10 @@ func rehearseSharedSplit(t *testing.T, ctx context.Context, shared *sql.DB, host
+ 	if err := backupCoreFixture(ctx, shared, native); err != nil {
+ 		t.Fatal(err)
+ 	}
++	var expectedVersions int
++	if err := shared.QueryRowContext(ctx, "SELECT count(*) FROM ext_schema_migrations").Scan(&expectedVersions); err != nil || expectedVersions == 0 {
++		t.Fatalf("read source migration ledger: versions=%d: %v", expectedVersions, err)
++	}
+ 	cmd := sharedStoreCommand(ctx, host, nativePath, "export")
+ 	cmd.Env = append(cmd.Env, "AGENTRAG_TEST_SPLIT_EXT_PATH="+extPath)
+ 	if err := cmd.Run(); err != nil {
+@@ -45,9 +49,12 @@ func rehearseSharedSplit(t *testing.T, ctx context.Context, shared *sql.DB, host
+ 		(SELECT count(*) FROM ext_schema_migrations WHERE length(checksum)=64),
+ 		(SELECT count(*) FROM sqlite_schema WHERE tbl_name NOT GLOB 'ext_*' AND tbl_name NOT GLOB 'sqlite_*')`).
+ 		Scan(&n, &versions, &foreignObjects)
+-	if err != nil || n != extensionRows || versions != 41 || foreignObjects != 0 {
++	if err != nil || n != extensionRows || versions != expectedVersions || foreignObjects != 0 {
+ 		t.Fatalf("split extension rows=%d versions=%d native objects=%d: %v", n, versions, foreignObjects, err)
+ 	}
++	if err := compareSplitLedgers(ctx, shared, ext); err != nil {
++		t.Fatal(err)
++	}
+ 	rows, err := ext.QueryContext(ctx, `SELECT type,name FROM sqlite_schema WHERE tbl_name GLOB 'ext_*' AND type IN ('table','view') ORDER BY type DESC,name`)
+ 	if err != nil {
+ 		t.Fatal(err)
+@@ -98,6 +105,37 @@ func rehearseSharedSplit(t *testing.T, ctx context.Context, shared *sql.DB, host
+ 	t.Logf("Split rehearsal preserved %d Core and %d Host rows, migration history, FTS5 and vec0", docs, n)
+ }
+ 
++func compareSplitLedgers(ctx context.Context, shared, ext *sql.DB) error {
++	query := "SELECT version, checksum FROM ext_schema_migrations ORDER BY version"
++	source, err := shared.QueryContext(ctx, query)
++	if err != nil {
++		return err
++	}
++	defer source.Close()
++	export, err := ext.QueryContext(ctx, query)
++	if err != nil {
++		return err
++	}
++	defer export.Close()
++	for source.Next() {
++		if !export.Next() {
++			return errors.New("split extension ledger is incomplete")
++		}
++		var sourceVersion, exportVersion int
++		var sourceChecksum, exportChecksum string
++		if err := source.Scan(&sourceVersion, &sourceChecksum); err != nil {
++			return err
++		}
++		if err := export.Scan(&exportVersion, &exportChecksum); err != nil {
++			return err
++		}
++		if sourceVersion != exportVersion || sourceChecksum != exportChecksum {
++			return fmt.Errorf("split extension ledger differs at version %d", sourceVersion)
++		}
++	}
++	return errors.Join(source.Err(), export.Err())
++}
++
+ func backupCoreFixture(ctx context.Context, source, destination *sql.DB) error {
+ 	from, err := source.Conn(ctx)
+ 	if err != nil {
+diff --git a/internal/handler/knowledge.go b/internal/handler/knowledge.go
+index 9a0b51e17fe6eb1d3101d58c5d74a8632efa7ecf..de6885ae25050f439e7df9acff1bac110fd432aa 100644
+--- a/internal/handler/knowledge.go
++++ b/internal/handler/knowledge.go
+@@ -2776,6 +2776,8 @@ func (h *KnowledgeHandler) CancelKnowledgeParse(c *gin.Context) {
+ type KnowledgeTagBatchRequest struct {
+ 	// Map of knowledge id to the tag ids that replace its current tags.
+ 	Updates map[string][]string `json:"updates"`
++	// Version 1 indicates that the editor merges its changes into verified per-document sets.
++	BatchEditVersion int `json:"batch_edit_version,omitempty"`
+ 	// Knowledge base the documents belong to.
+ 	KBID string `json:"kb_id" extensions:"x-agent=knowledge_base_id,x-agent-required"`
+ 	// Documents that receive the same tags. Mutually exclusive with updates.
+@@ -2789,6 +2791,15 @@ const (
+ 	maxKnowledgeTagBatchTags      = 50
+ )
+ 
++func validateKnowledgeTagBatchEditor(req *KnowledgeTagBatchRequest, tenant uint64, kb string) error {
++	// The explicit set-all action used by Agent/SDK callers keeps its contract.
++	if len(req.Updates) > 1 && len(req.KnowledgeIDs) == 0 &&
++		types.ProtectNativeTags(tenant, kb) && req.BatchEditVersion != 1 {
++		return errors.NewConflictError("knowledge_tag_batch_requires_current_editor")
++	}
++	return nil
++}
++
+ // applyKnowledgeTagBatch turns the list form into the updates map the
+ // service already stores. An omitted tag_ids with knowledge_ids is refused
+ // so a partial body cannot clear tags by accident; an empty list still clears.
+@@ -2899,6 +2910,10 @@ func (h *KnowledgeHandler) UpdateKnowledgeTagBatch(c *gin.Context) {
+ 		return
+ 	}
+ 
++	if err := validateKnowledgeTagBatchEditor(&req, types.MustTenantIDFromContext(ctx), authorizedKBID); err != nil {
++		_ = c.Error(err)
++		return
++	}
+ 	if err := h.kgService.UpdateKnowledgeTagBatch(ctx, authorizedKBID, req.Updates); err != nil {
+ 		logger.ErrorWithFields(ctx, err, nil)
+ 		c.Error(err)
+diff --git a/internal/handler/knowledge_tag_batch_test.go b/internal/handler/knowledge_tag_batch_test.go
+index 59c5eb74d7fbdfa473d4d91c40269a2c71b8fa16..d42a30d9630e4677abde0ef78d002ee9b666319b 100644
+--- a/internal/handler/knowledge_tag_batch_test.go
++++ b/internal/handler/knowledge_tag_batch_test.go
+@@ -34,3 +34,19 @@ func TestApplyKnowledgeTagBatch(t *testing.T) {
+ 		require.Error(t, applyKnowledgeTagBatch(bad))
+ 	}
+ }
++
++func TestValidateKnowledgeTagBatchEditor(t *testing.T) {
++	t.Setenv("AGENTRAG_NATIVE_TAG_GOVERNANCE", "1")
++	t.Setenv("AGENTRAG_TENANT_ID", "7")
++	t.Setenv("AGENTRAG_NATIVE_TAG_KB_IDS", "protected")
++	legacy := &KnowledgeTagBatchRequest{Updates: map[string][]string{"a": {"t"}, "b": {"t"}}}
++	require.Error(t, validateKnowledgeTagBatchEditor(legacy, 7, "protected"))
++	require.NoError(t, validateKnowledgeTagBatchEditor(legacy, 7, "ordinary"))
++	current := *legacy
++	current.BatchEditVersion = 1
++	require.NoError(t, validateKnowledgeTagBatchEditor(&current, 7, "protected"))
++	require.NoError(t, validateKnowledgeTagBatchEditor(&KnowledgeTagBatchRequest{Updates: map[string][]string{"a": {"t"}}}, 7, "protected"))
++	setAll := &KnowledgeTagBatchRequest{KnowledgeIDs: []string{"a", "b"}, TagIDs: []string{"t"}}
++	require.NoError(t, applyKnowledgeTagBatch(setAll))
++	require.NoError(t, validateKnowledgeTagBatchEditor(setAll, 7, "protected"))
++}
+diff --git a/internal/types/governed_tag.go b/internal/types/governed_tag.go
+index 26f002169e3cbcff42926908c407de4bb7dd0afb..abc73412799016ae461c741fcacc9dc7c62147f0 100644
+--- a/internal/types/governed_tag.go
++++ b/internal/types/governed_tag.go
+@@ -22,7 +22,11 @@ func ProtectNativeTags(tenant uint64, kb string) bool {
+ 	if err != nil || configured != tenant {
+ 		return false
+ 	}
+-	for _, id := range strings.Split(os.Getenv("AGENTRAG_KB_IDS"), ",") {
++	kbs, explicit := os.LookupEnv("AGENTRAG_NATIVE_TAG_KB_IDS")
++	if !explicit {
++		kbs = os.Getenv("AGENTRAG_KB_IDS")
++	}
++	for _, id := range strings.Split(kbs, ",") {
+ 		if strings.TrimSpace(id) == kb {
+ 			return true
+ 		}
+diff --git a/internal/types/governed_tag_test.go b/internal/types/governed_tag_test.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..7c56d660424eebbb15d055b6ee6398a4d6da0086
+--- /dev/null
++++ b/internal/types/governed_tag_test.go
+@@ -0,0 +1,18 @@
++package types
++
++import "testing"
++
++func TestProtectNativeTagsUsesExplicitDirectoryScope(t *testing.T) {
++	t.Setenv("AGENTRAG_NATIVE_TAG_GOVERNANCE", "1")
++	t.Setenv("AGENTRAG_TENANT_ID", "7")
++	t.Setenv("AGENTRAG_KB_IDS", "selected,other,faq")
++	t.Setenv("AGENTRAG_NATIVE_TAG_KB_IDS", "selected")
++	if !ProtectNativeTags(7, "selected") || ProtectNativeTags(7, "other") ||
++		ProtectNativeTags(7, "faq") || ProtectNativeTags(8, "selected") {
++		t.Fatal("tag protection escaped the explicit scope")
++	}
++	t.Setenv("AGENTRAG_NATIVE_TAG_KB_IDS", "[]")
++	if ProtectNativeTags(7, "selected") {
++		t.Fatal("explicit empty scope fell back to the attachment scope")
++	}
++}

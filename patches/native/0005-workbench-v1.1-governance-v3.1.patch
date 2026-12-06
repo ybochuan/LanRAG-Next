@@ -1,0 +1,55 @@
+From b6a81da6e27136b97460aff9e986cea848d4d4d1 Mon Sep 17 00:00:00 2001
+From: ybochuan <yan.bai.chuan@live.cn>
+Date: Mon, 30 Nov 2026 23:27:05 +0800
+Subject: [PATCH] feat: complete workbench v1.1 and governance v3.1 roadmap
+
+Deliver the task center, query correctness, version/read linkage, gold set, index inventory, feedback closure evidence, native patch replay, and release candidate storage validation.
+
+diff --git a/internal/extensionbridge/management.go b/internal/extensionbridge/management.go
+index 7d127c52c248547036b3682bcf1cb49baec4feac..7c47775946de486083110aa364ce51a289a11a86 100644
+--- a/internal/extensionbridge/management.go
++++ b/internal/extensionbridge/management.go
+@@ -25,6 +25,9 @@ type ManagementRequest struct {
+ 	PageSize               int             `json:"page_size,omitempty"`
+ 	State                  string          `json:"state,omitempty"`
+ 	Title                  string          `json:"title,omitempty"`
++	ListMode               string          `json:"list_mode,omitempty"`
++	SortBy                 string          `json:"sort_by,omitempty"`
++	SortOrder              string          `json:"sort_order,omitempty"`
+ 	GraphMode              string          `json:"graph_mode,omitempty"`
+ 	VersionID              string          `json:"version_id,omitempty"`
+ 	Query                  string          `json:"query,omitempty"`
+diff --git a/internal/handler/extension_lifecycle.go b/internal/handler/extension_lifecycle.go
+index 127b0a204f8f61371efb0e4e153c1a476a51f80a..5b18cc0594f7592811b7d9b7a5dcbc57614e9431 100644
+--- a/internal/handler/extension_lifecycle.go
++++ b/internal/handler/extension_lifecycle.go
+@@ -121,6 +121,29 @@ func (h *KnowledgeBaseHandler) ExtensionLifecycle(c *gin.Context) {
+ 	}
+ 	if action == "overview" {
+ 		req.Title = c.Query("title")
++		req.ListMode, req.SortBy, req.SortOrder = c.Query("list_mode"), c.Query("sort_by"), c.Query("sort_order")
++		switch req.ListMode {
++		case "children":
++			req.DocumentID = c.Query("document_id")
++			if req.DocumentID == "" {
++				lifecycleError(c, 400)
++				return
++			}
++		case "", "main", "orphans":
++		default:
++			lifecycleError(c, 400)
++			return
++		}
++		switch req.SortBy {
++		case "", "title", "state", "family", "effective_until":
++		default:
++			lifecycleError(c, 400)
++			return
++		}
++		if req.SortOrder != "" && req.SortOrder != "asc" && req.SortOrder != "desc" {
++			lifecycleError(c, 400)
++			return
++		}
+ 	}
+ 	if action == "business_related" || strings.HasPrefix(action, "business_attachment_") {
+ 		req.DocumentID = c.Query("document_id")

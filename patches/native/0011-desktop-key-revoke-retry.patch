@@ -1,0 +1,696 @@
+From 79721e23a8ace42e8efe5406de5e64435a70c820 Mon Sep 17 00:00:00 2001
+From: ybochuan <yan.bai.chuan@live.cn>
+Date: Sun, 6 Dec 2026 21:44:43 +0800
+Subject: [PATCH] fix(desktop): persist and retry failed host key revocations
+
+A failed DELETE of a superseded API key used to be logged and dropped, leaving an orphaned key. The pending {tenant_id, api_key_id} pair is now stored in agentrag-desktop.json (ids only), retried with exponential backoff while the child runs and after a desktop restart, and cleared only on 2xx or 404. Scope shrink still stops the old host instead of resuming it.
+
+diff --git a/cmd/desktop/agentrag/core.go b/cmd/desktop/agentrag/core.go
+index 1fe254f960b811c255d96397c4d87cfaf5bcec4e..1eefc8ff751718cdc5fc915918a09aa3c4d140a3 100644
+--- a/cmd/desktop/agentrag/core.go
++++ b/cmd/desktop/agentrag/core.go
+@@ -246,9 +246,20 @@ func (c *coreClient) issueKey(ctx context.Context, saved *state, tenant uint64,
+ 	return nil
+ }
+ 
+-func (c *coreClient) revoke(ctx context.Context, saved state) error {
+-	if saved.KeyID == 0 || saved.Tenant == 0 {
++// errKeyNotFound reports a Host key Core no longer knows. It is the same end
++// state as a confirmed revocation.
++var errKeyNotFound = errors.New("desktop Host key not found")
++
++// revokeKey deletes one Host key. Core answering 404 means the key is already
++// gone; every other error leaves the revocation unconfirmed.
++func (c *coreClient) revokeKey(ctx context.Context, tenant, id uint64) error {
++	if tenant == 0 || id == 0 {
+ 		return nil
+ 	}
+-	return c.request(ctx, http.MethodDelete, fmt.Sprintf("/tenants/%d/api-keys/%d", saved.Tenant, saved.KeyID), nil, nil, nil)
++	err := c.request(ctx, http.MethodDelete, fmt.Sprintf("/tenants/%d/api-keys/%d", tenant, id), nil, nil, nil)
++	var status coreStatus
++	if errors.As(err, &status) && status.code == http.StatusNotFound {
++		return errKeyNotFound
++	}
++	return err
+ }
+diff --git a/cmd/desktop/agentrag/host.go b/cmd/desktop/agentrag/host.go
+index a53b2426a9d949408ac7022e1b25d86d831563d2..00fb9e4080dad695a571845da6527a9f0c8502f8 100644
+--- a/cmd/desktop/agentrag/host.go
++++ b/cmd/desktop/agentrag/host.go
+@@ -1,6 +1,7 @@
+ package agentrag
+ 
+ import (
++	"cmp"
+ 	"context"
+ 	"encoding/json"
+ 	"errors"
+@@ -11,6 +12,7 @@ import (
+ 	"slices"
+ 	"strconv"
+ 	"strings"
++	"sync"
+ 	"time"
+ )
+ 
+@@ -18,6 +20,7 @@ const (
+ 	defaultPollInterval     = 2 * time.Second
+ 	scopeDebounce           = 2
+ 	queryFailureReportEvery = 30 * time.Second
++	maxRevokeRetryDelay     = 30 * time.Second
+ 	parserEnvPrefix         = "AGENTRAG_PARSER_"
+ )
+ 
+@@ -28,9 +31,12 @@ type Host struct {
+ 	dbMode         string
+ 	nativeTags     bool
+ 	allDocuments   bool
++	scopeMu        sync.RWMutex
+ 	selectedTagKBs []string
+ 	pollInterval   time.Duration
+ 	debounce       int
++	revokeFailures int
++	revokeRetryAt  time.Time
+ 	childRunner    func(context.Context, childSpec, func(context.Context)) error
+ 	provisionMCP   func(context.Context, *coreClient, string) error
+ 	cancel         context.CancelFunc
+@@ -128,10 +134,19 @@ func pollIntervalFromEnv() time.Duration {
+ 	return defaultPollInterval
+ }
+ 
++// tagWhitelist returns the operator's governance whitelist. The lock only
++// guards a runtime whitelist change; the value never contains secrets.
++func (h *Host) tagWhitelist() []string {
++	h.scopeMu.RLock()
++	defer h.scopeMu.RUnlock()
++	return h.selectedTagKBs
++}
++
+ func (h *Host) nativeTagScope(documents []string) string {
++	whitelist := h.tagWhitelist()
+ 	var allowed []string
+ 	for _, kb := range documents {
+-		if slices.Contains(h.selectedTagKBs, kb) {
++		if slices.Contains(whitelist, kb) {
+ 			allowed = append(allowed, kb)
+ 		}
+ 	}
+@@ -146,9 +161,10 @@ func (h *Host) nativeTagScope(documents []string) string {
+ // the switch it also covers every document library this desktop account may
+ // write to. Listing a library is never treated as permission to govern it.
+ func (h *Host) governanceScope(snap scopeSnapshot) []string {
++	whitelist := h.tagWhitelist()
+ 	var allowed []string
+ 	for _, kb := range snap.Documents {
+-		if slices.Contains(h.selectedTagKBs, kb) {
++		if slices.Contains(whitelist, kb) {
+ 			allowed = append(allowed, kb)
+ 		}
+ 	}
+@@ -256,7 +272,11 @@ func (h *Host) run(ctx context.Context, url, setupToken string, report func(stri
+ 		case <-tick.C:
+ 		}
+ 		snap, err := client.snapshot(ctx)
+-		if err != nil || len(snap.IDs) == 0 {
++		if err != nil {
++			continue
++		}
++		h.retryRevokes(ctx, client, report)
++		if len(snap.IDs) == 0 {
+ 			continue
+ 		}
+ 		if !h.acquire(ctx, client, snap, report) {
+@@ -293,13 +313,13 @@ func (h *Host) acquire(ctx context.Context, client *coreClient, snap scopeSnapsh
+ 		h.current.DocumentKBs = snap.Documents
+ 		if err := saveState(h.dir, h.current); err != nil {
+ 			if changed {
+-				_ = client.revoke(ctx, h.current)
++				h.revokeState(ctx, client, h.current, report)
+ 			}
+ 			report("agentrag_scope_persist_failed")
+ 			return false
+ 		}
+-		if changed && previous.Tenant == h.current.Tenant && client.revoke(ctx, previous) != nil {
+-			report("agentrag_previous_key_revoke_failed")
++		if changed && previous.Tenant == h.current.Tenant {
++			h.revokeState(ctx, client, previous, report)
+ 		}
+ 	}
+ 	h.publish(snap)
+@@ -356,7 +376,7 @@ func (h *Host) supervise(ctx context.Context, client *coreClient, url string, ap
+ 				report("agentrag_scope_empty")
+ 				return true
+ 			case actionChanged:
+-				next, err := h.rebind(ctx, client, change)
++				next, err := h.rebind(ctx, client, change, report)
+ 				if err != nil {
+ 					failures++
+ 					report("agentrag_scope_rebind_failed")
+@@ -396,9 +416,7 @@ func (h *Host) supervise(ctx context.Context, client *coreClient, url string, ap
+ 				h.current = next
+ 				applied = change.snap
+ 				h.publish(applied)
+-				if client.revoke(ctx, previous) != nil {
+-					report("agentrag_previous_key_revoke_failed")
+-				}
++				h.revokeState(ctx, client, previous, report)
+ 				report(fmt.Sprintf("agentrag_scope_changed elapsed_ms=%d host_down_ms=%d",
+ 					time.Since(change.detected).Milliseconds(), time.Since(down).Milliseconds()))
+ 				restart = true
+@@ -414,16 +432,24 @@ func (h *Host) awaitChange(ctx context.Context, client *coreClient, applied scop
+ 	defer stopWatch()
+ 	changes := make(chan scopeChange, 1)
+ 	go h.watch(watchCtx, client, applied, changes, report)
+-	select {
+-	case <-ctx.Done():
+-		return actionStop, scopeChange{}
+-	case <-exited:
+-		return actionChildExited, scopeChange{}
+-	case change := <-changes:
+-		if len(change.snap.IDs) == 0 {
+-			return actionEmpty, change
++	tick := time.NewTicker(h.pollInterval)
++	defer tick.Stop()
++	for {
++		select {
++		case <-ctx.Done():
++			return actionStop, scopeChange{}
++		case <-exited:
++			return actionChildExited, scopeChange{}
++		case <-tick.C:
++			// A key whose revocation failed is retried here, while the child is
++			// still running, without waiting for the next scope change.
++			h.retryRevokes(ctx, client, report)
++		case change := <-changes:
++			if len(change.snap.IDs) == 0 {
++				return actionEmpty, change
++			}
++			return actionChanged, change
+ 		}
+-		return actionChanged, change
+ 	}
+ }
+ 
+@@ -476,14 +502,14 @@ func (h *Host) watch(ctx context.Context, client *coreClient, applied scopeSnaps
+ 
+ // rebind mints the replacement key and persists it before the running child is
+ // touched, so a failure leaves the current child, key and scope untouched.
+-func (h *Host) rebind(ctx context.Context, client *coreClient, change scopeChange) (state, error) {
++func (h *Host) rebind(ctx context.Context, client *coreClient, change scopeChange, report func(string)) (state, error) {
+ 	next := h.current
+ 	if err := client.issueKey(ctx, &next, change.snap.Tenant, change.snap.IDs); err != nil {
+ 		return state{}, err
+ 	}
+ 	next.DocumentKBs = change.snap.Documents
+ 	if err := saveState(h.dir, next); err != nil {
+-		_ = client.revoke(ctx, next) // the replacement key was never used
++		h.revokeState(ctx, client, next, report) // the replacement key was never used
+ 		return state{}, err
+ 	}
+ 	return next, nil
+@@ -496,7 +522,7 @@ func (h *Host) rebind(ctx context.Context, client *coreClient, change scopeChang
+ func (h *Host) resumeNarrowed(ctx context.Context, client *coreClient, change scopeChange, report func(string)) (scopeSnapshot, bool) {
+ 	failures := 0
+ 	for {
+-		next, err := h.rebind(ctx, client, change)
++		next, err := h.rebind(ctx, client, change, report)
+ 		if err == nil {
+ 			h.current = next
+ 			h.publish(change.snap)
+@@ -522,15 +548,105 @@ func (h *Host) resumeNarrowed(ctx context.Context, client *coreClient, change sc
+ // retire drops the Host key once the scope is confirmed empty. The caller has
+ // already stopped the child.
+ func (h *Host) retire(ctx context.Context, client *coreClient, report func(string)) {
+-	if client.revoke(ctx, h.current) != nil {
+-		report("agentrag_previous_key_revoke_failed")
+-	}
++	h.revokeState(ctx, client, h.current, report)
+ 	h.current.APIKey, h.current.KeyID, h.current.KBs, h.current.DocumentKBs = "", 0, nil, nil
+ 	if err := saveState(h.dir, h.current); err != nil {
+ 		report("agentrag_scope_persist_failed")
+ 	}
+ }
+ 
++// revokeState revokes one Host key and remembers it when Core does not confirm
++// the revocation. A missing key already counts as revoked.
++func (h *Host) revokeState(ctx context.Context, client *coreClient, s state, report func(string)) {
++	h.revokeKey(ctx, client, pendingRevoke{Tenant: s.Tenant, KeyID: s.KeyID}, report)
++}
++
++func (h *Host) revokeKey(ctx context.Context, client *coreClient, key pendingRevoke, report func(string)) {
++	if key.Tenant == 0 || key.KeyID == 0 {
++		return
++	}
++	err := client.revokeKey(ctx, key.Tenant, key.KeyID)
++	if err == nil || errors.Is(err, errKeyNotFound) {
++		h.forgetRevoke(key, report)
++		return
++	}
++	h.rememberRevoke(key, report)
++	report("agentrag_previous_key_revoke_failed")
++}
++
++// rememberRevoke persists a key id so a later run retries its revocation. The
++// record never contains the key secret.
++func (h *Host) rememberRevoke(key pendingRevoke, report func(string)) {
++	if key.Tenant == 0 || key.KeyID == 0 || slices.Contains(h.current.PendingRevokes, key) {
++		return
++	}
++	h.current.PendingRevokes = append(h.current.PendingRevokes, key)
++	slices.SortFunc(h.current.PendingRevokes, func(a, b pendingRevoke) int {
++		if a.Tenant != b.Tenant {
++			return cmp.Compare(a.Tenant, b.Tenant)
++		}
++		return cmp.Compare(a.KeyID, b.KeyID)
++	})
++	if err := saveState(h.dir, h.current); err != nil {
++		report("agentrag_scope_persist_failed")
++	}
++}
++
++// forgetRevoke drops a record only after Core confirmed the revocation or
++// reported that the key no longer exists.
++func (h *Host) forgetRevoke(key pendingRevoke, report func(string)) {
++	index := slices.Index(h.current.PendingRevokes, key)
++	if index < 0 {
++		return
++	}
++	h.current.PendingRevokes = slices.Delete(h.current.PendingRevokes, index, index+1)
++	if err := saveState(h.dir, h.current); err != nil {
++		report("agentrag_scope_persist_failed")
++	}
++}
++
++// retryRevokes retries every remembered revocation with backoff. It runs while
++// a child is alive and after a restart, and never clears a record Core did not
++// confirm as revoked.
++func (h *Host) retryRevokes(ctx context.Context, client *coreClient, report func(string)) {
++	if len(h.current.PendingRevokes) == 0 || time.Now().Before(h.revokeRetryAt) {
++		return
++	}
++	remaining := make([]pendingRevoke, 0, len(h.current.PendingRevokes))
++	failed := false
++	for _, key := range h.current.PendingRevokes {
++		err := client.revokeKey(ctx, key.Tenant, key.KeyID)
++		if err == nil || errors.Is(err, errKeyNotFound) {
++			continue
++		}
++		remaining = append(remaining, key)
++		failed = true
++	}
++	h.current.PendingRevokes = remaining
++	if err := saveState(h.dir, h.current); err != nil {
++		report("agentrag_scope_persist_failed")
++	}
++	if failed {
++		h.revokeFailures++
++		h.revokeRetryAt = time.Now().Add(h.revokeRetryDelay(h.revokeFailures))
++		report("agentrag_previous_key_revoke_failed")
++		return
++	}
++	h.revokeFailures, h.revokeRetryAt = 0, time.Time{}
++}
++
++// revokeRetryDelay grows the wait between revocation retries up to a cap.
++func (h *Host) revokeRetryDelay(failures int) time.Duration {
++	wait := h.pollInterval
++	for i := 1; i < failures && i < 5; i++ {
++		wait *= 2
++	}
++	if wait > maxRevokeRetryDelay {
++		return maxRevokeRetryDelay
++	}
++	return wait
++}
++
+ func (h *Host) backoff(ctx context.Context, failures int) bool {
+ 	wait := h.pollInterval * 2
+ 	for i := 1; i < failures && i < 4; i++ {
+diff --git a/cmd/desktop/agentrag/scope_test.go b/cmd/desktop/agentrag/scope_test.go
+index 873df28068b56ff913a14787a9cbca99dfc001c8..7562683454f150d85e3c11c399ed4ee345f2cddf 100644
+--- a/cmd/desktop/agentrag/scope_test.go
++++ b/cmd/desktop/agentrag/scope_test.go
+@@ -18,23 +18,26 @@ func kb(id string, tenant uint64, kind, creator string) map[string]any {
+ }
+ 
+ type scopeFixture struct {
+-	t          *testing.T
+-	server     *httptest.Server
+-	mu         sync.Mutex
+-	events     []string
+-	kbs        []map[string]any
+-	role       string
+-	userID     string
+-	failList   int
+-	failCreate bool
+-	nextKeyID  int
+-	created    [][]string
+-	revoked    []uint64
+-	specs      []childSpec
+-	parserEnvs [][]string
+-	envs       [][]string
+-	starts     int
+-	stops      int
++	t             *testing.T
++	server        *httptest.Server
++	mu            sync.Mutex
++	events        []string
++	kbs           []map[string]any
++	role          string
++	userID        string
++	failList      int
++	failCreate    bool
++	failRevoke    map[uint64]bool
++	missingRevoke map[uint64]bool
++	nextKeyID     int
++	revokeTries   []uint64
++	created       [][]string
++	revoked       []uint64
++	specs         []childSpec
++	parserEnvs    [][]string
++	envs          [][]string
++	starts        int
++	stops         int
+ }
+ 
+ func newScopeFixture(t *testing.T, role, userID string, kbs ...map[string]any) *scopeFixture {
+@@ -93,9 +96,22 @@ func (f *scopeFixture) handler() http.Handler {
+ 				var id uint64
+ 				_, _ = fmt.Sscanf(strings.TrimPrefix(r.URL.Path, prefix), "%d", &id)
+ 				f.mu.Lock()
+-				f.revoked = append(f.revoked, id)
+-				f.events = append(f.events, fmt.Sprintf("revoke:%d", id))
++				f.revokeTries = append(f.revokeTries, id)
++				fail := f.failRevoke[id]
++				missing := f.missingRevoke[id]
++				if !fail && !missing {
++					f.revoked = append(f.revoked, id)
++					f.events = append(f.events, fmt.Sprintf("revoke:%d", id))
++				}
+ 				f.mu.Unlock()
++				if missing {
++					w.WriteHeader(http.StatusNotFound)
++					return
++				}
++				if fail {
++					w.WriteHeader(http.StatusInternalServerError)
++					return
++				}
+ 				_ = json.NewEncoder(w).Encode(map[string]any{"success": true})
+ 				return
+ 			}
+@@ -164,6 +180,30 @@ func (f *scopeFixture) failKeyCreation(fail bool) {
+ 	f.mu.Unlock()
+ }
+ 
++func (f *scopeFixture) failRevocation(id uint64, fail bool) {
++	f.mu.Lock()
++	defer f.mu.Unlock()
++	if f.failRevoke == nil {
++		f.failRevoke = map[uint64]bool{}
++	}
++	f.failRevoke[id] = fail
++}
++
++func (f *scopeFixture) missingRevocation(id uint64, missing bool) {
++	f.mu.Lock()
++	defer f.mu.Unlock()
++	if f.missingRevoke == nil {
++		f.missingRevoke = map[uint64]bool{}
++	}
++	f.missingRevoke[id] = missing
++}
++
++func (f *scopeFixture) revokeAttempts() []uint64 {
++	f.mu.Lock()
++	defer f.mu.Unlock()
++	return append([]uint64(nil), f.revokeTries...)
++}
++
+ func (f *scopeFixture) spec(i int) childSpec {
+ 	f.mu.Lock()
+ 	defer f.mu.Unlock()
+@@ -216,29 +256,49 @@ func assertOrder(t *testing.T, events []string, want ...string) {
+ }
+ 
+ func newScopeHost(t *testing.T, f *scopeFixture, allDocuments bool, selected []string) *Host {
++	h, _ := startScopeHost(t, f, t.TempDir(), allDocuments, selected)
++	return h
++}
++
++// startScopeHost runs one Host over a profile directory. Starting a second Host
++// on the same directory replays a desktop restart, including the persisted key
++// state and any pending revocations.
++func startScopeHost(t *testing.T, f *scopeFixture, dir string, allDocuments bool, selected []string) (*Host, func()) {
++	t.Helper()
+ 	h := &Host{
+-		dir: t.TempDir(), binary: "unused", dbMode: "separate",
++		dir: dir, binary: "unused", dbMode: "separate",
+ 		nativeTags: true, allDocuments: allDocuments, selectedTagKBs: selected,
+ 		pollInterval: 10 * time.Millisecond, debounce: 2,
+ 	}
+ 	h.childRunner = f.runner(h)
+-	// A real profile always carries generated governance keys; seed them so the
+-	// persisted state stays loadable after the key is retired.
+-	h.current = state{
+-		Management: generateKey(32), BeforeGenerate: generateKey(32),
+-		Corrections: generateKey(32), Parser: generateKey(32), AESKey: generateKey(24), // base64 of 24 bytes is exactly 32 characters
++	saved, err := loadState(dir)
++	if err != nil {
++		// A real profile always carries generated governance keys; seed them so
++		// the persisted state stays loadable after the key is retired.
++		saved = state{
++			Management: generateKey(32), BeforeGenerate: generateKey(32),
++			Corrections: generateKey(32), Parser: generateKey(32), AESKey: generateKey(24), // base64 of 24 bytes is exactly 32 characters
++		}
++		if err := saveState(dir, saved); err != nil {
++			t.Fatalf("seed state: %v", err)
++		}
+ 	}
++	h.current = saved
+ 	ctx, cancel := context.WithCancel(context.Background())
+ 	done := make(chan struct{})
+ 	go func() {
+ 		defer close(done)
+ 		h.run(ctx, f.server.URL, "setup-token", func(code string) { f.add("report:" + code) })
+ 	}()
+-	t.Cleanup(func() {
+-		cancel()
+-		<-done
+-	})
+-	return h
++	var once sync.Once
++	stop := func() {
++		once.Do(func() {
++			cancel()
++			<-done
++		})
++	}
++	t.Cleanup(stop)
++	return h, stop
+ }
+ 
+ func TestSwitchOffKeepsWhitelistAndFullParserScope(t *testing.T) {
+@@ -546,3 +606,182 @@ func (f *scopeFixture) revokedIDs() []uint64 {
+ 	defer f.mu.Unlock()
+ 	return append([]uint64(nil), f.revoked...)
+ }
++
++// waitPending polls the persisted state until it holds want pending revocations.
++func waitPending(t *testing.T, dir string, want int) state {
++	t.Helper()
++	deadline := time.Now().Add(4 * time.Second)
++	var saved state
++	for time.Now().Before(deadline) {
++		loaded, err := loadState(dir)
++		if err == nil {
++			saved = loaded
++			if len(loaded.PendingRevokes) == want {
++				return loaded
++			}
++		}
++		time.Sleep(5 * time.Millisecond)
++	}
++	t.Fatalf("timed out waiting for %d pending revocations: %+v", want, saved)
++	return saved
++}
++
++func TestDeleteLibrarySuspendsOldHostWhenRebindFails(t *testing.T) {
++	f := newScopeFixture(t, "owner", "user-1",
++		kb("kb-a", 7, "document", "user-1"),
++		kb("kb-b", 7, "document", "user-1"),
++	)
++	newScopeHost(t, f, true, nil)
++	f.waitEvent(t, "start:1")
++	f.failKeyCreation(true)
++	f.setKBs(kb("kb-a", 7, "document", "user-1"))
++	f.waitEvent(t, "report:agentrag_scope_suspended")
++	if got := f.revokedIDs(); !reflect.DeepEqual(got, []uint64{1}) {
++		t.Fatalf("the deleted library's key must be revoked before the retry: %v", got)
++	}
++	starts, stops, created, revoked := f.counts()
++	if starts != 1 || stops != 1 || created != 1 || revoked != 1 {
++		t.Fatalf("a deleted library must stop the child and revoke its key: %d %d %d %d", starts, stops, created, revoked)
++	}
++	f.failKeyCreation(false)
++	f.waitEvent(t, "start:2")
++	assertOrder(t, f.log(), "stop:1", "revoke:1", "report:agentrag_scope_suspended", "create:2", "report:agentrag_scope_resumed", "start:2")
++	if spec := f.spec(1); spec.tagScope != "kb-a" {
++		t.Fatalf("the surviving library must be governed after recovery: %q", spec.tagScope)
++	}
++}
++
++func TestWhitelistShrinkOnRestartGovernsOnlyRemaining(t *testing.T) {
++	f := newScopeFixture(t, "owner", "user-1",
++		kb("kb-a", 7, "document", "user-1"),
++		kb("kb-b", 7, "document", "user-1"),
++	)
++	dir := t.TempDir()
++	_, stop := startScopeHost(t, f, dir, false, []string{"kb-a", "kb-b"})
++	f.waitEvent(t, "start:1")
++	if spec := f.spec(0); spec.tagScope != "kb-a,kb-b" {
++		t.Fatalf("unexpected initial governance scope: %q", spec.tagScope)
++	}
++	stop()
++	startScopeHost(t, f, dir, false, []string{"kb-a"})
++	f.waitEvent(t, "start:2")
++	starts, stops, created, revoked := f.counts()
++	if starts != 2 || stops != 1 || created != 1 || revoked != 0 {
++		t.Fatalf("a whitelist shrink on restart must not issue a new key: %d %d %d %d", starts, stops, created, revoked)
++	}
++	spec := f.spec(1)
++	if spec.tagScope != "kb-a" {
++		t.Fatalf("the removed whitelist entry must leave the governance scope: %q", spec.tagScope)
++	}
++	if !reflect.DeepEqual(spec.parserIDs, []string{"kb-a", "kb-b"}) {
++		t.Fatalf("the parser scope must stay the tenant scope while the switch is off: %v", spec.parserIDs)
++	}
++	if spec.apiKey != "key-1" {
++		t.Fatalf("the persisted key must be reused after a restart: %q", spec.apiKey)
++	}
++}
++
++func TestEmptyScopePersistsFailedRevocationAndRecoversAfterRestart(t *testing.T) {
++	f := newScopeFixture(t, "owner", "user-1", kb("kb-a", 7, "document", "user-1"))
++	dir := t.TempDir()
++	_, stop := startScopeHost(t, f, dir, true, nil)
++	f.waitEvent(t, "start:1")
++	f.failRevocation(1, true)
++	f.setKBs()
++	f.waitEvent(t, "report:agentrag_scope_empty")
++	saved := waitPending(t, dir, 1)
++	if !reflect.DeepEqual(saved.PendingRevokes, []pendingRevoke{{Tenant: 7, KeyID: 1}}) {
++		t.Fatalf("the failed revocation must be persisted: %+v", saved.PendingRevokes)
++	}
++	if saved.APIKey != "" || saved.KeyID != 0 {
++		t.Fatalf("the retired key is still persisted: %+v", saved)
++	}
++	stop()
++	f.failRevocation(1, false)
++	startScopeHost(t, f, dir, true, nil)
++	waitPending(t, dir, 0)
++	attempts := f.revokeAttempts()
++	if len(attempts) < 2 || attempts[0] != 1 || attempts[len(attempts)-1] != 1 {
++		t.Fatalf("the retry after the restart must target the remembered key: %v", attempts)
++	}
++	time.Sleep(120 * time.Millisecond)
++	starts, stops, _, revoked := f.counts()
++	if starts != 1 || stops != 1 || revoked != 1 {
++		t.Fatalf("an empty scope must not start a child after the retry: %d %d %d", starts, stops, revoked)
++	}
++}
++
++func TestRevokeRetriesWhileChildKeepsRunning(t *testing.T) {
++	f := newScopeFixture(t, "owner", "user-1",
++		kb("kb-a", 7, "document", "user-1"),
++		kb("kb-b", 7, "document", "user-1"),
++	)
++	dir := t.TempDir()
++	startScopeHost(t, f, dir, true, nil)
++	f.waitEvent(t, "start:1")
++	f.failRevocation(1, true)
++	f.setKBs(kb("kb-a", 7, "document", "user-1"))
++	f.waitEvent(t, "start:2")
++	waitPending(t, dir, 1)
++	f.failRevocation(1, false)
++	waitPending(t, dir, 0)
++	time.Sleep(120 * time.Millisecond)
++	starts, stops, created, revoked := f.counts()
++	if starts != 2 || stops != 1 || created != 2 || revoked != 1 {
++		t.Fatalf("the retry must not restart the child: %d %d %d %d", starts, stops, created, revoked)
++	}
++	if spec := f.spec(1); spec.apiKey != "key-2" {
++		t.Fatalf("the running child must keep the replacement key: %q", spec.apiKey)
++	}
++}
++
++func TestShrinkPersistsFailedRevocationAndRecoversAfterRestart(t *testing.T) {
++	f := newScopeFixture(t, "owner", "user-1",
++		kb("kb-a", 7, "document", "user-1"),
++		kb("kb-b", 7, "document", "user-1"),
++	)
++	dir := t.TempDir()
++	_, stop := startScopeHost(t, f, dir, true, nil)
++	f.waitEvent(t, "start:1")
++	f.failRevocation(1, true)
++	f.setKBs(kb("kb-a", 7, "document", "user-1"))
++	f.waitEvent(t, "start:2")
++	saved := waitPending(t, dir, 1)
++	if saved.APIKey != "key-2" || saved.KeyID != 2 {
++		t.Fatalf("the replacement key must be persisted with the pending revocation: %+v", saved)
++	}
++	stop()
++	f.failRevocation(1, false)
++	startScopeHost(t, f, dir, true, nil)
++	f.waitEvent(t, "start:3")
++	waitPending(t, dir, 0)
++	if got := f.revokedIDs(); !reflect.DeepEqual(got, []uint64{1}) {
++		t.Fatalf("the remembered key must be revoked after the restart: %v", got)
++	}
++	spec := f.spec(2)
++	if spec.apiKey != "key-2" || spec.tagScope != "kb-a" {
++		t.Fatalf("the restart must reuse the surviving key and scope: %q %q", spec.apiKey, spec.tagScope)
++	}
++}
++
++func TestRevokeMissingKeyCountsAsRevoked(t *testing.T) {
++	f := newScopeFixture(t, "owner", "user-1", kb("kb-a", 7, "document", "user-1"))
++	dir := t.TempDir()
++	startScopeHost(t, f, dir, true, nil)
++	f.waitEvent(t, "start:1")
++	f.missingRevocation(1, true)
++	f.setKBs()
++	f.waitEvent(t, "report:agentrag_scope_empty")
++	saved := waitPending(t, dir, 0)
++	if len(saved.PendingRevokes) != 0 {
++		t.Fatalf("a missing key must not be remembered: %+v", saved.PendingRevokes)
++	}
++	for _, e := range f.log() {
++		if e == "report:agentrag_previous_key_revoke_failed" {
++			t.Fatalf("a missing key must not be reported as a failed revocation: %v", f.log())
++		}
++	}
++	if got := f.revokedIDs(); len(got) != 0 {
++		t.Fatalf("a missing key is not a revocation: %v", got)
++	}
++}
+diff --git a/cmd/desktop/agentrag/state.go b/cmd/desktop/agentrag/state.go
+index efb0d5959ca3dbc71d5d77634cf2c93fbe6660e7..a7dba9991a4bffbb7f35f744d297b8c0153d1558 100644
+--- a/cmd/desktop/agentrag/state.go
++++ b/cmd/desktop/agentrag/state.go
+@@ -22,6 +22,15 @@ type state struct {
+ 	DocumentKBs    []string `json:"document_knowledge_base_ids,omitempty"`
+ 	APIKey         string   `json:"api_key,omitempty"`
+ 	KeyID          uint64   `json:"api_key_id,omitempty"`
++	// PendingRevokes lists Host keys whose revocation Core has not confirmed.
++	// Only the tenant and key id are stored; the key secret is never persisted.
++	PendingRevokes []pendingRevoke `json:"pending_revoke_keys,omitempty"`
++}
++
++// pendingRevoke identifies one Host key that still has to be revoked.
++type pendingRevoke struct {
++	Tenant uint64 `json:"tenant_id"`
++	KeyID  uint64 `json:"api_key_id"`
+ }
+ 
+ func loadState(dir string) (state, error) {

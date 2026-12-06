@@ -73,6 +73,93 @@
         ],
         "sha256": "d5d54a567969f1b876a21dd6664dee3c43166fa9c71832652e71132f68557f8a",
         "tree_sha256": "3c3b9c80b163785d84851e34b287e83852477227148a6564f21b0cc25bc56bed"
+      },
+      {
+        "id": "NATIVE-WORKBENCH-V11",
+        "file": "0005-workbench-v1.1-governance-v3.1.patch",
+        "source": "b6a81da6e27136b97460aff9e986cea848d4d4d1",
+        "owner": "Core handler and bridge",
+        "tests": [
+          "./internal/extensionbridge",
+          "./internal/handler"
+        ],
+        "sha256": "fc985b82dda7e3106b1e69e6d3a3102b9b27b3ff0f25ac0a4df8092126354e46",
+        "tree_sha256": "24292ddbdf038f8817250c5c6a1c2d08a60a9f19c4e711e5e4e81720ddf66f17"
+      },
+      {
+        "id": "NATIVE-TG03",
+        "file": "0006-tg03-readonly-governance-surfaces.patch",
+        "source": "b778fb4aad466ee79a35470ab0a97ce615721304",
+        "owner": "Core governed tags",
+        "tests": [
+          "./internal/application/repository",
+          "./internal/application/service",
+          "./internal/handler",
+          "./internal/router",
+          "./internal/types"
+        ],
+        "sha256": "42d20172d9fda2ab19a07ada8c6a2b33f24fb83d198aac5b85c723c5ad952e30",
+        "tree_sha256": "b6b80b5fa1a41010975b4ade55ce76430ae8e03242ac5fe774f72206150ca7e8"
+      },
+      {
+        "id": "NATIVE-TG04A",
+        "file": "0007-tg04a-desktop-automatic-tagging.patch",
+        "source": "1283639a912f7a775d88b512cda61f38bcdc638e",
+        "owner": "Core tags and Windows Desktop",
+        "tests": [
+          "./cmd/desktop",
+          "./cmd/desktop/agentrag",
+          "./internal/handler",
+          "./internal/types"
+        ],
+        "sha256": "fcbd427a98e236749151035a1050c74ca8fcd4be1a6cf3031cfaf33c0e1c0b11",
+        "tree_sha256": "1f1ec941970524844f07a8cd151ae35a2f4493406349472dbda93b9cf2f92713"
+      },
+      {
+        "id": "NATIVE-TG05",
+        "file": "0008-tg05-tag-filter-groups.patch",
+        "source": "5475f8ddac418c6344527e3e1a516d571b83851b",
+        "owner": "Core handler and bridge",
+        "tests": [
+          "./internal/extensionbridge",
+          "./internal/handler"
+        ],
+        "sha256": "482c39bfa16347521a32fd00e727f08a329f29b47dd08a90c0a41b0f62292a81",
+        "tree_sha256": "e11b14907c7f1365d0d807db506b9d0d76d6d910f1fd3ec7655108e13995adf0"
+      },
+      {
+        "id": "NATIVE-TG06",
+        "file": "0009-tg06-readable-library-scope.patch",
+        "source": "a2f731d2f5dc471af8dc67665ff5bf66f64e4cc2",
+        "owner": "Core read scope",
+        "tests": [
+          "./internal/extensionbridge",
+          "./internal/handler"
+        ],
+        "sha256": "331cc3c1d64f9308a6a0661365c41b1f6d8f5018a284725745494dca19fba120",
+        "tree_sha256": "1c17abf596d65d056f68a1918f1507e2970d002ee07a221afbf3a9d043bdb43f"
+      },
+      {
+        "id": "NATIVE-DESKTOP-REBIND",
+        "file": "0010-desktop-scope-rebind.patch",
+        "source": "72070cce1b3fc6ee0be7726ed33efc5a57cdf966",
+        "owner": "Windows Desktop",
+        "tests": [
+          "./cmd/desktop/agentrag"
+        ],
+        "sha256": "9fa84b67ea0c4b335de1bf601915b4fedb76ec588a07dfa089b2c3f2400ba5a8",
+        "tree_sha256": "028736cb5ea7369d63a286b2cbc1a109d9840d8e24763d2e5d85c4cc07b1e667"
+      },
+      {
+        "id": "NATIVE-DESKTOP-REVOKE",
+        "file": "0011-desktop-key-revoke-retry.patch",
+        "source": "79721e23a8ace42e8efe5406de5e64435a70c820",
+        "owner": "Windows Desktop",
+        "tests": [
+          "./cmd/desktop/agentrag"
+        ],
+        "sha256": "02d8c0d59937e167327129850c97c03fb66772237542d4b2dda9302492171736",
+        "tree_sha256": "e6d0d27a0f293d82f2ef899109c3b594e9b0b6d8ac3db621a3d184320ca935a9"
       }
     ]
   }
