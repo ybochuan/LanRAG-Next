@@ -60,6 +60,7 @@ export interface AttachmentTaskItem {
   reference_title: string
   reference_location: string
   title_state: string
+  tag_state?: string
   reasons: string[]
 }
 
@@ -87,7 +88,7 @@ export interface AttachmentWorkbench {
   preview_issues?: AttachmentExtractionIssue[]
 }
 
-type Action = 'confirm' | 'detach' | 'restore' | 'import'
+type Action = 'confirm' | 'detach' | 'restore' | 'import' | 'tag_retry' | 'tag_ignore'
 const base = (kb: string) => `/api/v1/knowledge-bases/${encodeURIComponent(kb)}/lifecycle/business/attachment_`
 const query = (doc: string) => new URLSearchParams({ document_id: doc })
 

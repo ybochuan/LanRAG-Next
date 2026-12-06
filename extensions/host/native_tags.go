@@ -29,7 +29,18 @@ type nativeTagRollout struct {
 	scopes       []outbox.Scope
 	mu           sync.Mutex
 	state        map[outbox.Scope]nativeTagScopeState
+	backfill     *taggov.AttachmentBackfiller
+	backfilled   map[outbox.Scope]attachmentBackfillState
 }
+
+// attachmentBackfillState bounds the one-shot takeover backfill of one scope.
+type attachmentBackfillState struct {
+	done     bool
+	attempts int
+}
+
+// maxAttachmentBackfillAttempts stops a failing scan from retrying on every tick.
+const maxAttachmentBackfillAttempts = 3
 
 func newNativeTagRollout(cfg Config, db *store.DB, managed *taggov.ManagedStore, precondition *taggov.ManagedPreconditioner, report func(string)) *nativeTagRollout {
 	r := &nativeTagRollout{db: db, managed: managed, precondition: precondition, report: report, state: make(map[outbox.Scope]nativeTagScopeState)}
@@ -65,12 +76,56 @@ func (r *nativeTagRollout) set(scope outbox.Scope, state nativeTagScopeState) {
 	r.state[scope] = state
 }
 
+// withAttachmentBackfill enables the one-shot takeover backfill of confirmed
+// attachment ownership. A nil backfiller leaves the rollout unchanged.
+func (r *nativeTagRollout) withAttachmentBackfill(b *taggov.AttachmentBackfiller) *nativeTagRollout {
+	if r == nil || b == nil {
+		return r
+	}
+	r.backfill = b
+	r.backfilled = make(map[outbox.Scope]attachmentBackfillState)
+	return r
+}
+
+// backfillAttachments applies the built-in attachment tag to attachments whose
+// native ownership is already confirmed. It runs at most once per scope, retries
+// a failing scan a bounded number of times and never blocks the tag directory
+// from becoming ready.
+func (r *nativeTagRollout) backfillAttachments(ctx context.Context, scope outbox.Scope) {
+	if r == nil || r.backfill == nil || ctx.Err() != nil {
+		return
+	}
+	r.mu.Lock()
+	state := r.backfilled[scope]
+	if state.done || state.attempts >= maxAttachmentBackfillAttempts {
+		r.mu.Unlock()
+		return
+	}
+	state.attempts++
+	r.backfilled[scope] = state
+	r.mu.Unlock()
+	if _, err := r.backfill.Run(ctx, scope.TenantID, scope.KnowledgeBaseID); err != nil {
+		r.report("attachment_tag_backfill_blocked")
+		return
+	}
+	r.mu.Lock()
+	state.done = true
+	r.backfilled[scope] = state
+	r.mu.Unlock()
+}
+
 func (r *nativeTagRollout) initialize(ctx context.Context) {
 	for _, scope := range r.scopes {
 		r.mu.Lock()
-		pending := r.state[scope] == tagDirectoryPending
+		state := r.state[scope]
 		r.mu.Unlock()
-		if !pending || ctx.Err() != nil {
+		if ctx.Err() != nil {
+			continue
+		}
+		if state != tagDirectoryPending {
+			if state == tagDirectoryReady {
+				r.backfillAttachments(ctx, scope)
+			}
 			continue
 		}
 		// The SQLite snapshot also finds inactive native entries and orphaned
@@ -86,6 +141,11 @@ func (r *nativeTagRollout) initialize(ctx context.Context) {
 		case !document:
 			r.set(scope, tagDirectoryStopped)
 		default:
+			// Pre-creating the built-in attachment tag is best effort: the
+			// per-document write still fails closed and queues a retry task.
+			if err := r.managed.EnsureAttachmentTag(ctx, scope.TenantID, scope.KnowledgeBaseID); err != nil {
+				r.report("attachment_tag_directory_blocked")
+			}
 			if err := r.verify(ctx, scope); err != nil {
 				r.unavailable(ctx, scope, err)
 				continue
@@ -95,6 +155,7 @@ func (r *nativeTagRollout) initialize(ctx context.Context) {
 				continue
 			}
 			r.set(scope, tagDirectoryReady)
+			r.backfillAttachments(ctx, scope)
 		}
 	}
 }

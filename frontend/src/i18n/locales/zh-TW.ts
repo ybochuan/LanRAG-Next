@@ -8812,6 +8812,9 @@ pendingDraft: "請先完成或放棄目前編輯，再開啟閱讀中心。",
       domain: '領域',
       parse: '解析範圍',
       unmapped: '未配置映射',
+      familyValue: {
+        attachment: '附件',
+      },
       relation: {
         amends: '修訂',
         supplements: '補充',
@@ -10009,7 +10012,10 @@ pendingDraft: "請先完成或放棄目前編輯，再開啟閱讀中心。",
         "reasonMapping": "引用待確認",
         "reasonDuplicate": "名稱重複",
         "reasonTitlePending": "標題待同步",
-        "reasonTitleConflict": "標題同步衝突"
+        "reasonTitleConflict": "標題同步衝突",
+        "reasonTagPending": "附件標籤待補打",
+        "tagRetry": "重試補標籤",
+        "tagIgnore": "忽略"
       }
     },
     "rules": {

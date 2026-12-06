@@ -22,6 +22,7 @@ type TaskItem struct {
 	ReferenceTitle    string   `json:"reference_title,omitempty"`
 	ReferenceLocation string   `json:"reference_location,omitempty"`
 	TitleState        string   `json:"title_state,omitempty"`
+	TagState          string   `json:"tag_state,omitempty"`
 	Reasons           []string `json:"reasons"`
 }
 
@@ -84,6 +85,10 @@ func (s *Service) Tasks(ctx context.Context, scope Scope) (TaskList, error) {
 	if err != nil {
 		return result, err
 	}
+	tagStates, err := s.db.AttachmentTagTaskStatuses(ctx, scope.Tenant, scope.KB, ids)
+	if err != nil {
+		return result, err
+	}
 	parentIDs := make([]string, 0, len(byParent))
 	for parent := range byParent {
 		parentIDs = append(parentIDs, parent)
@@ -139,6 +144,9 @@ func (s *Service) Tasks(ctx context.Context, scope Scope) (TaskList, error) {
 			} else if state == "conflict" {
 				reasons = append(reasons, "title_conflict")
 			}
+			if tagStates[child.ID] == store.AttachmentTagTaskPending {
+				reasons = append(reasons, "tag_pending")
+			}
 			name := title
 			if generic && proposal != "" {
 				name = proposal
@@ -170,7 +178,7 @@ func (s *Service) Tasks(ctx context.Context, scope Scope) (TaskList, error) {
 				ID: c.child.ID, Title: c.name, NativeTitle: c.child.Title, FileName: c.child.FileName,
 				DisplayName: c.semantic.DisplayName, MappingStatus: c.semantic.MappingStatus,
 				ReferenceTitle: c.semantic.ReferenceTitle, ReferenceLocation: c.semantic.ReferenceLocation,
-				TitleState: titleStates[c.child.ID], Reasons: c.reasons,
+				TitleState: titleStates[c.child.ID], TagState: tagStates[c.child.ID], Reasons: c.reasons,
 			})
 			result.Total++
 		}

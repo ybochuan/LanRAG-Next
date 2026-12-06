@@ -8811,6 +8811,9 @@ pendingDraft: "Завершите или отмените текущие изм�
       domain: 'Домен',
       parse: 'Область разбора',
       unmapped: 'Сопоставление не настроено',
+      familyValue: {
+        attachment: 'Вложение',
+      },
       relation: {
         amends: 'Изменение',
         supplements: 'Дополнение',
@@ -10013,7 +10016,10 @@ pendingDraft: "Завершите или отмените текущие изм�
         "reasonMapping": "Проверить ссылку",
         "reasonDuplicate": "Повтор названия",
         "reasonTitlePending": "Заголовок не синхронизирован",
-        "reasonTitleConflict": "Конфликт заголовка"
+        "reasonTitleConflict": "Конфликт заголовка",
+        "reasonTagPending": "Ожидается тег вложения",
+        "tagRetry": "Повторить тег",
+        "tagIgnore": "Игнорировать"
       }
     },
     "rules": {

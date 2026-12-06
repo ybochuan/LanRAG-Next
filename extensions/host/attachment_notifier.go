@@ -96,7 +96,7 @@ func attachmentTaskFingerprint(tasks attachmentworkbench.TaskList) string {
 
 func (n *attachmentNotifier) deliver(ctx context.Context, scope attachmentworkbench.Scope, tasks attachmentworkbench.TaskList, fingerprint string, report func(string)) bool {
 	title := "文档工作台有附件待办"
-	body := fmt.Sprintf("有 %d 个附件需要确认名称或正文引用，涉及 %d 份文档。点击打开文档工作台处理。", tasks.Total, len(tasks.Documents))
+	body := fmt.Sprintf("有 %d 个附件需要确认名称、正文引用或标签，涉及 %d 份文档。点击打开文档工作台处理。", tasks.Total, len(tasks.Documents))
 	if len(tasks.Documents) == 1 {
 		name := tasks.Documents[0].ParentTitle
 		if name == "" {
@@ -105,7 +105,7 @@ func (n *attachmentNotifier) deliver(ctx context.Context, scope attachmentworkbe
 		if name == "" {
 			name = "该文档"
 		}
-		body = fmt.Sprintf("《%s》有 %d 个附件需要确认名称或正文引用。点击打开文档工作台处理。", name, tasks.Documents[0].Count)
+		body = fmt.Sprintf("《%s》有 %d 个附件需要确认名称、正文引用或标签。点击打开文档工作台处理。", name, tasks.Documents[0].Count)
 	}
 	link := "/platform/lifecycle?tab=reviews&kb=" + url.QueryEscape(scope.KB)
 	if len(tasks.Documents) == 1 {

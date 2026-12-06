@@ -8811,6 +8811,9 @@ pendingDraft: "읽기 센터를 열기 전에 현재 편집을 완료하거나 �
       domain: '도메인',
       parse: '파싱 범위',
       unmapped: '표시 매핑이 구성되지 않음',
+      familyValue: {
+        attachment: '첨부',
+      },
       relation: {
         amends: '개정',
         supplements: '보완',
@@ -10013,7 +10016,10 @@ pendingDraft: "읽기 센터를 열기 전에 현재 편집을 완료하거나 �
         "reasonMapping": "참조 확인",
         "reasonDuplicate": "이름 중복",
         "reasonTitlePending": "제목 동기화 대기",
-        "reasonTitleConflict": "제목 동기화 충돌"
+        "reasonTitleConflict": "제목 동기화 충돌",
+        "reasonTagPending": "첨부 태그 대기",
+        "tagRetry": "태그 재시도",
+        "tagIgnore": "무시"
       }
     },
     "rules": {

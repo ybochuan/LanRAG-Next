@@ -16,6 +16,7 @@ function mountSetup(api: Record<string, unknown>, routeQuery: Record<string, str
   const captured: WorkbenchReturn[] = []
   const pushes: unknown[] = []
   const marks: unknown[][] = []
+  const tagCalls: unknown[][] = []
   const warnings: string[] = []
   const guards: ((to: { name: string }) => boolean)[] = []
   const router = {
@@ -46,8 +47,9 @@ function mountSetup(api: Record<string, unknown>, routeQuery: Record<string, str
     },
     './SupplementEditor.vue': {},
     '@/api/attachmentWorkbench': {
+      updateAttachment: async (...args: unknown[]) => { tagCalls.push(args); return { tag_state: 'applied' } },
       attachmentTasks: async () => ({
-        documents: [{ parent_id: 'parent-doc', parent_title: '主件', parent_file_name: 'main.docx', count: 1, items: [{ id: 'annex-1', title: '中文名', native_title: 'annex-01.docx', file_name: 'annex-01.docx', display_name: '中文名', mapping_status: 'candidate', reference_title: '附件1', reference_location: '第一条', title_state: '', reasons: ['name_review', 'mapping_review'] }] }],
+        documents: [{ parent_id: 'parent-doc', parent_title: '主件', parent_file_name: 'main.docx', count: 1, items: [{ id: 'annex-1', title: '中文名', native_title: 'annex-01.docx', file_name: 'annex-01.docx', display_name: '中文名', mapping_status: 'candidate', reference_title: '附件1', reference_location: '第一条', title_state: '', tag_state: 'pending', reasons: ['name_review', 'mapping_review'] }] }],
         total: 1,
         truncated: false,
       }),
@@ -61,10 +63,10 @@ function mountSetup(api: Record<string, unknown>, routeQuery: Record<string, str
     'vue-i18n': { useI18n: () => ({ t: (key: string, params?: Record<string, unknown>) => translate(key, params), locale: { value: 'zh-CN' } }) },
     './model': model,
   }
-  const state = scope.run(() => new Function('require', 'defineProps', 'setInterval', 'clearInterval', 'window', 'document', 'exports', `${code}\nreturn {kb,tab,data,busy,error,reviewItems,reviewError,reviewBusy,reviewsLoaded,taskQueuesLoaded,taskBusy,taskCleanupItems,taskCleanupPage,taskCleanupError,taskFeedbackItems,taskFeedbackPage,taskFeedbackHasMore,taskFeedbackError,taskRevisionItems,taskRevisionPage,taskRevisionHasMore,taskRevisionError,taskQueues,loadTaskCleanup,loadTaskFeedback,loadTaskRevisions,loadTaskQueues,refreshTasks,retryTaskQueue,moveTaskQueue,openTaskRecord,attachmentTaskList,attachmentTaskError,attachmentTaskDocuments,taskReasonLabel,collapsedTaskSections,isTaskSectionCollapsed,toggleTaskSection,openPendingAttachment,loadOverview,loadReviews,loadAll,loadKnowledgeBases,filter,titleQuery,openDocument,openLinkedDocument,showWorkspace,submitDocument,reloadDocument,applyDateConflictDraft,dateForm,dateConflictDraft,documentConflict,cleanupItems,loadCleanup,confirmCleanup,cleanupPage,cleanupTotal,cleanupFilter,cleanupActionCount,cleanupSelected,cleanupSelectionCount,cleanupSelectable,cleanupPageAllSelected,cleanupPageIndeterminate,toggleCleanupSelection,toggleCleanupPageSelection,clearCleanupSelection,batchCleanup,allDocuments,loadMoreDocuments,documentPageError,nextDocumentPage,documentGroups,mainDocumentCount,attachmentCount,isDocumentExpanded,toggleDocument,loadDocumentAttachments,sortDocuments,attachmentMatchesQuery,ruleForm,ruleDirty,ruleOutdated,resetRuleForm,submitRules,navigateReader,detail,governanceSync,detailTab,selectedID,selectedKB,viewLocked,supplementBusy};`)(
+  const state = scope.run(() => new Function('require', 'defineProps', 'setInterval', 'clearInterval', 'window', 'document', 'exports', `${code}\nreturn {kb,tab,data,busy,error,reviewItems,reviewError,reviewBusy,reviewsLoaded,taskQueuesLoaded,taskBusy,taskCleanupItems,taskCleanupPage,taskCleanupError,taskFeedbackItems,taskFeedbackPage,taskFeedbackHasMore,taskFeedbackError,taskRevisionItems,taskRevisionPage,taskRevisionHasMore,taskRevisionError,taskQueues,loadTaskCleanup,loadTaskFeedback,loadTaskRevisions,loadTaskQueues,refreshTasks,retryTaskQueue,moveTaskQueue,openTaskRecord,attachmentTaskList,attachmentTaskError,attachmentTaskDocuments,taskReasonLabel,collapsedTaskSections,isTaskSectionCollapsed,toggleTaskSection,openPendingAttachment,loadOverview,loadReviews,loadAll,loadKnowledgeBases,filter,titleQuery,openDocument,openLinkedDocument,showWorkspace,submitDocument,reloadDocument,applyDateConflictDraft,dateForm,dateConflictDraft,documentConflict,cleanupItems,loadCleanup,confirmCleanup,cleanupPage,cleanupTotal,cleanupFilter,cleanupActionCount,cleanupSelected,cleanupSelectionCount,cleanupSelectable,cleanupPageAllSelected,cleanupPageIndeterminate,toggleCleanupSelection,toggleCleanupPageSelection,clearCleanupSelection,batchCleanup,allDocuments,loadMoreDocuments,documentPageError,nextDocumentPage,documentGroups,mainDocumentCount,attachmentCount,isDocumentExpanded,toggleDocument,loadDocumentAttachments,sortDocuments,attachmentMatchesQuery,ruleForm,ruleDirty,ruleOutdated,resetRuleForm,submitRules,navigateReader,detail,governanceSync,detailTab,selectedID,selectedKB,viewLocked,supplementBusy,attachmentTagBusy,resolveAttachmentTag};`)(
     (id: string) => modules[id], () => ({}), () => 0, () => {}, {}, { activeElement: null, querySelector: () => null }, {},
   ))
-  return { state, route, captured, pushes, marks, warnings, guards, stop: () => scope.stop() }
+  return { state, route, captured, pushes, marks, warnings, guards, tagCalls, stop: () => scope.stop() }
 }
 
 test('reader captures the origin route and the supplied comparison, then honors dirty and lock state', async () => {
@@ -154,6 +156,27 @@ test('review tab loads attachment tasks alongside document reminders', async () 
     assert.equal(view.state.attachmentTaskList.value?.total, 1)
     assert.equal(view.state.attachmentTaskDocuments.value[0]?.items[0]?.reasons.includes('mapping_review'), true)
     assert.equal(view.state.taskReasonLabel('name_review'), translate('workbench.reviews.attachment.reasonName'))
+  } finally { view.stop() }
+})
+
+test('attachment tag tasks can be retried and ignored from the review tab', async () => {
+  const view = mountSetup({})
+  try {
+    view.state.kb.value = 'kb'; await vue.nextTick(); await vue.nextTick()
+    view.state.tab.value = 'reviews'; await vue.nextTick(); await vue.nextTick()
+    const group = view.state.attachmentTaskDocuments.value[0]!
+    const item = group.items[0]!
+    assert.equal(item.tag_state, 'pending')
+    assert.equal(view.state.taskReasonLabel('tag_pending'), translate('workbench.reviews.attachment.reasonTagPending'))
+    await view.state.resolveAttachmentTag(group, item, 'tag_retry')
+    assert.equal(view.tagCalls.length, 1)
+    const [kbArg, docArg, actionArg, revisionArg, businessArg] = view.tagCalls[0] as [string, string, string, number, { parent_id: string; attachment_id: string }]
+    assert.equal(kbArg, 'kb')
+    assert.equal(docArg, 'parent-doc')
+    assert.equal(actionArg, 'tag_retry')
+    assert.equal(revisionArg, 0)
+    assert.deepEqual(businessArg, { parent_id: 'parent-doc', attachment_id: 'annex-1' })
+    assert.equal(view.state.attachmentTagBusy.value, '')
   } finally { view.stop() }
 })
 

@@ -29,6 +29,7 @@ type Service struct {
 	client    *weknora.Client
 	importer  *attachment.Importer
 	relations relationReader
+	tagger    attachment.Tagger
 	mu        sync.Mutex
 }
 
@@ -39,6 +40,14 @@ func New(db *store.DB, client *weknora.Client, importer *attachment.Importer) *S
 // WithRelations supplies the verified relation reader for attachment templates.
 func (s *Service) WithRelations(relations relationReader) *Service {
 	s.relations = relations
+	return s
+}
+
+// WithTagger supplies the governed attachment tag writer used by tag retries.
+func (s *Service) WithTagger(tagger attachment.Tagger) *Service {
+	if tagger != nil {
+		s.tagger = tagger
+	}
 	return s
 }
 

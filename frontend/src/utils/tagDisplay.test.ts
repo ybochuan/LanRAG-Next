@@ -10,6 +10,7 @@ const messages: Record<string, string> = {
   'knowledgeBase.tagDisplay.parse': '解析范围',
   'knowledgeBase.tagDisplay.relation.amends': '修订',
   'knowledgeBase.tagDisplay.unmapped': '未配置映射',
+  'knowledgeBase.tagDisplay.familyValue.attachment': '附件',
 }
 const t = (key: string) => messages[key] ?? key
 
@@ -40,6 +41,13 @@ test('relation governance tags use the relation dictionary', () => {
 
 test('family governance tags keep a short identifier', () => {
   assert.equal(tagDisplayName('gov:family:59b8396eed05eafef936e3caeef68bd1', t), '版本族 · 59b8396e…')
+})
+
+test('builtin attachment family tag shows its localized name', () => {
+  const display = describeTag('gov:family:attachment', t)
+  assert.equal(display.label, '附件')
+  assert.equal(display.governance, true)
+  assert.equal(display.kind, 'family')
 })
 
 test('unknown governance namespaces are never silently rewritten', () => {

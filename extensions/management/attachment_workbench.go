@@ -66,6 +66,19 @@ func (s *Server) executeAttachment(ctx context.Context, r Request) (any, error) 
 			return nil, business.ErrInvalid
 		}
 		return s.attachments.Edit(ctx, scope, strings.TrimPrefix(r.Action, "business_attachment_"), r.ActorID, r.OperationID, r.ExpectedRevision, c)
+	case "business_attachment_tag_retry", "business_attachment_tag_ignore":
+		if !weknora.ValidID(c.Document) {
+			return nil, business.ErrInvalid
+		}
+		action := strings.TrimPrefix(r.Action, "business_attachment_")
+		if err := s.attachments.ResolveTagTask(ctx, scope, action, r.ActorID, r.OperationID, c); err != nil {
+			return nil, err
+		}
+		status := store.AttachmentTagTaskApplied
+		if action == "tag_ignore" {
+			status = store.AttachmentTagTaskIgnored
+		}
+		return map[string]any{"tag_state": status}, nil
 	default:
 		return nil, business.ErrInvalid
 	}

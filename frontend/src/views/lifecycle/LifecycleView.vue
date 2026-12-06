@@ -208,6 +208,10 @@
             <small v-if="item.native_title && item.native_title !== item.title">{{ $t('workbench.reviews.attachment.currentTitle') }}：{{ item.native_title }}</small>
             <small v-if="item.reference_title">{{ $t('workbench.reviews.attachment.reference') }}：{{ item.reference_title }}<template v-if="item.reference_location">（{{ item.reference_location }}）</template></small>
            </div>
+           <div v-if="item.tag_state === 'pending'" class="task-item-actions">
+            <t-button size="small" variant="outline" :loading="attachmentTagBusy === item.id" @click="resolveAttachmentTag(group, item, 'tag_retry')">{{ $t('workbench.reviews.attachment.tagRetry') }}</t-button>
+            <t-button size="small" variant="text" :loading="attachmentTagBusy === item.id" @click="resolveAttachmentTag(group, item, 'tag_ignore')">{{ $t('workbench.reviews.attachment.tagIgnore') }}</t-button>
+           </div>
           </div>
          </article>
         </template>
@@ -398,7 +402,7 @@ import SettingDrawer from '@/components/settings/SettingDrawer.vue'
 import { confirmAction } from '@/utils/confirm'
 import SupplementEditor from './SupplementEditor.vue'
 import AttachmentWorkbench from './AttachmentWorkbench.vue'
-import { attachmentTasks, type AttachmentTaskList } from '@/api/attachmentWorkbench'
+import { attachmentTasks, updateAttachment, type AttachmentTaskList } from '@/api/attachmentWorkbench'
 import { useAuthStore } from '@/stores/auth'
 import { useDocumentReaderStore, workbenchTarget, type BusinessReaderState, type CorrectionReaderState, type FamilyReaderState, type WorkbenchReaderRequest, type WorkbenchReturn } from '@/stores/documentReader'
 import { readerRoute } from '../document-reader/model'
@@ -565,9 +569,20 @@ const taskReasonKeys:Record<string,string>={
  duplicate_name:'workbench.reviews.attachment.reasonDuplicate',
  title_pending:'workbench.reviews.attachment.reasonTitlePending',
  title_conflict:'workbench.reviews.attachment.reasonTitleConflict',
+ tag_pending:'workbench.reviews.attachment.reasonTagPending',
 }
 function taskReasonLabel(reason:string){const key=taskReasonKeys[reason];return key?t(key):reason}
 function taskReasonTheme(reason:string){return reason==='duplicate_name'||reason==='title_conflict'?'danger':reason==='title_pending'?'default':'warning'}
+const attachmentTagBusy=ref('')
+async function resolveAttachmentTag(group:{parent_id:string},item:{id:string},action:'tag_retry'|'tag_ignore'){
+ if(attachmentTagBusy.value)return
+ attachmentTagBusy.value=item.id
+ try{
+  await updateAttachment(kb.value,group.parent_id,action,0,{parent_id:group.parent_id,attachment_id:item.id},crypto.randomUUID())
+  await loadReviews()
+ }catch(e){attachmentTaskError.value=errorMessage(e,t)}
+ finally{attachmentTagBusy.value=''}
+}
 const cleanupPageSize=50
 const cleanupItems=ref<api.CleanupTask[]>([]),cleanupError=ref(''),cleanupBusy=ref(false)
 const cleanupPage=ref(1),cleanupTotal=ref(0),cleanupChanging=ref(false),cleanupLoadFailed=ref(false)
@@ -1979,6 +1994,11 @@ form label {
 .task-item {
   padding:12px 16px;
   border-top:1px solid var(--td-component-stroke);
+}
+.task-item-actions {
+  display:flex;
+  gap:8px;
+  margin-top:8px;
 }
 .task-item-title {
   display:flex;

@@ -56,6 +56,11 @@ export function describeTag(name: string | null | undefined, t: TagTranslate): T
   }
 
   if (namespace === 'family' && value) {
+    const key = 'knowledgeBase.tagDisplay.familyValue.' + value;
+    const label = t(key);
+    if (label !== key) {
+      return { label, raw, governance: true, mapped: true, kind: 'family' };
+    }
     return {
       label: t('knowledgeBase.tagDisplay.family') + ' · ' + shortTagValue(value),
       raw,

@@ -1224,6 +1224,9 @@ pendingDraft: "リーダーを開く前に、現在の編集を完了するか�
       domain: 'ドメイン',
       parse: '解析範囲',
       unmapped: '表示マッピング未設定',
+      familyValue: {
+        attachment: '添付',
+      },
       relation: {
         amends: '改正',
         supplements: '補足',
@@ -10013,7 +10016,10 @@ pendingDraft: "リーダーを開く前に、現在の編集を完了するか�
         "reasonMapping": "参照の確認",
         "reasonDuplicate": "名称の重複",
         "reasonTitlePending": "タイトル同期待ち",
-        "reasonTitleConflict": "タイトル同期の競合"
+        "reasonTitleConflict": "タイトル同期の競合",
+        "reasonTagPending": "添付タグ未付与",
+        "tagRetry": "タグを再試行",
+        "tagIgnore": "無視"
       }
     },
     "rules": {

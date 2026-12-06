@@ -1224,6 +1224,9 @@ pendingDraft: "Finish or discard the current edits before opening the reader.",
       domain: 'Domain',
       parse: 'Parse scope',
       unmapped: 'No display mapping configured',
+      familyValue: {
+        attachment: 'Attachment',
+      },
       relation: {
         amends: 'Amendment',
         supplements: 'Supplement',
@@ -10019,7 +10022,10 @@ pendingDraft: "Finish or discard the current edits before opening the reader.",
         "reasonMapping": "Reference needs review",
         "reasonDuplicate": "Duplicate name",
         "reasonTitlePending": "Title sync pending",
-        "reasonTitleConflict": "Title sync conflict"
+        "reasonTitleConflict": "Title sync conflict",
+        "reasonTagPending": "Attachment tag pending",
+        "tagRetry": "Retry tag",
+        "tagIgnore": "Ignore"
       }
     },
     "rules": {

@@ -18,6 +18,11 @@ type Receipt struct {
 	DocumentID string `json:"document_id"`
 }
 
+// Tagger applies the built-in governed attachment tag to one imported document.
+type Tagger interface {
+	TagAttachment(ctx context.Context, tenant uint64, kb, document, operation string) error
+}
+
 // Importer serializes this Host's attachment uploads and limits them to configured KBs.
 type Importer struct {
 	client   *weknora.Client
@@ -25,6 +30,7 @@ type Importer struct {
 	allowed  map[string]bool
 	mu       sync.Mutex
 	db       *store.DB
+	tagger   Tagger
 }
 
 // NewImporter limits uploads to the client's tenant and explicitly configured KBs.
@@ -39,6 +45,14 @@ func NewImporter(client *weknora.Client, kbs []string) *Importer {
 // WithSemantics enables durable attachment ownership and reference mapping.
 func (i *Importer) WithSemantics(db *store.DB) *Importer {
 	i.db = db
+	return i
+}
+
+// WithTagger enables the best-effort governed attachment tag after each upload.
+func (i *Importer) WithTagger(tagger Tagger) *Importer {
+	if tagger != nil {
+		i.tagger = tagger
+	}
 	return i
 }
 
@@ -120,6 +134,7 @@ func (i *Importer) process(ctx context.Context, tenant uint64, kb, parent, name 
 	imported := make([]File, 0, len(files))
 	observedIDs := make([]string, 0, len(files))
 	bindings := make([]store.AttachmentBinding, 0, len(files))
+	tagTasks := make([]store.AttachmentTagTask, 0, len(files))
 	var uploadErr error
 	for _, file := range files {
 		id, importID, err := i.upload(ctx, tenant, kb, parent, parentFileHash, file)
@@ -150,6 +165,27 @@ func (i *Importer) process(ctx context.Context, tenant uint64, kb, parent, name 
 		observedIDs = append(observedIDs, id)
 		if importID != "" {
 			bindings = append(bindings, store.AttachmentBinding{ImportID: importID, AttachmentID: id})
+		}
+		if i.tagger != nil {
+			if tagErr := i.tagger.TagAttachment(ctx, tenant, kb, id, "attachment-import:"+id); tagErr != nil {
+				tagTasks = append(tagTasks, store.AttachmentTagTask{
+					TenantID:         tenant,
+					KnowledgeBaseID:  kb,
+					DocumentID:       id,
+					ParentDocumentID: parent,
+					Status:           store.AttachmentTagTaskPending,
+					Error:            tagErr.Error(),
+				})
+			}
+		}
+	}
+	if len(tagTasks) > 0 {
+		if i.db == nil {
+			log.Printf("attachment tag tasks: %v", tagTasks)
+		} else if err := i.db.RecordAttachmentTagTasks(ctx, tagTasks); err != nil {
+			// Tagging is an enhancement: never turn a successful upload into a
+			// failed import because the task queue is unavailable.
+			log.Printf("attachment tag tasks: %v", err)
 		}
 	}
 	if managedSource && (uploadErr == nil || len(bindings) > 0) {

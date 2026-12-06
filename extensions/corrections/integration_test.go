@@ -39,6 +39,7 @@ func TestCorrectionUpgradeBridgeManagementAndRetention(t *testing.T) {
 			"DROP TABLE ext_feedback_correction_projections",
 			"DROP TABLE ext_feedback_correction_replacements",
 			"DROP TABLE ext_feedback_corrections",
+			"DROP TABLE ext_attachment_tag_tasks",
 			"DELETE FROM ext_schema_migrations WHERE version>40",
 			"INSERT INTO ext_lineage_node VALUES('v1','7','kb','document_version','doc','2026-01-01T00:00:00Z')",
 			"INSERT INTO ext_document_version_family VALUES('fam','7','kb','doc','','v1','v1',1,'2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')",

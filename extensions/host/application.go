@@ -66,6 +66,7 @@ type workerDependencies struct {
 	proofScopes     []provenance.Scope
 	outboxSnapshot  hostOutboxSnapshotFunc
 	ingestWake      chan struct{}
+	managedTags     *taggov.ManagedStore
 }
 
 func buildApplication(ctx context.Context, cfg Config, supervisor *workerSupervisor) (_ *hostApplication, err error) {
@@ -83,7 +84,7 @@ func buildApplication(ctx context.Context, cfg Config, supervisor *workerSupervi
 			return nil, err
 		}
 	}
-	importer, err := app.buildParser(ctx, cfg, supervisor.report)
+	importer, err := app.buildParser(ctx, cfg, governance, supervisor.report)
 	if err != nil {
 		return nil, err
 	}
@@ -183,10 +184,12 @@ func (a *hostApplication) buildWorkerDependencies(ctx context.Context, cfg Confi
 	var tagRollout *nativeTagRollout
 	if cfg.NativeTagWriteKey != "" {
 		managed := taggov.NewManagedStore(apiStore, a.db, cfg.NativeTagWriteKey)
+		g.managedTags = managed
 		writerStore, catalog = managed, managed
 		precondition := taggov.NewManagedPreconditioner(a.db, cfg.NativeDBPath)
 		g.tagHealth = precondition
 		tagRollout = newNativeTagRollout(cfg, a.db, managed, precondition, report)
+		tagRollout = tagRollout.withAttachmentBackfill(taggov.NewAttachmentBackfiller(managed, a.db, client, report))
 		a.workers = append(a.workers, hostWorker{name: "native_tag_directory", run: periodicWorker(2*time.Second, tagRollout.initialize)})
 	}
 	a.writer, err = taggov.NewWriter(writerStore, 64)
@@ -262,7 +265,7 @@ func (a *hostApplication) buildWorkerDependencies(ctx context.Context, cfg Confi
 	return g, nil
 }
 
-func (a *hostApplication) buildParser(ctx context.Context, cfg Config, report func(string)) (*attachment.Importer, error) {
+func (a *hostApplication) buildParser(ctx context.Context, cfg Config, g workerDependencies, report func(string)) (*attachment.Importer, error) {
 	if cfg.Parser == nil {
 		return nil, nil
 	}
@@ -274,6 +277,9 @@ func (a *hostApplication) buildParser(ctx context.Context, cfg Config, report fu
 			return nil, err
 		}
 		pc.Attachments = attachment.NewImporter(client, cfg.KnowledgeBaseIDs)
+		if g.managedTags != nil {
+			pc.Attachments = pc.Attachments.WithTagger(g.managedTags)
+		}
 	}
 	var err error
 	if a.db == nil {
@@ -305,7 +311,13 @@ func (a *hostApplication) wireGovernance(cfg Config, g workerDependencies, corre
 	if importer == nil {
 		importer = attachment.NewImporter(client, cfg.KnowledgeBaseIDs).WithSemantics(a.db)
 	}
+	if g.managedTags != nil {
+		importer = importer.WithTagger(g.managedTags)
+	}
 	attachments := attachmentworkbench.New(a.db, client, importer).WithRelations(g.business)
+	if g.managedTags != nil {
+		attachments = attachments.WithTagger(g.managedTags)
+	}
 	var attachmentScopes []attachmentworkbench.Scope
 	for _, scope := range g.lifecycleScopes {
 		attachmentScopes = append(attachmentScopes, attachmentworkbench.Scope{Tenant: scope.TenantID, KB: scope.KnowledgeBaseID})
