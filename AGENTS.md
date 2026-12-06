@@ -2,6 +2,10 @@
 
 本文件是仓库内 Codex 工作的强制约束。规则归本文件，稳定事实归 `PROJECT_CONTEXT.md`，任务及状态归 `TASK_BACKLOG.md`。
 
+## 0. 项目定位
+
+本项目是以**单用户 WeKnora Lite** 为宿主的扩展开发项目：一台本机、一个本地租户、一个本地账号；`extensions/` 承载治理、生命周期、标签与工作台能力，`internal/` 保持上游只读。多人协作、多账号角色差异、跨租户共享与第二账号撤权不在当前交付范围，相关门禁只在多人部署时补验。
+
 ## 1. 开始工作与范围控制
 
 1. 开始前读取本文件、`PROJECT_CONTEXT.md`、`TASK_BACKLOG.md`，以及本次任务涉及的更深层 `AGENTS.md`；执行 `git status --short`、`git diff --stat`，识别并保留已有改动和未跟踪文件。

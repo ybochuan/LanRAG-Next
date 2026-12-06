@@ -246,9 +246,20 @@ func (c *coreClient) issueKey(ctx context.Context, saved *state, tenant uint64, 
 	return nil
 }
 
-func (c *coreClient) revoke(ctx context.Context, saved state) error {
-	if saved.KeyID == 0 || saved.Tenant == 0 {
+// errKeyNotFound reports a Host key Core no longer knows. It is the same end
+// state as a confirmed revocation.
+var errKeyNotFound = errors.New("desktop Host key not found")
+
+// revokeKey deletes one Host key. Core answering 404 means the key is already
+// gone; every other error leaves the revocation unconfirmed.
+func (c *coreClient) revokeKey(ctx context.Context, tenant, id uint64) error {
+	if tenant == 0 || id == 0 {
 		return nil
 	}
-	return c.request(ctx, http.MethodDelete, fmt.Sprintf("/tenants/%d/api-keys/%d", saved.Tenant, saved.KeyID), nil, nil, nil)
+	err := c.request(ctx, http.MethodDelete, fmt.Sprintf("/tenants/%d/api-keys/%d", tenant, id), nil, nil, nil)
+	var status coreStatus
+	if errors.As(err, &status) && status.code == http.StatusNotFound {
+		return errKeyNotFound
+	}
+	return err
 }

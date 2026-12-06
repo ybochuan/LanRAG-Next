@@ -1,6 +1,7 @@
 package agentrag
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -18,6 +20,7 @@ const (
 	defaultPollInterval     = 2 * time.Second
 	scopeDebounce           = 2
 	queryFailureReportEvery = 30 * time.Second
+	maxRevokeRetryDelay     = 30 * time.Second
 	parserEnvPrefix         = "AGENTRAG_PARSER_"
 )
 
@@ -28,9 +31,12 @@ type Host struct {
 	dbMode         string
 	nativeTags     bool
 	allDocuments   bool
+	scopeMu        sync.RWMutex
 	selectedTagKBs []string
 	pollInterval   time.Duration
 	debounce       int
+	revokeFailures int
+	revokeRetryAt  time.Time
 	childRunner    func(context.Context, childSpec, func(context.Context)) error
 	provisionMCP   func(context.Context, *coreClient, string) error
 	cancel         context.CancelFunc
@@ -128,10 +134,19 @@ func pollIntervalFromEnv() time.Duration {
 	return defaultPollInterval
 }
 
+// tagWhitelist returns the operator's governance whitelist. The lock only
+// guards a runtime whitelist change; the value never contains secrets.
+func (h *Host) tagWhitelist() []string {
+	h.scopeMu.RLock()
+	defer h.scopeMu.RUnlock()
+	return h.selectedTagKBs
+}
+
 func (h *Host) nativeTagScope(documents []string) string {
+	whitelist := h.tagWhitelist()
 	var allowed []string
 	for _, kb := range documents {
-		if slices.Contains(h.selectedTagKBs, kb) {
+		if slices.Contains(whitelist, kb) {
 			allowed = append(allowed, kb)
 		}
 	}
@@ -146,9 +161,10 @@ func (h *Host) nativeTagScope(documents []string) string {
 // the switch it also covers every document library this desktop account may
 // write to. Listing a library is never treated as permission to govern it.
 func (h *Host) governanceScope(snap scopeSnapshot) []string {
+	whitelist := h.tagWhitelist()
 	var allowed []string
 	for _, kb := range snap.Documents {
-		if slices.Contains(h.selectedTagKBs, kb) {
+		if slices.Contains(whitelist, kb) {
 			allowed = append(allowed, kb)
 		}
 	}
@@ -256,7 +272,11 @@ func (h *Host) run(ctx context.Context, url, setupToken string, report func(stri
 		case <-tick.C:
 		}
 		snap, err := client.snapshot(ctx)
-		if err != nil || len(snap.IDs) == 0 {
+		if err != nil {
+			continue
+		}
+		h.retryRevokes(ctx, client, report)
+		if len(snap.IDs) == 0 {
 			continue
 		}
 		if !h.acquire(ctx, client, snap, report) {
@@ -293,13 +313,13 @@ func (h *Host) acquire(ctx context.Context, client *coreClient, snap scopeSnapsh
 		h.current.DocumentKBs = snap.Documents
 		if err := saveState(h.dir, h.current); err != nil {
 			if changed {
-				_ = client.revoke(ctx, h.current)
+				h.revokeState(ctx, client, h.current, report)
 			}
 			report("agentrag_scope_persist_failed")
 			return false
 		}
-		if changed && previous.Tenant == h.current.Tenant && client.revoke(ctx, previous) != nil {
-			report("agentrag_previous_key_revoke_failed")
+		if changed && previous.Tenant == h.current.Tenant {
+			h.revokeState(ctx, client, previous, report)
 		}
 	}
 	h.publish(snap)
@@ -356,7 +376,7 @@ func (h *Host) supervise(ctx context.Context, client *coreClient, url string, ap
 				report("agentrag_scope_empty")
 				return true
 			case actionChanged:
-				next, err := h.rebind(ctx, client, change)
+				next, err := h.rebind(ctx, client, change, report)
 				if err != nil {
 					failures++
 					report("agentrag_scope_rebind_failed")
@@ -396,9 +416,7 @@ func (h *Host) supervise(ctx context.Context, client *coreClient, url string, ap
 				h.current = next
 				applied = change.snap
 				h.publish(applied)
-				if client.revoke(ctx, previous) != nil {
-					report("agentrag_previous_key_revoke_failed")
-				}
+				h.revokeState(ctx, client, previous, report)
 				report(fmt.Sprintf("agentrag_scope_changed elapsed_ms=%d host_down_ms=%d",
 					time.Since(change.detected).Milliseconds(), time.Since(down).Milliseconds()))
 				restart = true
@@ -414,16 +432,24 @@ func (h *Host) awaitChange(ctx context.Context, client *coreClient, applied scop
 	defer stopWatch()
 	changes := make(chan scopeChange, 1)
 	go h.watch(watchCtx, client, applied, changes, report)
-	select {
-	case <-ctx.Done():
-		return actionStop, scopeChange{}
-	case <-exited:
-		return actionChildExited, scopeChange{}
-	case change := <-changes:
-		if len(change.snap.IDs) == 0 {
-			return actionEmpty, change
+	tick := time.NewTicker(h.pollInterval)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return actionStop, scopeChange{}
+		case <-exited:
+			return actionChildExited, scopeChange{}
+		case <-tick.C:
+			// A key whose revocation failed is retried here, while the child is
+			// still running, without waiting for the next scope change.
+			h.retryRevokes(ctx, client, report)
+		case change := <-changes:
+			if len(change.snap.IDs) == 0 {
+				return actionEmpty, change
+			}
+			return actionChanged, change
 		}
-		return actionChanged, change
 	}
 }
 
@@ -476,14 +502,14 @@ func (h *Host) watch(ctx context.Context, client *coreClient, applied scopeSnaps
 
 // rebind mints the replacement key and persists it before the running child is
 // touched, so a failure leaves the current child, key and scope untouched.
-func (h *Host) rebind(ctx context.Context, client *coreClient, change scopeChange) (state, error) {
+func (h *Host) rebind(ctx context.Context, client *coreClient, change scopeChange, report func(string)) (state, error) {
 	next := h.current
 	if err := client.issueKey(ctx, &next, change.snap.Tenant, change.snap.IDs); err != nil {
 		return state{}, err
 	}
 	next.DocumentKBs = change.snap.Documents
 	if err := saveState(h.dir, next); err != nil {
-		_ = client.revoke(ctx, next) // the replacement key was never used
+		h.revokeState(ctx, client, next, report) // the replacement key was never used
 		return state{}, err
 	}
 	return next, nil
@@ -496,7 +522,7 @@ func (h *Host) rebind(ctx context.Context, client *coreClient, change scopeChang
 func (h *Host) resumeNarrowed(ctx context.Context, client *coreClient, change scopeChange, report func(string)) (scopeSnapshot, bool) {
 	failures := 0
 	for {
-		next, err := h.rebind(ctx, client, change)
+		next, err := h.rebind(ctx, client, change, report)
 		if err == nil {
 			h.current = next
 			h.publish(change.snap)
@@ -522,13 +548,103 @@ func (h *Host) resumeNarrowed(ctx context.Context, client *coreClient, change sc
 // retire drops the Host key once the scope is confirmed empty. The caller has
 // already stopped the child.
 func (h *Host) retire(ctx context.Context, client *coreClient, report func(string)) {
-	if client.revoke(ctx, h.current) != nil {
-		report("agentrag_previous_key_revoke_failed")
-	}
+	h.revokeState(ctx, client, h.current, report)
 	h.current.APIKey, h.current.KeyID, h.current.KBs, h.current.DocumentKBs = "", 0, nil, nil
 	if err := saveState(h.dir, h.current); err != nil {
 		report("agentrag_scope_persist_failed")
 	}
+}
+
+// revokeState revokes one Host key and remembers it when Core does not confirm
+// the revocation. A missing key already counts as revoked.
+func (h *Host) revokeState(ctx context.Context, client *coreClient, s state, report func(string)) {
+	h.revokeKey(ctx, client, pendingRevoke{Tenant: s.Tenant, KeyID: s.KeyID}, report)
+}
+
+func (h *Host) revokeKey(ctx context.Context, client *coreClient, key pendingRevoke, report func(string)) {
+	if key.Tenant == 0 || key.KeyID == 0 {
+		return
+	}
+	err := client.revokeKey(ctx, key.Tenant, key.KeyID)
+	if err == nil || errors.Is(err, errKeyNotFound) {
+		h.forgetRevoke(key, report)
+		return
+	}
+	h.rememberRevoke(key, report)
+	report("agentrag_previous_key_revoke_failed")
+}
+
+// rememberRevoke persists a key id so a later run retries its revocation. The
+// record never contains the key secret.
+func (h *Host) rememberRevoke(key pendingRevoke, report func(string)) {
+	if key.Tenant == 0 || key.KeyID == 0 || slices.Contains(h.current.PendingRevokes, key) {
+		return
+	}
+	h.current.PendingRevokes = append(h.current.PendingRevokes, key)
+	slices.SortFunc(h.current.PendingRevokes, func(a, b pendingRevoke) int {
+		if a.Tenant != b.Tenant {
+			return cmp.Compare(a.Tenant, b.Tenant)
+		}
+		return cmp.Compare(a.KeyID, b.KeyID)
+	})
+	if err := saveState(h.dir, h.current); err != nil {
+		report("agentrag_scope_persist_failed")
+	}
+}
+
+// forgetRevoke drops a record only after Core confirmed the revocation or
+// reported that the key no longer exists.
+func (h *Host) forgetRevoke(key pendingRevoke, report func(string)) {
+	index := slices.Index(h.current.PendingRevokes, key)
+	if index < 0 {
+		return
+	}
+	h.current.PendingRevokes = slices.Delete(h.current.PendingRevokes, index, index+1)
+	if err := saveState(h.dir, h.current); err != nil {
+		report("agentrag_scope_persist_failed")
+	}
+}
+
+// retryRevokes retries every remembered revocation with backoff. It runs while
+// a child is alive and after a restart, and never clears a record Core did not
+// confirm as revoked.
+func (h *Host) retryRevokes(ctx context.Context, client *coreClient, report func(string)) {
+	if len(h.current.PendingRevokes) == 0 || time.Now().Before(h.revokeRetryAt) {
+		return
+	}
+	remaining := make([]pendingRevoke, 0, len(h.current.PendingRevokes))
+	failed := false
+	for _, key := range h.current.PendingRevokes {
+		err := client.revokeKey(ctx, key.Tenant, key.KeyID)
+		if err == nil || errors.Is(err, errKeyNotFound) {
+			continue
+		}
+		remaining = append(remaining, key)
+		failed = true
+	}
+	h.current.PendingRevokes = remaining
+	if err := saveState(h.dir, h.current); err != nil {
+		report("agentrag_scope_persist_failed")
+	}
+	if failed {
+		h.revokeFailures++
+		h.revokeRetryAt = time.Now().Add(h.revokeRetryDelay(h.revokeFailures))
+		report("agentrag_previous_key_revoke_failed")
+		return
+	}
+	h.revokeFailures, h.revokeRetryAt = 0, time.Time{}
+}
+
+// revokeRetryDelay grows the wait between revocation retries up to a cap.
+func (h *Host) revokeRetryDelay(failures int) time.Duration {
+	wait := h.pollInterval
+	for i := 1; i < failures && i < 5; i++ {
+		wait *= 2
+	}
+	if wait > maxRevokeRetryDelay {
+		return maxRevokeRetryDelay
+	}
+	return wait
 }
 
 func (h *Host) backoff(ctx context.Context, failures int) bool {

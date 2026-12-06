@@ -2,25 +2,41 @@
 
 > 状态汇总由 [STATUS.md](STATUS.md) 生成；本文件保留任务条目与验收事实，条目状态以本文件为准。
 
+> 项目定位：本项目以单用户 WeKnora Lite 为宿主开发扩展（本机单租户、单账号）；多人协作、第二账号撤权与跨租户共享只在多人部署时补验。
+
 ## 原生标签治理专项（2026-12-02）
 
 依据 [原生标签治理 v1.0](docs/design/LanRAG-Next-Native-Tag-Governance-v1.0.md)，首批按桌面 Lite 和文档库实施。保留原生标签和现有消费者，按库切换并退役旧全量替换写法。既有 ID 和历史 v1 OR 语义继续保留。
 
 | 任务 | 源码 | 隔离验证 | Windows 安装版 | 真实数据对账 |
 | --- | --- | --- | --- | --- |
-| TG-00／盘点已记录 | 写入口和状态字典已盘点，`tag-shadow -inventory` 可检查目录、映射、关联、约束及 SQLite 消费者 | P5 Shared、Separate 离线样本均可读，文件摘要前后一致 | 待同批版本验收 | 当前 Shared 快照与 P6 停机备份均已只读核对。当前库没有存量标签和映射。旧备份第八码及 SQLite 外消费者待核对 |
-| TG-01／配置和批量错配已验证 | SQLite 分类写入默认关闭。已有原生保护入口增加逐库白名单和多文档批量编辑版本校验 | 旧 Host 的全量写入、新 Host 的凭据错配、旧 Web 批量请求和新 Web 的未核验读均覆盖，人工和治理标签保留。[本轮证据](docs/evidence/native-tag-governance-round1-2026-12-03.md) | 隔离便携候选通过。干净 Windows NSIS 待验 | 本轮只读副本无目录身份冲突，初始化及补标待授权 |
-| TG-02／对账和恢复已接入 | `tag-shadow -reconcile` 已按文档和类别比较集合。分类写入和治理健康接口核验目录身份，来源未知、已改名和一 ID 多码的绑定进入阻塞 | Shared／Separate 双进程验证生命周期、业务族和关系两端，覆盖目录软删、旧阻塞队列重试、写入失败后重启和显式撤销。提交后响应丢失由定向测试覆盖 | 待 TG-04 | 只读快照有 6 份有效文档，七项目录均缺失，12 条生命周期投影阻塞。当前库的目录初始化和重试待单批放行，其他旧库的身份认领待有来源证据后处理 |
-| TG-03／只读入口已验收 | 三入口只读标识：知识库筛选、编辑、FAQ 与上传保留既有治理标签并锁定治理项，治理标签只读、不可切换也不提供创建；工作台健康面板先显示确认范围与阻塞数，阅读器显示状态来源并可跳转对应库文档的工作台详情，深链在所属库打开、跨库链接先切库、不劫持已打开视图。抽屉新增治理同步条带（关联状态、最近同步、受影响类别、未核验依据）与「查看治理健康」只读跳转，`extensions/outbox` 增加按文档聚合的 `LastSyncedAt` 只读查询，健康面板 `outbox` 增加按 `aggregate_id` 去重的 `blocked_documents` 并显示「涉及 n 份文档」。新增文案六语同步 | 前端定向回归覆盖保留既有治理关联、拒绝保留前缀、未核验状态与依据映射、跳转治理健康、切档丢弃旧读、健康面板范围与阻塞、深链不劫持视图；`npm run type-check`、`npm run build`、`npm run check-i18n`（16 项）退出 0，`npm test` 2685 项中 2680 通过、2 项跳过，3 项失败均为 cliIntegration 依赖 Git for Windows POSIX shell 的环境缺项 | 已安装 `b778fb4aa` 并核验（见 TG-04 记录） | 待验 |
-| TG-04／隔离候选通过，发布验收待验 | 按源账本推导拆库断言，保留版本和校验和、数据、FTS 与向量检查 | Shared 并发、停写、备份及另一个空白 Shared profile 的恢复通过。Separate 仅复测旧库迁移、拆回和原件保留。两项反馈修订测试在当前工作区和干净 `dbeab660` 上均以同一 Windows 无效句柄错误失败。[本轮证据](docs/evidence/native-tag-governance-round1-2026-12-03.md#收尾复核) | 当前便携候选五项 SHA-256 复核一致。尚无可用的干净 Windows 环境，本轮 NSIS 首装与启动、覆盖升级、卸载及 profile 保留仍待验 | 本轮部署和对账限隔离 profile，真实库初始化及补标待授权 |
-| TG-04A／功能验收通过，候选经用户授权放行 | Windows Lite 按配置和原生文档库类型确定分类写入范围。Host 核验七项目录，仅恢复缺目录且有已核验事实的投影任务，支持停写 | Windows 隔离实跑通过。旧件补标保留人工标签，错配时任务保持排队且重试计数为 0。新入库、状态切换、ID 稳定、列表可见及异常隔离也已验证。[本轮证据](docs/evidence/native-tag-governance-round1-2026-12-03.md#收尾复核) | 候选 `1283639a` 经用户授权放行；干净 Windows 首装、Core／Host 就绪、WebView2、从 `b778fb4a` 覆盖升级及卸载保留 profile 仍待补验。干净 Windows 验收状态为未执行。[同机隔离安装证据](docs/evidence/windows-nsis-install-2026-12-03.md) | 只读副本确认 12 条缺目录任务涉及 6 份已核验文档。保留为后续单批补标候选，另行授权 |
-| TG-05／工作台范围已收口 | 普通和生命周期标签组内 OR、组间 AND，先筛选再计数、排序和分页。知识库原生列表保留旧 OR，RAG／Agent 扩展暂缓 | Windows Lite Shared 合成库实跑通过。撤销共享后，同一令牌带筛选和不带筛选均返回 403，响应未暴露文档 ID、总数或统计。无筛选第 2 页 P95 本机三轮未稳定复现变慢。[首轮证据](docs/evidence/tg05-workbench-tag-filters-2026-12-04.md) · [回归及复测](docs/evidence/tg05-workbench-regression-2026-12-04.md) | 安装版未执行 | 仅合成库，真实库未接入 |
-| TG-06／跨库读权限隔离与继承附件通过，业务族写入验收进行中 | Core 在两处获准文件内逐请求透传现有权限范围，范围解析放在授权与校验之后。Host 在关系清单、业务族关系与历史、当前关联、跨库图、独立补充声明、文档详情和附件列表的分页或遍历前过滤；补充声明写入在含不可读父项时以 409 拒绝 | Windows Lite Shared 合成库实跑通过。撤销对端共享后，同一令牌的关系清单、跨库图、补充声明、文档详情、文档活动以及业务族关系、历史、活动均无对端标记，同库记录正常分页，成员与已移除视图不变，拥有者仍可见跨库关系；旧 Core 搭配新 Host 只显示本库。新 Core 搭配旧 Host 时管理入口返回 400，须先发布 Host。继承附件列表在撤销前后与拥有者视角均返回同一受管附件条目且无对端标记，关系读取按可读范围查询；附件预览、业务族完整写入与投影、多库性能、安装版和真实数据未执行。[授权隔离证据](docs/evidence/tg06-cross-library-authorization-2026-12-04.md) | 安装版未执行 | 仅合成库，真实库未接入 |
-| TG-07／待实施 | 对账、逐库发布和旧全量写入收尾 | 待实施 | 待验 | 待验 |
+| TG-00／盘点已记录 | 写入口和状态字典已盘点，`tag-shadow -inventory` 可检查目录、映射、关联、约束及 SQLite 消费者 | P5 Shared、Separate 离线样本均可读，文件摘要前后一致 | 待同批版本验收 | 当前 Shared 快照与 P6 停机备份均已只读核对；只读核对时当前库没有存量标签和映射，2026-12-06 主库已初始化 8 个治理标签与 8 条映射。旧备份第八码及 SQLite 外消费者待核对 |
+| TG-01／配置和批量错配已验证 | SQLite 分类写入默认关闭。已有原生保护入口增加逐库白名单和多文档批量编辑版本校验 | 旧 Host 的全量写入、新 Host 的凭据错配、旧 Web 批量请求和新 Web 的未核验读均覆盖，人工和治理标签保留。[本轮证据](docs/evidence/native-tag-governance-round1-2026-12-03.md) | 隔离便携候选通过。干净 Windows NSIS 待验 | 本轮只读副本无目录身份冲突；2026-12-06 主库 13 篇已初始化七项目录并补标（10/10 附件） |
+| TG-02／对账和恢复已接入 | `tag-shadow -reconcile` 已按文档和类别比较集合。分类写入和治理健康接口核验目录身份，来源未知、已改名和一 ID 多码的绑定进入阻塞 | Shared／Separate 双进程验证生命周期、业务族和关系两端，覆盖目录软删、旧阻塞队列重试、写入失败后重启和显式撤销。提交后响应丢失由定向测试覆盖 | 待 TG-04 | 只读快照有 6 份有效文档，七项目录均缺失，12 条生命周期投影阻塞；2026-12-06 主库目录初始化完成，outbox 42 条全 done、lifecycle 13 条全 active、无阻塞。其他旧库的身份认领待有来源证据后处理 |
+| TG-03／只读入口已验收 | 三入口只读标识：知识库筛选、编辑、FAQ 与上传保留既有治理标签并锁定治理项，治理标签只读、不可切换也不提供创建；工作台健康面板先显示确认范围与阻塞数，阅读器显示状态来源并可跳转对应库文档的工作台详情，深链在所属库打开、跨库链接先切库、不劫持已打开视图。抽屉新增治理同步条带（关联状态、最近同步、受影响类别、未核验依据）与「查看治理健康」只读跳转，`extensions/outbox` 增加按文档聚合的 `LastSyncedAt` 只读查询，健康面板 `outbox` 增加按 `aggregate_id` 去重的 `blocked_documents` 并显示「涉及 n 份文档」。新增文案六语同步 | 前端定向回归覆盖保留既有治理关联、拒绝保留前缀、未核验状态与依据映射、跳转治理健康、切档丢弃旧读、健康面板范围与阻塞、深链不劫持视图；`npm run type-check`、`npm run build`、`npm run check-i18n`（16 项）退出 0，`npm test` 2685 项中 2680 通过、2 项跳过，3 项失败均为 cliIntegration 依赖 Git for Windows POSIX shell 的环境缺项 | 已安装 `b778fb4aa` 并核验（见 TG-04 记录） | 2026-12-06 主库真实数据对账完成（8 个治理标签、mapping 8、13 条 lifecycle 全 active） |
+| TG-04／隔离候选与同机安装通过，干净 Windows 待验 | 按源账本推导拆库断言，保留版本和校验和、数据、FTS 与向量检查 | Shared 并发、停写、备份及另一个空白 Shared profile 的恢复通过。Separate 仅复测旧库迁移、拆回和原件保留。两项反馈修订测试 2026-12-03 在当前工作区和干净 `dbeab660` 上均以 `renameat` 无效句柄失败（保留为历史记录），2026-12-06 定向复跑通过（`business` 0.285s、`corrections` 0.196s，退出 0）。[本轮证据](docs/evidence/native-tag-governance-round1-2026-12-03.md#收尾复核) | 当前便携候选五项 SHA-256 复核一致。同机隔离安装、覆盖升级、卸载及 profile 保留已通过（非干净 Windows）；干净 Windows/VM 首装、跨发布版本升级（`b778fb4a`→当前）及卸载保留 profile 仍待验 | 本轮部署和对账限隔离 profile；2026-12-06 主库真实库初始化与补标已完成（8 个治理标签、10/10 附件） |
+| TG-04A／功能验收通过，候选经用户授权放行 | Windows Lite 按配置和原生文档库类型确定分类写入范围。Host 核验七项目录，仅恢复缺目录且有已核验事实的投影任务，支持停写 | 功能通过；发布门槛此前已由用户授权放行。Windows 隔离实跑通过，旧件补标保留人工标签，错配时任务保持排队且重试计数为 0。新入库、状态切换、ID 稳定、列表可见及异常隔离也已验证。[本轮证据](docs/evidence/native-tag-governance-round1-2026-12-03.md#收尾复核) | 候选 `1283639a` 经用户授权放行；干净 Windows 实测未执行（首装、Core／Host 就绪、WebView2、从 `b778fb4a` 覆盖升级及卸载保留 profile 待补验）。[同机隔离安装证据](docs/evidence/windows-nsis-install-2026-12-03.md) | 只读副本确认 12 条缺目录任务涉及 6 份已核验文档（保留为历史候选）；2026-12-06 主库 13 篇已完成初始化与补标 |
+| TG-05／工作台范围通过，安装版与真实库待验 | 普通和生命周期标签组内 OR、组间 AND，先筛选再计数、排序和分页。知识库原生列表保留旧 OR，RAG／Agent 扩展暂缓 | Windows Lite Shared 合成库实跑通过。撤销共享后，同一令牌带筛选和不带筛选均返回 403，响应未暴露文档 ID、总数或统计。无筛选第 2 页 P95 本机三轮未稳定复现变慢。[首轮证据](docs/evidence/tg05-workbench-tag-filters-2026-12-04.md) · [回归及复测](docs/evidence/tg05-workbench-regression-2026-12-04.md) | 安装版未执行；真实库未接入。原生列表保留旧 OR、RAG／Agent 扩展暂缓，不在本轮重开 | 仅合成库 |
+| TG-06／跨库读隔离通过，其余逐项待验 | Core 在两处获准文件内逐请求透传现有权限范围，范围解析放在授权与校验之后。Host 在关系清单、业务族关系与历史、当前关联、跨库图、独立补充声明、文档详情和附件列表的分页或遍历前过滤；补充声明写入在含不可读父项时以 409 拒绝 | Windows Lite Shared 合成库实跑通过。撤销对端共享后，同一令牌的关系清单、跨库图、补充声明、文档详情、文档活动以及业务族关系、历史、活动均无对端标记，同库记录正常分页，成员与已移除视图不变，拥有者仍可见跨库关系；旧 Core 搭配新 Host 只显示本库。新 Core 搭配旧 Host 时管理入口返回 400，须先发布 Host。继承附件列表在撤销前后与拥有者视角均返回同一受管附件条目且无对端标记，关系读取按可读范围查询。已关闭：关系清单、跨库图、补充声明、文档详情、文档活动、业务族关系／历史／活动、继承附件列表与撤共享 403。待验：附件预览、业务族完整写入与投影、多库性能、安装版、真实数据。[授权隔离证据](docs/evidence/tg06-cross-library-authorization-2026-12-04.md) | 安装版和真实库待验 | 仅合成库 |
+| TG-07／冻结，不计入本轮欠账 | 对账、逐库发布和旧全量写入收尾（按用户指令冻结） | — | — | — |
 
 [TG-00 至 TG-02 首批验收记录](docs/evidence/native-tag-governance-tg00-tg02-2026-12-02.md) · [TG-02 对账与恢复验收](docs/evidence/native-tag-governance-tg02-reconcile-2026-12-02.md) · [TG-03 三入口与阅读中心验收](docs/evidence/native-tag-governance-tg03-2026-12-02.md) · [TG-04 安装与核验](docs/evidence/native-tag-governance-tg04-2026-12-02.md)。
 
 R-01 本轮增量通过 Windows 双进程 WAL 兼容测试及候选的 Shared 备份恢复。证据及未验范围见 [TG-04A 与 TG-04 第一轮 Windows 验收](docs/evidence/native-tag-governance-round1-2026-12-03.md)。
+
+收尾索引：[原生标签治理专项收尾索引](docs/evidence/native-tag-governance-closeout-2026-12-06.md)。
+
+### 发布前待验（2026-12-06）
+
+- 干净 Windows 首装（含 WebView2、Core/Host 就绪）。
+- 跨发布版本升级（`b778fb4a` → 当前）与卸载保留 profile。
+- 第二账号撤权实机（单用户 Lite 不适用，多人部署时补验）。
+- TG-05 工作台范围的安装版与授权真实库场景。
+- TG-06 业务族完整写入与投影、附件预览、多库性能的安装版与授权真实库场景。
+
+### Lite 独立检查（不需要第二账号）
+
+- 删库或缩小纳管白名单后旧 Host 停止、旧密钥失效；撤销失败保留待撤销状态并重试（2026-12-06 已实现，见 [证据](docs/evidence/desktop-key-revoke-retry-2026-12-06.md)）。
 
 ## 联合路线图：工作台 v1.1 与架构治理 v3.1（2026-11-30）
 
@@ -636,10 +652,12 @@ M2边界：本批没有新增原生补丁，没有接入active检索过滤，也
 | TAKEOVER-WINDOW／已实机通过（时序相关） | `extensions/host/native_tags.go`、`extensions/host/application.go`、`extensions/taggov/attachment_backfill.go`、`extensions/weknora/attachment_ownership.go`、`extensions/parser/native.go`：纳管后按已确认归属幂等补 `gov:family:attachment`（只认 `metadata.is_attachment=true`、父文档在库内且身份字段合法；未确认只计数、不写不排队），失败写 `ext_attachment_tag_tasks` 待办并可在任务中心重试/忽略；解析范围为空改为 deny-all，不再导致 Host 启动失败。 | 实机 2026-12-06 20:35：建库后 0.02s 立即上传 `annex-04.docx`，4.17s 完成接管（`agentrag_scope_changed elapsed_ms=2015 host_down_ms=9`），文档 12.2s 解析 completed，主件 `gov:state:active`，其图片附件带 `gov:family:attachment` + `gov:state:active`，outbox 8 done、待办 0、mapping 8，未点手动重试；接管后再导入 6.0s 落齐。清理测试库期间出现一次 `reconciliation_failed code=upstream_http_error consecutive=1`（删除竞态），重绑后未再出现。 | 解析队列、附件抽取或轮询间隔变化时；首批导入是否落空取决于接管耗时与解析启动的相对顺序，本轮通过不构成时序保证。 |
 | TAKEOVER-TIMING／受控时序已通过（2026-12-06） | `extensions/taggov/attachment_backfill.go`：补标成功后把纳管前遗留的 `ext_attachment_tag_tasks(pending)` 置 `applied`，任务中心不再残留待办。 | `tmp/takeover-timing.py` 受控时序：开关 0 时解析完成（12.1 s）并建立父件与图片附件归属，库内治理标签 0、mapping 0、outbox pending 2、待办 pending 1；开关 1 重启后 3.2 s 补齐 8 个治理标签、附件标签 1/1、父件 `gov:state:active` + 人工标签、outbox done 4、待办 applied 1、文档 ID 未变；再重启幂等（关系 4→4、重复 0、人工标签保留）。证据见 `docs/evidence/attachment-takeover-window-2026-12-06.md`。 | 补标范围、任务表结构或接管初始化顺序变化时。 |
 | DEAUTH-SCOPE／夹具已覆盖（2026-12-06，失败即停） | `cmd/desktop/agentrag/host.go`（`narrowed`／`resumeNarrowed`）、`scope_test.go`：`TestDeauthorizedLibraryLeavesGovernedScope`、`TestDeauthorizationRebindFailureSuspendsOldHost`。现有 API Key 检查不按角色重判（`internal/middleware/api_key_gate.go:14-37`、`internal/router/rbac.go:568-580`），因此撤权或范围收缩且签新密钥失败时改为失败即停：停旧子进程、撤销旧密钥、报 `agentrag_scope_suspended`，退避重试重绑，成功报 `agentrag_scope_resumed` 并重启子进程；纯扩容失败仍保留旧子进程与旧密钥。 | 库仍存在但创建者转走 → 一次重绑后 `spec.ids` 保留该库，`tagScope`／`parserIDs` 与子进程环境移除它；签密钥失败 → `stop:1`＋`revoke:1`＋`agentrag_scope_suspended`，放开后 `create:2`＋`agentrag_scope_resumed`＋`start:2`，仍在授权内的库继续工作（解析范围保留）。实机撤权仍待第二账号。 | 角色判定（`mayGovern`）或 API Key 能力矩阵变化时。 |
+| KEY-REVOKE-RETRY／已实现并夹具通过（2026-12-06） | `cmd/desktop/agentrag/state.go`、`core.go`、`host.go`、`scope_test.go`：旧密钥撤销失败时把 `{tenant_id, api_key_id}` 持久化到 `agentrag-desktop.json` 的 `pending_revoke_keys`（不存密钥明文），按轮询间隔指数退避重试（上限 30 s），桌面端重启后继续；只有 Core 确认撤销（2xx）或密钥已不存在（404）才清除记录。运行期在 `awaitChange` 的轮询 tick 与 `run` 的每轮快照后重试；范围收缩时旧 Host 不会被重新拉起。 | 定向测试 24 例全通过（`go test -mod=readonly ./cmd/desktop/agentrag/... -count=1`），新增 6 例覆盖删库触发暂停、白名单重启收缩、空范围撤销失败后重启恢复、子进程存活期间重试、收缩撤销失败后重启恢复、404 视为已撤销；`gofmt -l` 无输出，`go build`／`go vet` 退出 0；纯扩容可用性沿用 `TestRebindFailureKeepsChildAndOldKey`。证据见 [桌面端旧密钥撤销失败](docs/evidence/desktop-key-revoke-retry-2026-12-06.md)。 | 密钥撤销语义（404 判定）、轮询间隔或状态文件结构变化时。 |
 
 未通过／未验证：
 
-- 「撤权但库仍存在」的真实机用例未做：单 owner 账号无法自我降权。夹具已补两条（撤权后从治理／解析范围移除且密钥范围保留、撤权且签密钥失败时先停旧 Host 并撤销旧密钥再重试），另有删库收缩实测；多用户角色降权待有第二账号的环境补验。
+- 「撤权但库仍存在」的真实机用例未做：单 owner 账号无法自我降权，单用户 Lite 不适用，多人部署时补验。夹具已补两条（撤权后从治理／解析范围移除且密钥范围保留、撤权且签密钥失败时先停旧 Host 并撤销旧密钥再重试），另有删库收缩实测。
+- Lite 独立检查（不需要第二账号）已通过（2026-12-06）：删库、缩小白名单、删到空范围后旧 Host 停止、旧密钥失效；撤销失败改为持久化待撤销密钥并在退避后重试，桌面端重启后继续，确认 2xx 或 404 才清除。证据见 [桌面端旧密钥撤销失败](docs/evidence/desktop-key-revoke-retry-2026-12-06.md)；`PENDING-KEY-REVOKE-RETRY` 关闭。
 - 失败即停已于 2026-12-06 21:09 部署到日用机：候选 `LanRAG Desktop.exe`（456,754,046 B，sha256 `E80B178229640BB5A88B559F7DA77DE9818E9D4E4E222CCD27ED424E846F25A9`）经 `LanRAG Lite.exe` 启动器重启后安装哈希一致，Core `/health` 200、bridge `ok`、`/readyz` ready，`agentrag_mcp_ready` 已出现；旧版备份 `LanRAG Desktop.exe.bak-20261206-210905`；本地模型未启动（由用户自行启动）。实机撤权仍未验。
 - 「原有人工标签保留」有两份证据：主库 10 个附件（`上门服务`／`公司业务` 与 `gov:family:attachment`、`gov:state:active` 共存）、受控时序测试库（人工标签 `manual-keep-*` 在接管后与 `gov:state:active` 共存，重启后仍在）。
 - PENDING-PARSE-RECOVERY（待办，2026-12-06）：解析失败不会自动恢复——旧测试库 4 篇因本地 embedding 未启动而失败（`embedding: send request: Post "http://127.0.0.1:8081/v1/embeddings" ...`），模型恢复后仍为 `failed`，需重新上传；这不是扩展侧漏标，但没有自动重试。

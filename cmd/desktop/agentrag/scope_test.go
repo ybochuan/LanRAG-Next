@@ -18,23 +18,26 @@ func kb(id string, tenant uint64, kind, creator string) map[string]any {
 }
 
 type scopeFixture struct {
-	t          *testing.T
-	server     *httptest.Server
-	mu         sync.Mutex
-	events     []string
-	kbs        []map[string]any
-	role       string
-	userID     string
-	failList   int
-	failCreate bool
-	nextKeyID  int
-	created    [][]string
-	revoked    []uint64
-	specs      []childSpec
-	parserEnvs [][]string
-	envs       [][]string
-	starts     int
-	stops      int
+	t             *testing.T
+	server        *httptest.Server
+	mu            sync.Mutex
+	events        []string
+	kbs           []map[string]any
+	role          string
+	userID        string
+	failList      int
+	failCreate    bool
+	failRevoke    map[uint64]bool
+	missingRevoke map[uint64]bool
+	nextKeyID     int
+	revokeTries   []uint64
+	created       [][]string
+	revoked       []uint64
+	specs         []childSpec
+	parserEnvs    [][]string
+	envs          [][]string
+	starts        int
+	stops         int
 }
 
 func newScopeFixture(t *testing.T, role, userID string, kbs ...map[string]any) *scopeFixture {
@@ -93,9 +96,22 @@ func (f *scopeFixture) handler() http.Handler {
 				var id uint64
 				_, _ = fmt.Sscanf(strings.TrimPrefix(r.URL.Path, prefix), "%d", &id)
 				f.mu.Lock()
-				f.revoked = append(f.revoked, id)
-				f.events = append(f.events, fmt.Sprintf("revoke:%d", id))
+				f.revokeTries = append(f.revokeTries, id)
+				fail := f.failRevoke[id]
+				missing := f.missingRevoke[id]
+				if !fail && !missing {
+					f.revoked = append(f.revoked, id)
+					f.events = append(f.events, fmt.Sprintf("revoke:%d", id))
+				}
 				f.mu.Unlock()
+				if missing {
+					w.WriteHeader(http.StatusNotFound)
+					return
+				}
+				if fail {
+					w.WriteHeader(http.StatusInternalServerError)
+					return
+				}
 				_ = json.NewEncoder(w).Encode(map[string]any{"success": true})
 				return
 			}
@@ -164,6 +180,30 @@ func (f *scopeFixture) failKeyCreation(fail bool) {
 	f.mu.Unlock()
 }
 
+func (f *scopeFixture) failRevocation(id uint64, fail bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.failRevoke == nil {
+		f.failRevoke = map[uint64]bool{}
+	}
+	f.failRevoke[id] = fail
+}
+
+func (f *scopeFixture) missingRevocation(id uint64, missing bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.missingRevoke == nil {
+		f.missingRevoke = map[uint64]bool{}
+	}
+	f.missingRevoke[id] = missing
+}
+
+func (f *scopeFixture) revokeAttempts() []uint64 {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]uint64(nil), f.revokeTries...)
+}
+
 func (f *scopeFixture) spec(i int) childSpec {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -216,29 +256,49 @@ func assertOrder(t *testing.T, events []string, want ...string) {
 }
 
 func newScopeHost(t *testing.T, f *scopeFixture, allDocuments bool, selected []string) *Host {
+	h, _ := startScopeHost(t, f, t.TempDir(), allDocuments, selected)
+	return h
+}
+
+// startScopeHost runs one Host over a profile directory. Starting a second Host
+// on the same directory replays a desktop restart, including the persisted key
+// state and any pending revocations.
+func startScopeHost(t *testing.T, f *scopeFixture, dir string, allDocuments bool, selected []string) (*Host, func()) {
+	t.Helper()
 	h := &Host{
-		dir: t.TempDir(), binary: "unused", dbMode: "separate",
+		dir: dir, binary: "unused", dbMode: "separate",
 		nativeTags: true, allDocuments: allDocuments, selectedTagKBs: selected,
 		pollInterval: 10 * time.Millisecond, debounce: 2,
 	}
 	h.childRunner = f.runner(h)
-	// A real profile always carries generated governance keys; seed them so the
-	// persisted state stays loadable after the key is retired.
-	h.current = state{
-		Management: generateKey(32), BeforeGenerate: generateKey(32),
-		Corrections: generateKey(32), Parser: generateKey(32), AESKey: generateKey(24), // base64 of 24 bytes is exactly 32 characters
+	saved, err := loadState(dir)
+	if err != nil {
+		// A real profile always carries generated governance keys; seed them so
+		// the persisted state stays loadable after the key is retired.
+		saved = state{
+			Management: generateKey(32), BeforeGenerate: generateKey(32),
+			Corrections: generateKey(32), Parser: generateKey(32), AESKey: generateKey(24), // base64 of 24 bytes is exactly 32 characters
+		}
+		if err := saveState(dir, saved); err != nil {
+			t.Fatalf("seed state: %v", err)
+		}
 	}
+	h.current = saved
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
 		h.run(ctx, f.server.URL, "setup-token", func(code string) { f.add("report:" + code) })
 	}()
-	t.Cleanup(func() {
-		cancel()
-		<-done
-	})
-	return h
+	var once sync.Once
+	stop := func() {
+		once.Do(func() {
+			cancel()
+			<-done
+		})
+	}
+	t.Cleanup(stop)
+	return h, stop
 }
 
 func TestSwitchOffKeepsWhitelistAndFullParserScope(t *testing.T) {
@@ -545,4 +605,183 @@ func (f *scopeFixture) revokedIDs() []uint64 {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return append([]uint64(nil), f.revoked...)
+}
+
+// waitPending polls the persisted state until it holds want pending revocations.
+func waitPending(t *testing.T, dir string, want int) state {
+	t.Helper()
+	deadline := time.Now().Add(4 * time.Second)
+	var saved state
+	for time.Now().Before(deadline) {
+		loaded, err := loadState(dir)
+		if err == nil {
+			saved = loaded
+			if len(loaded.PendingRevokes) == want {
+				return loaded
+			}
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatalf("timed out waiting for %d pending revocations: %+v", want, saved)
+	return saved
+}
+
+func TestDeleteLibrarySuspendsOldHostWhenRebindFails(t *testing.T) {
+	f := newScopeFixture(t, "owner", "user-1",
+		kb("kb-a", 7, "document", "user-1"),
+		kb("kb-b", 7, "document", "user-1"),
+	)
+	newScopeHost(t, f, true, nil)
+	f.waitEvent(t, "start:1")
+	f.failKeyCreation(true)
+	f.setKBs(kb("kb-a", 7, "document", "user-1"))
+	f.waitEvent(t, "report:agentrag_scope_suspended")
+	if got := f.revokedIDs(); !reflect.DeepEqual(got, []uint64{1}) {
+		t.Fatalf("the deleted library's key must be revoked before the retry: %v", got)
+	}
+	starts, stops, created, revoked := f.counts()
+	if starts != 1 || stops != 1 || created != 1 || revoked != 1 {
+		t.Fatalf("a deleted library must stop the child and revoke its key: %d %d %d %d", starts, stops, created, revoked)
+	}
+	f.failKeyCreation(false)
+	f.waitEvent(t, "start:2")
+	assertOrder(t, f.log(), "stop:1", "revoke:1", "report:agentrag_scope_suspended", "create:2", "report:agentrag_scope_resumed", "start:2")
+	if spec := f.spec(1); spec.tagScope != "kb-a" {
+		t.Fatalf("the surviving library must be governed after recovery: %q", spec.tagScope)
+	}
+}
+
+func TestWhitelistShrinkOnRestartGovernsOnlyRemaining(t *testing.T) {
+	f := newScopeFixture(t, "owner", "user-1",
+		kb("kb-a", 7, "document", "user-1"),
+		kb("kb-b", 7, "document", "user-1"),
+	)
+	dir := t.TempDir()
+	_, stop := startScopeHost(t, f, dir, false, []string{"kb-a", "kb-b"})
+	f.waitEvent(t, "start:1")
+	if spec := f.spec(0); spec.tagScope != "kb-a,kb-b" {
+		t.Fatalf("unexpected initial governance scope: %q", spec.tagScope)
+	}
+	stop()
+	startScopeHost(t, f, dir, false, []string{"kb-a"})
+	f.waitEvent(t, "start:2")
+	starts, stops, created, revoked := f.counts()
+	if starts != 2 || stops != 1 || created != 1 || revoked != 0 {
+		t.Fatalf("a whitelist shrink on restart must not issue a new key: %d %d %d %d", starts, stops, created, revoked)
+	}
+	spec := f.spec(1)
+	if spec.tagScope != "kb-a" {
+		t.Fatalf("the removed whitelist entry must leave the governance scope: %q", spec.tagScope)
+	}
+	if !reflect.DeepEqual(spec.parserIDs, []string{"kb-a", "kb-b"}) {
+		t.Fatalf("the parser scope must stay the tenant scope while the switch is off: %v", spec.parserIDs)
+	}
+	if spec.apiKey != "key-1" {
+		t.Fatalf("the persisted key must be reused after a restart: %q", spec.apiKey)
+	}
+}
+
+func TestEmptyScopePersistsFailedRevocationAndRecoversAfterRestart(t *testing.T) {
+	f := newScopeFixture(t, "owner", "user-1", kb("kb-a", 7, "document", "user-1"))
+	dir := t.TempDir()
+	_, stop := startScopeHost(t, f, dir, true, nil)
+	f.waitEvent(t, "start:1")
+	f.failRevocation(1, true)
+	f.setKBs()
+	f.waitEvent(t, "report:agentrag_scope_empty")
+	saved := waitPending(t, dir, 1)
+	if !reflect.DeepEqual(saved.PendingRevokes, []pendingRevoke{{Tenant: 7, KeyID: 1}}) {
+		t.Fatalf("the failed revocation must be persisted: %+v", saved.PendingRevokes)
+	}
+	if saved.APIKey != "" || saved.KeyID != 0 {
+		t.Fatalf("the retired key is still persisted: %+v", saved)
+	}
+	stop()
+	f.failRevocation(1, false)
+	startScopeHost(t, f, dir, true, nil)
+	waitPending(t, dir, 0)
+	attempts := f.revokeAttempts()
+	if len(attempts) < 2 || attempts[0] != 1 || attempts[len(attempts)-1] != 1 {
+		t.Fatalf("the retry after the restart must target the remembered key: %v", attempts)
+	}
+	time.Sleep(120 * time.Millisecond)
+	starts, stops, _, revoked := f.counts()
+	if starts != 1 || stops != 1 || revoked != 1 {
+		t.Fatalf("an empty scope must not start a child after the retry: %d %d %d", starts, stops, revoked)
+	}
+}
+
+func TestRevokeRetriesWhileChildKeepsRunning(t *testing.T) {
+	f := newScopeFixture(t, "owner", "user-1",
+		kb("kb-a", 7, "document", "user-1"),
+		kb("kb-b", 7, "document", "user-1"),
+	)
+	dir := t.TempDir()
+	startScopeHost(t, f, dir, true, nil)
+	f.waitEvent(t, "start:1")
+	f.failRevocation(1, true)
+	f.setKBs(kb("kb-a", 7, "document", "user-1"))
+	f.waitEvent(t, "start:2")
+	waitPending(t, dir, 1)
+	f.failRevocation(1, false)
+	waitPending(t, dir, 0)
+	time.Sleep(120 * time.Millisecond)
+	starts, stops, created, revoked := f.counts()
+	if starts != 2 || stops != 1 || created != 2 || revoked != 1 {
+		t.Fatalf("the retry must not restart the child: %d %d %d %d", starts, stops, created, revoked)
+	}
+	if spec := f.spec(1); spec.apiKey != "key-2" {
+		t.Fatalf("the running child must keep the replacement key: %q", spec.apiKey)
+	}
+}
+
+func TestShrinkPersistsFailedRevocationAndRecoversAfterRestart(t *testing.T) {
+	f := newScopeFixture(t, "owner", "user-1",
+		kb("kb-a", 7, "document", "user-1"),
+		kb("kb-b", 7, "document", "user-1"),
+	)
+	dir := t.TempDir()
+	_, stop := startScopeHost(t, f, dir, true, nil)
+	f.waitEvent(t, "start:1")
+	f.failRevocation(1, true)
+	f.setKBs(kb("kb-a", 7, "document", "user-1"))
+	f.waitEvent(t, "start:2")
+	saved := waitPending(t, dir, 1)
+	if saved.APIKey != "key-2" || saved.KeyID != 2 {
+		t.Fatalf("the replacement key must be persisted with the pending revocation: %+v", saved)
+	}
+	stop()
+	f.failRevocation(1, false)
+	startScopeHost(t, f, dir, true, nil)
+	f.waitEvent(t, "start:3")
+	waitPending(t, dir, 0)
+	if got := f.revokedIDs(); !reflect.DeepEqual(got, []uint64{1}) {
+		t.Fatalf("the remembered key must be revoked after the restart: %v", got)
+	}
+	spec := f.spec(2)
+	if spec.apiKey != "key-2" || spec.tagScope != "kb-a" {
+		t.Fatalf("the restart must reuse the surviving key and scope: %q %q", spec.apiKey, spec.tagScope)
+	}
+}
+
+func TestRevokeMissingKeyCountsAsRevoked(t *testing.T) {
+	f := newScopeFixture(t, "owner", "user-1", kb("kb-a", 7, "document", "user-1"))
+	dir := t.TempDir()
+	startScopeHost(t, f, dir, true, nil)
+	f.waitEvent(t, "start:1")
+	f.missingRevocation(1, true)
+	f.setKBs()
+	f.waitEvent(t, "report:agentrag_scope_empty")
+	saved := waitPending(t, dir, 0)
+	if len(saved.PendingRevokes) != 0 {
+		t.Fatalf("a missing key must not be remembered: %+v", saved.PendingRevokes)
+	}
+	for _, e := range f.log() {
+		if e == "report:agentrag_previous_key_revoke_failed" {
+			t.Fatalf("a missing key must not be reported as a failed revocation: %v", f.log())
+		}
+	}
+	if got := f.revokedIDs(); len(got) != 0 {
+		t.Fatalf("a missing key is not a revocation: %v", got)
+	}
 }

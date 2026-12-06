@@ -22,6 +22,15 @@ type state struct {
 	DocumentKBs    []string `json:"document_knowledge_base_ids,omitempty"`
 	APIKey         string   `json:"api_key,omitempty"`
 	KeyID          uint64   `json:"api_key_id,omitempty"`
+	// PendingRevokes lists Host keys whose revocation Core has not confirmed.
+	// Only the tenant and key id are stored; the key secret is never persisted.
+	PendingRevokes []pendingRevoke `json:"pending_revoke_keys,omitempty"`
+}
+
+// pendingRevoke identifies one Host key that still has to be revoked.
+type pendingRevoke struct {
+	Tenant uint64 `json:"tenant_id"`
+	KeyID  uint64 `json:"api_key_id"`
 }
 
 func loadState(dir string) (state, error) {
