@@ -1,5 +1,7 @@
 # Windows NSIS 安装包与隔离安装验证（2026-12-03）
 
+> 后续变更（2026-12-06）：卸载段新增默认不勾选的可选用户数据清理。本文记录的「卸载不触碰 `%LOCALAPPDATA%\LanRAG Lite` profile」是 2026-12-03 当时的事实，未改写；新行为与验证见 [卸载可选数据清理证据](windows-uninstall-data-purge-2026-12-06.md)。
+
 2026-12-04 放行记录。候选 `1283639a` 经用户授权放行；干净 Windows 首装、Core／Host 就绪、WebView2、从 `b778fb4a` 覆盖升级及卸载保留 profile 仍待补验。干净 Windows 验收状态为未执行，下文保留当时的同机隔离安装证据。
 
 ## 目的与边界
