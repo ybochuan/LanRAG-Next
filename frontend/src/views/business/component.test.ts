@@ -6,13 +6,18 @@ import ts from 'typescript'
 import * as vue from 'vue'
 import { translate } from '../../test-utils/i18n'
 import * as model from './model'
+import * as readerModel from '../document-reader/model'
 import { requestFence } from '../lifecycle/model'
+
+const readerApiCode = ts.transpileModule(readFileSync(new URL('../document-reader/readerApi.ts', import.meta.url), 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText
 
 // Execute the actual setup script with controlled API completion and router hooks.
 function mountSetup(
   api: Record<string, unknown>,
   lifecycle: Record<string, unknown> = {},
-  props: { section: 'associations' | 'feedback-governance' | 'revisions'; scope?: string; canWrite?: boolean; inboxOnly?: boolean } = { section: 'revisions' },
+  props: { section: 'associations' | 'feedback-governance' | 'revisions'; scope?: string; canWrite?: boolean; inboxOnly?: boolean; document?: { id: string; title: string } } = { section: 'revisions' },
   auth = vue.reactive({ effectiveTenantId: 7, isLoggedIn: true, admin: false }),
   routeQuery: Record<string, unknown> = {},
   native: Record<string, unknown> = {},
@@ -39,29 +44,103 @@ function mountSetup(
       authority: async () => { overviewCalls++; return { can_write: true } },
       ...lifecycle,
     },
-    '@/api/business': { documentTitle: async () => '', relationRecords: api.list, ...api },
+    '@/api/business': { documentTitle: async () => '', documentTitles: async () => ({}), relationRecords: api.list, ...api },
     './CreateForm.vue': {}, './DocumentPicker.vue': {}, '../lifecycle/model': { requestFence }, './model': model,
+    '../document-reader/model': readerModel,
+    '../business/model': model,
   }
-  const state = scope.run(() => new Function('require', 'defineProps', 'defineEmits', 'defineExpose', 'setInterval', 'clearInterval', 'window', 'exports', `${code}\nreturn {kb,detail,pending,canWrite,perform,beginWrite,confirmWrite,resetScope,loadTitles,loadRecords,loadAuthority,loadKBs,titles,records,error,authorityError,feedbackTab,queryDocument,queryResult,queryRelated,correctionSource,correctionSourceLoading,correctionSourceError,loadCorrectionSource, recordReaderEntries, readRecord, readerState, restoreReaderState};`)(
+  const readerApi = {}
+  new Function('require', 'exports', readerApiCode)((id: string) => modules[id], readerApi)
+  modules['../document-reader/readerApi'] = readerApi
+  const state = scope.run(() => new Function('require', 'defineProps', 'defineEmits', 'defineExpose', 'setInterval', 'clearInterval', 'window', 'exports', `${code}\nreturn {kb,detail,pending,canWrite,perform,beginWrite,confirmWrite,resetScope,loadTitles,loadRecords,loadAuthority,loadKBs,titles,records,error,authorityError,feedbackTab,queryDocument,queryResult,queryRelated,correctionSource,correctionSourceLoading,correctionSourceError,loadCorrectionSource, recordReaderEntries, readRecord, openRecord, readerState, restoreReaderState};`)(
     (id: string) => modules[id], () => props, () => (...args: unknown[]) => events.push(args), () => {}, () => 0, () => {}, { addEventListener() {}, removeEventListener() {} }, {},
   ))
   return { state, events, guards, props, overviewCalls: () => overviewCalls, stop: () => scope.stop() }
 }
 
-test('association reader uses the authorized record endpoints and their fixed versions', async () => {
-  const view = mountSetup({ list: async () => [] }, {}, { section: 'associations', scope: 'kb-a' })
+const supplement = { id: 'supplement:edge-a', revision: 3, status: 'supplement_declared', edge_type: 'supplements',
+  knowledge_base_id: 'kb-a', document_id: 'notice-a', source_version_id: 'notice-v1',
+  target_knowledge_base_id: 'kb-a', target_document_id: 'policy-b', target_version_id: 'policy-v1' }
+const readEndpoint = async (id: string) => ({ success: true, data: { id, knowledge_base_id: 'kb-a', file_hash: id === 'policy-b' ? 'policy-v2' : 'notice-v1' } })
+function mountRelation(document: string, rows = async (_id: string) => [supplement], read = readEndpoint) {
+  return mountSetup({ relationRecords: async (_kb: string, _page: number, _filters: unknown, endpoint: string, id: string) => {
+    assert.equal(endpoint, document)
+    return id ? rows(id) : []
+  }, related: async () => [] }, {}, { section: 'associations', scope: 'kb-a', document: { id: document, title: document } },
+  undefined, {}, { getKnowledgeDetails: read })
+}
+
+for (const endpoint of ['notice-a', 'policy-b']) test(`supplement evidence retains A → B version order when opened from ${endpoint}`, async () => {
+  const view = mountRelation(endpoint)
   try {
     view.state.kb.value = 'kb-a'; await vue.nextTick()
-    view.state.detail.value = { id: 'relation-a', revision: 3, knowledge_base_id: 'kb-c', document_id: 'source',
-      source_version_id: 'v1', target_knowledge_base_id: 'kb-b', target_document_id: 'target', target_version_id: 'v3' }
-    view.state.readRecord(view.state.recordReaderEntries.value[0])
+    await view.state.openRecord(supplement)
+    await view.state.readRecord(view.state.recordReaderEntries.value[0])
     assert.deepEqual(view.events.at(-1), ['read', {
-      left: { kb: 'kb-c', id: 'source', version: 'v1' }, right: { kb: 'kb-b', id: 'target', version: 'v3' },
-      source: { kind: 'business', section: 'associations', record: 'relation-a', evidence: 'relation-a' },
+      left: { kb: 'kb-a', id: 'notice-a', version: 'notice-v1' }, right: { kb: 'kb-a', id: 'policy-b', version: 'policy-v1' },
+      source: { kind: 'business', section: 'associations', record: supplement.id, evidence: supplement.id },
     }])
     view.state.pending.value = { intent: { action: 'relation_confirm' } }
-    view.state.readRecord(view.state.recordReaderEntries.value[0])
+    await view.state.readRecord(view.state.recordReaderEntries.value[0])
     assert.equal(view.events.filter(event => event[0] === 'read').length, 1)
+  } finally { view.stop() }
+})
+
+for (const record of [{ ...supplement, target_version_id: '' }, { ...supplement, status: 'revoked' }]) {
+  test(`an association with ${record.target_version_id ? 'revoked status' : 'a missing pin'} offers no evidence reader`, async () => {
+    const view = mountRelation('notice-a', async () => [record])
+    try {
+      view.state.kb.value = 'kb-a'; await vue.nextTick()
+      await view.state.openRecord(supplement)
+      assert.deepEqual(view.state.recordReaderEntries.value, [])
+    } finally { view.stop() }
+  })
+}
+
+for (const failure of ['revoked', 'record changes endpoint', 'peer denied', 'peer identity mismatch']) {
+  test(`association evidence rechecks and clears detail when ${failure}`, async () => {
+    let record = supplement
+    let read = readEndpoint
+    const view = mountRelation('policy-b', async () => [record], id => read(id))
+    try {
+      view.state.kb.value = 'kb-a'; await vue.nextTick()
+      await view.state.openRecord(supplement)
+      const entry = view.state.recordReaderEntries.value[0]
+      assert.ok(entry)
+      if (failure === 'revoked') record = { ...supplement, status: 'revoked', revision: 4 }
+      if (failure === 'record changes endpoint') record = { ...supplement, document_id: 'other-notice' }
+      if (failure === 'peer denied') read = async id => {
+        if (id === 'notice-a') throw { $httpStatus: 403 }
+        return readEndpoint(id)
+      }
+      if (failure === 'peer identity mismatch') read = async id => id === 'notice-a' ? readEndpoint('foreign') : readEndpoint(id)
+      await view.state.readRecord(entry)
+      assert.equal(view.state.detail.value, undefined)
+      assert.deepEqual(view.state.recordReaderEntries.value, [])
+      assert.ok(!view.events.some(event => event[0] === 'read'))
+      if (failure.startsWith('peer')) {
+        await view.state.openRecord(supplement)
+        assert.equal(view.state.detail.value, undefined)
+      }
+    } finally { view.stop() }
+  })
+}
+
+test('a pending evidence check cannot reopen a relation after switching records', async () => {
+  let release!: (rows: typeof supplement[]) => void
+  let delay = false
+  const newer = { ...supplement, id: 'supplement:edge-b', target_version_id: 'policy-v2' }
+  const view = mountRelation('policy-b', async id => id === newer.id ? [newer] : delay ? new Promise(resolve => { release = resolve }) : [supplement])
+  try {
+    view.state.kb.value = 'kb-a'; await vue.nextTick()
+    await view.state.openRecord(supplement)
+    delay = true
+    const pending = view.state.readRecord(view.state.recordReaderEntries.value[0])
+    assert.equal(typeof release, 'function')
+    await view.state.openRecord(newer)
+    release([supplement]); await pending
+    assert.equal(view.state.detail.value?.id, newer.id)
+    assert.ok(!view.events.some(event => event[0] === 'read'))
   } finally { view.stop() }
 })
 

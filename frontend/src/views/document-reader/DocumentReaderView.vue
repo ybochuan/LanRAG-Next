@@ -101,12 +101,15 @@
                 <li v-for="item in group.items" :key="item.key">
                   <p>{{ item.label }}</p>
                   <t-tag size="small" theme="success" variant="light">{{ $t('reader.relationStatus.confirmed') }}</t-tag>
-                  <t-button variant="text" size="small" :disabled="!!relationOpening" @click="openRelation(item, false)">{{ $t('reader.open') }}</t-button>
-                  <t-button variant="text" size="small" :disabled="!!relationOpening" @click="openRelation(item, true)">{{ $t('reader.compare') }}</t-button>
+                  <t-button variant="text" size="small" :disabled="!!relationOpening" @click="openRelation(item, false)">{{ $t('reader.openCurrentFile') }}</t-button>
+                  <t-button variant="text" size="small" :disabled="!!relationOpening" @click="openRelation(item, true)">{{ $t('reader.compareCurrentFiles') }}</t-button>
                 </li>
               </ul>
             </t-collapse-panel>
           </t-collapse>
+          <div v-if="relationSourceTitle">
+            <t-button variant="text" size="small" :disabled="relationOpening" @click="openRelationRecords">{{ $t('reader.relationRecordLink') }}</t-button>
+          </div>
         </t-card>
         <div ref="panes" class="reader-panes" :class="{ 'reader-panes--compare': right && !narrow }" :style="{ '--reader-split': split + 'fr', '--reader-rest': 100 - split + 'fr' }">
           <ReaderPane v-if="!right || !narrow || activeSide === 'A'" :doc="left" :side="right ? 'A' : undefined"
@@ -293,11 +296,11 @@ watch([
   try {
     const source = await readerMetadata(doc)
     if (signal.aborted) return
+    relationSourceTitle.value = source.title || source.file_name || doc.id
     const rows = sameKBRelations(doc, await related(doc.kb, doc.id))
     if (signal.aborted) return
     const result = await verifyRelationTargets(doc.kb, rows, readerTitles, signal)
     if (signal.aborted) return
-    relationSourceTitle.value = source.title || source.file_name || doc.id
     relationItems.value = result.items
     relationStatus.value = result.status
   } catch (error) {
@@ -410,6 +413,11 @@ async function openRelation(item: PresentedRelation, compare: boolean) {
   } finally {
     if (!signal.aborted) relationOpening.value = false
   }
+}
+function openRelationRecords() {
+  const doc = left.value
+  if (!doc || doc.version || !relationSourceTitle.value || relationOpening.value) return
+  void router.push({ name: 'documents', query: { kb: doc.kb, view: 'associations', relationEndpoint: doc.id } })
 }
 function returnToWorkbench() {
   const target = session.workbench

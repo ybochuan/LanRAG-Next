@@ -9,6 +9,8 @@ import * as filePreview from '../../utils/filePreview'
 import type * as readerApi from './readerApi'
 import * as governanceDisplay from '../../utils/governanceDisplay'
 import * as tagDisplay from '../../utils/tagDisplay'
+import * as readerRelations from './readerRelations'
+import { relationSentence } from '../business/model'
 
 const currentDoc = { kb: 'library', id: 'parent' }
 const metadata = { id: 'parent', knowledge_base_id: 'library', file_name: 'parent.pdf', file_type: 'pdf', type: 'file', file_hash: 'parent-hash' }
@@ -79,6 +81,79 @@ test('fixed evidence never asks native metadata or preview for current bytes', a
   const signal = new AbortController().signal
   await assert.rejects(api.readCurrentFile({ ...currentDoc, version: 'observed-node' }, signal), { code: 'unverified' })
   await assert.rejects(api.readCurrentFile({ ...currentDoc, kind: 'correction' }, signal), { code: 'unverified' })
+})
+
+test('a fixed policy route does not read the current policy after publication', async () => {
+  let previews = 0
+  const api = loadReaderAPI(async () => ({ success: true, data: {
+    id: 'policy-b', knowledge_base_id: 'library', type: 'file', file_name: 'policy.txt', file_hash: 'policy-v2',
+  } }), async () => { previews++; return new Blob(['policy-v2']) })
+  const signal = new AbortController().signal
+  const latest = { kb: 'library', id: 'policy-b' }
+  assert.equal(await (await api.readCurrentFile(latest, signal)).blob.text(), 'policy-v2')
+  const route = model.readerRoute({ kb: 'library', id: 'notice-a', version: 'notice-v1' }, { ...latest, version: 'policy-v1' })
+  const fixed = model.readerIntent(route.query as Parameters<typeof model.readerIntent>[0])!.right!
+  assert.equal(fixed.version, 'policy-v1')
+  await assert.rejects(api.readCurrentFile(fixed, signal), { code: 'unverified' })
+  assert.equal(previews, 1)
+})
+
+test('relation shortcut reads current IDs, and its record link follows the displayed document', async t => {
+  const route = vue.reactive({ query: { kb: 'library', doc: 'notice-a' } })
+  const navigations: unknown[] = []
+  const row = { knowledge_base_id: 'library', document_id: 'policy-b', edge_type: 'supplements', direction: 'outgoing', confidence: 1 }
+  let rows = [row]
+  let delay = false
+  let release!: (value: typeof rows) => void
+  const api = loadReaderAPI(async () => ({}), async () => ({}))
+  const result = runComponent<{
+    groupedRelations: vue.ComputedRef<{ items: readerRelations.VerifiedRelation[] }[]>
+    openRelation: (item: readerRelations.VerifiedRelation, compare: boolean) => Promise<void>
+    openRelationRecords: () => void
+  }>('DocumentReaderView', 'groupedRelations, openRelation, openRelationRecords: typeof openRelationRecords === "undefined" ? undefined : openRelationRecords', {}, {
+    vue: { ...vue, onMounted() {}, onBeforeUnmount() {} },
+    'vue-router': { useRoute: () => route, useRouter: () => ({ options: { history: { state: {} } },
+      replace: (location: unknown) => navigations.push(location), push: (location: unknown) => navigations.push(location),
+    }) },
+    'tdesign-vue-next': {}, '@/api/knowledge-base': {}, '@/utils/desktopDownload': {},
+    '@/api/business': { related: async (_kb: string, doc: string) => {
+      if (doc !== 'notice-a') throw { $httpStatus: 409 }
+      return delay ? new Promise(resolve => { release = resolve }) : rows
+    } },
+    '@/stores/auth': { useAuthStore: () => ({ isLoggedIn: true, effectiveTenantId: 7 }) },
+    '@/stores/documentReader': { useDocumentReaderStore: () => ({ scope: 'tenant-a', visit() {} }) },
+    '@/utils/request': { get: async () => ({ success: true, data: [] }) },
+    '../business/model': { relationSentence }, './useReaderQuickAnswer': { useReaderQuickAnswer: () => ({}) },
+    './readerPicker': { useReaderPickerFiles: () => ({}) }, './readerRelations': readerRelations,
+    './readerApi': { ...api, readerMetadata: async ({ id }: model.ReaderDocument) => ({ id, title: id }),
+      readerTitles: async () => new Map([['policy-b', 'Policy B']]) },
+  })
+  t.after(() => result.scope.stop())
+  await nextTask()
+  const rendered = result.state.groupedRelations.value[0].items[0]
+  await result.state.openRelation(rendered, true)
+  const query = (navigations.pop() as { query: Record<string, string> }).query
+  assert.equal(query.doc, 'notice-a')
+  assert.equal(query.compare, 'policy-b')
+  assert.equal(query.version, undefined)
+  assert.equal(query.compareVersion, undefined)
+
+  delay = true
+  const previous = result.state.openRelation(rendered, false)
+  route.query = { kb: 'library', doc: 'other' }
+  assert.equal(result.state.groupedRelations.value.length, 0)
+  release(rows); await previous; await nextTask()
+  assert.deepEqual(navigations, [])
+  assert.equal(result.state.groupedRelations.value.length, 0)
+  result.state.openRelationRecords()
+  assert.deepEqual(navigations.pop(), { name: 'documents', query: { kb: 'library', view: 'associations', relationEndpoint: 'other' } })
+
+  delay = false
+  route.query = { kb: 'library', doc: 'notice-a' }; await nextTask()
+  rows = []
+  await result.state.openRelation(result.state.groupedRelations.value[0].items[0], false)
+  assert.deepEqual(navigations, [])
+  assert.deepEqual(result.state.groupedRelations.value, [])
 })
 
 test('ordinary viewing checks metadata before and after fetching the authenticated preview', async () => {

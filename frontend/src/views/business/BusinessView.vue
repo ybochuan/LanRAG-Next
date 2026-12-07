@@ -155,10 +155,14 @@
             <FeedbackDetail :key="detail.id+':'+detail.revision" :record="detail" :kb="inbox?'':kb" :can-write="canReview" :locked="writeLocked" :document-name="docName" @approve="beginWrite('feedback_approve',$event,detail)" />
           </div>
           <div v-if="recordReaderEntries.length" class="actions">
-            <t-button v-for="entry in recordReaderEntries" :key="entry.key" :data-reader-evidence="entry.key" variant="outline" size="small" :disabled="writeLocked" @click="readRecord(entry)">
-              {{ $t(entry.right ? 'reader.compare' : 'reader.readOriginal') }}<template v-if="recordReaderEntries.length > 1"> · {{ docName(entry.left.id, entry.left.kb) }}</template>
+            <t-button v-for="entry in recordReaderEntries" :key="entry.key" :data-reader-evidence="entry.key" variant="outline" size="small" :disabled="writeLocked || checkingRelationEvidence" @click="readRecord(entry)">
+              {{ $t(entry.relationEvidence ? 'reader.viewRelationEvidence' : entry.right ? 'reader.compare' : 'reader.readOriginal') }}<template v-if="recordReaderEntries.length > 1"> · {{ docName(entry.left.id, entry.left.kb) }}</template>
             </t-button>
           </div>
+          <dl v-if="recordReaderEntries[0]?.relationEvidence && detail.edge_type!=='repeals'">
+            <dt>{{ $t('reader.relationSourceVersion') }}</dt><dd><code>{{ detail.source_version_id }}</code></dd>
+            <dt>{{ $t('reader.relationTargetVersion') }}</dt><dd><code>{{ detail.target_version_id }}</code></dd>
+          </dl>
           <template v-if="kind==='feedback' && !modernFeedback && detail.source==='qa'">
             <section v-if="detail.feedback_context" class="feedback-excerpt">
               <h3>{{ $t('workbench.businessView.qaExcerpt') }}</h3>
@@ -298,7 +302,8 @@ import DocumentPicker from './DocumentPicker.vue'
 import ReadingRelationPreview from './ReadingRelationPreview.vue'
 import { moveTabFocus, requestFence } from '../lifecycle/model'
 import type { BusinessReaderState, ReaderSource, WorkbenchReaderRequest } from '@/stores/documentReader'
-import type { ReaderDocument } from '../document-reader/model'
+import { readerID, readerKey, type ReaderDocument } from '../document-reader/model'
+import { ReaderError, readerError, readerMetadata } from '../document-reader/readerApi'
 import { useI18n } from 'vue-i18n'
 import { actionLabel, actionsFor, associationQueryKeys, buildIntent, businessError, canActivate, clauseDecisionLabel, clauseDecisions, clauseRelation, date, edgeLabel, edgeLabels, feedbackRating, feedbackRatingLabel, feedbackRestricted, feedbackTriageActions, httpStatus, isAnswerFeedback, isInboxAction, readingRelation, relationReviewLabel, relationSentence, sampleReviewPending, shortID, statusLabel, type WriteIntent } from './model'
 
@@ -374,7 +379,32 @@ function readerDirty() {
 }
 defineExpose({readerState, readerDirty})
 
-type ReaderEntry = { key:string; left:ReaderDocument; right?:ReaderDocument }
+type ReaderEntry = { key:string; left:ReaderDocument; right?:ReaderDocument; relationEvidence?:boolean }
+const checkingRelationEvidence=ref(false)
+const confirmedRelationStatuses=new Set(['active','supplement_declared','scheduled','applied','needs_review','awaiting_resolution','resolved'])
+
+function relationEndpoints(record:api.BusinessRecord, scope:string) {
+  const sourceKB=readerID(record.knowledge_base_id ?? scope)
+  const targetKB=readerID(record.target_knowledge_base_id ?? sourceKB)
+  const source=readerID(record.document_id)
+  const target=readerID(record.target_document_id)
+  if (!sourceKB || !targetKB || !source || !target) return
+  return {
+    left:{kb:sourceKB,id:source,version:readerID(record.source_version_id)},
+    right:{kb:targetKB,id:target,version:readerID(record.target_version_id)},
+  }
+}
+function isRelationEvidenceRecord(record:api.BusinessRecord) {
+  return kind.value==='relation' && record.edge_type!=='attachment_of'
+}
+async function verifyRelationRecord(record:api.BusinessRecord, scope:string) {
+  const endpoints=relationEndpoints(record,scope)
+  const document=props.document?.id || relationFilters.value.documentId
+  if (!endpoints || ![endpoints.left,endpoints.right].some(end=>end.kb===scope && (!document || end.id===document))) {
+    throw new ReaderError('stale')
+  }
+  await Promise.all([readerMetadata(endpoints.left),readerMetadata(endpoints.right)])
+}
 const recordReaderEntries=computed<ReaderEntry[]>(()=>{
   const record=detail.value
   if (!record || inbox.value || !kb.value || feedbackRestricted(record)) return []
@@ -390,15 +420,44 @@ const recordReaderEntries=computed<ReaderEntry[]>(()=>{
     }
     return [...entries.values()]
   }
+  if (isRelationEvidenceRecord(record)) {
+    const endpoints=relationEndpoints(record,kb.value)
+    if (!confirmedRelationStatuses.has(record.status) || !endpoints?.left.version || !endpoints.right.version) return []
+    return [{key:record.id,...endpoints,relationEvidence:true}]
+  }
   const source=record.source_document_id || record.document_id
   if (!source || (kind.value!=='relation' && kind.value!=='revision')) return []
   const left={kb:scope,id:source,version:record.source_version_id || undefined}
   const right=record.target_document_id ? {kb:record.target_knowledge_base_id || scope,id:record.target_document_id,version:record.target_version_id || undefined} : undefined
   return [{key:record.id,left,right}]
 })
-function readRecord(entry:ReaderEntry) {
-  if (writeLocked.value || !detail.value || !recordReaderEntries.value.includes(entry)) return
-  emit('read', {left:entry.left,right:entry.right,source:{kind:'business',section:props.section,record:detail.value.id,evidence:entry.key}})
+async function readRecord(entry:ReaderEntry) {
+  const record=detail.value
+  if (writeLocked.value || checkingRelationEvidence.value || !record || !recordReaderEntries.value.includes(entry)) return
+  if (entry.relationEvidence) {
+    const token=detailFence.begin(),scope=kb.value
+    checkingRelationEvidence.value=true
+    try {
+      const fresh=(await readRecords(scope,'relation',1,record.id)).find(row=>row.id===record.id)
+      if (!detailFence.current(token)) return
+      const endpoints=fresh && relationEndpoints(fresh,scope)
+      if (!fresh || !endpoints || !entry.right || fresh.status!==record.status || fresh.revision!==record.revision ||
+        fresh.edge_type!==record.edge_type || readerKey(endpoints.left)!==readerKey(entry.left) || readerKey(endpoints.right)!==readerKey(entry.right)) {
+        throw new ReaderError('stale')
+      }
+      await verifyRelationRecord(fresh,scope)
+      if (!detailFence.current(token) || writeLocked.value) return
+    } catch (e) {
+      if (detailFence.current(token)) {
+        clearRecordDetail()
+        error.value=t(`reader.error.${readerError(e)}`)
+      }
+      return
+    } finally {
+      if (detailFence.current(token)) checkingRelationEvidence.value=false
+    }
+  }
+  emit('read', {left:entry.left,right:entry.right,source:{kind:'business',section:props.section,record:record.id,evidence:entry.key}})
 }
 async function restoreReaderState(saved:BusinessReaderState) {
   const version=generation
@@ -613,6 +672,7 @@ function clearRecordDetail(){
   detailFence.invalidate()
   detail.value=undefined
   detailLoading.value=false
+  checkingRelationEvidence.value=false
 }
 let recordTrigger:HTMLElement|undefined
 function onRecordVisible(value: boolean) {
@@ -646,7 +706,7 @@ async function openRecord(row:Pick<api.BusinessRecord,'id'>,event?:MouseEvent){
   const drillDown=props.section==='feedback-governance'
   if(drillDown)openedFeedbackId.value=row.id
   const token=detailFence.begin(),scope=kb.value,recordKind=kind.value,tenantQueue=inbox.value
-  error.value='';detail.value=undefined;detailLoading.value=true
+  error.value='';detail.value=undefined;detailLoading.value=true;checkingRelationEvidence.value=false
   if(drillDown&&trigger){
     await nextTick()
     if(!detailFence.current(token))return
@@ -656,12 +716,14 @@ async function openRecord(row:Pick<api.BusinessRecord,'id'>,event?:MouseEvent){
     const found=(await readRecords(scope,recordKind,1,row.id)).find(candidate=>candidate.id===row.id)
     if(!detailFence.current(token))return
     if(!found){error.value=t('workbench.businessView.recordGone');return}
+    if(isRelationEvidenceRecord(found))await verifyRelationRecord(found,scope)
+    if(!detailFence.current(token))return
     detail.value=found
     detailLoading.value=false
     await nextTick()
     if(!drillDown && trigger && detailFence.current(token) && trigger===globalThis.document.activeElement)detailHeading.value?.focus()
     if(detailFence.current(token))void loadRecordTitles([found])
-  }catch(e){if(detailFence.current(token))error.value=readError(e,tenantQueue)}finally{if(detailFence.current(token))detailLoading.value=false}
+  }catch(e){if(detailFence.current(token))error.value=recordKind==='relation'?t(`reader.error.${readerError(e)}`):readError(e,tenantQueue)}finally{if(detailFence.current(token))detailLoading.value=false}
 }
 let routedRecord=''
 function openRouteRecord(){
@@ -796,7 +858,13 @@ function loadScope(){
   else void loadRecords().then(openRouteRecord)
 }
 watch(kb,()=>{resetScope();loadScope()})
-watch(()=>props.document?.id,loadDocumentReadingRelations)
+watch(()=>props.document?.id,()=>{
+  if(kind.value!=='relation')return
+  clearRecordDetail()
+  listFence.invalidate();records.value=[];page.value=1
+  clearRelatedResult()
+  if(kb.value){void loadRecords();void loadDocumentReadingRelations()}
+},{flush:'sync'})
 function loadDocumentReadingRelations(){
   if(!props.document || kind.value!=='relation' || !kb.value)return
   queryScope.value=kb.value
