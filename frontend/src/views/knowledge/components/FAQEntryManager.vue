@@ -1516,6 +1516,7 @@ const loadEntries = async (append = false) => {
     })
   }
 
+  let succeeded = false
   try {
     // If overallFAQTotal is not initialized, fetch it first (without tag_id filter)
     if (overallFAQTotal.value === 0 && !append) {
@@ -1558,17 +1559,19 @@ const loadEntries = async (append = false) => {
     // 等待 DOM 更新后重新布局
     await nextTick()
     arrangeCards()
+    succeeded = true
   } catch (error: any) {
     MessagePlugin.error(error?.message || t('common.operationFailed'))
   } finally {
     loading.value = false
     loadingMore.value = false
 
-    // 检查是否需要继续加载以填满可视区域
-    // 延迟执行以确保 arrangeCards 的 requestAnimationFrame 完成
-    setTimeout(() => {
-      checkAndLoadMore()
-    }, 350)
+    // 加载成功后才检查是否需要继续填满可视区域；失败时不自动重试同页。
+    if (succeeded) {
+      setTimeout(() => {
+        checkAndLoadMore()
+      }, 350)
+    }
   }
 }
 
