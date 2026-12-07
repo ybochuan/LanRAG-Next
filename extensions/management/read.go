@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -242,30 +243,12 @@ func (s *Server) enrichOverviewRows(ctx context.Context, r Request, ids []docume
 	if err := s.enrichDocumentFamilies(ctx, r, ids); err != nil {
 		return false, errDatabase
 	}
-	m := lifecycle.NewMachine(s.db, nil)
-	documentIDs := make([]string, len(ids))
-	for i := range ids {
-		documentIDs[i] = ids[i].DocumentID
+	scope := lifecycle.Scope{TenantID: r.TenantID, KnowledgeBaseID: r.KnowledgeBaseID}
+	annotationDegraded, err := enrichOverviewAnnotations(ctx, lifecycle.NewMachine(s.db, nil), scope, ids)
+	if err != nil {
+		return false, fmt.Errorf("%w: %w", errDatabase, err)
 	}
-	annotations, batchErr := m.AnnotationsForDocuments(ctx, lifecycle.Scope{TenantID: r.TenantID, KnowledgeBaseID: r.KnowledgeBaseID}, documentIDs)
-	if batchErr == nil {
-		for i := range ids {
-			ids[i].Annotations = annotations[ids[i].DocumentID]
-		}
-	} else {
-		// Preserve per-document degradation if a malformed annotation still
-		// prevents a batch read.
-		for i := range ids {
-			snap, err := m.Snapshot(ctx, lifecycle.Scope{TenantID: r.TenantID, KnowledgeBaseID: r.KnowledgeBaseID, DocumentID: ids[i].DocumentID})
-			if err != nil {
-				ids[i].Degraded = true
-				ids[i].DegradedReason = "lifecycle_inconsistent"
-				degraded = true
-				continue
-			}
-			ids[i].Annotations = snap.Annotations
-		}
-	}
+	degraded = degraded || annotationDegraded
 	// Attachments carry a generic native title (annex-N.docx). Overlay the
 	// recognised semantic name for display only; native title and permissions
 	// stay untouched.
@@ -279,6 +262,62 @@ func (s *Server) enrichOverviewRows(ctx context.Context, r Request, ids []docume
 			ids[i].ParentDocumentID, ids[i].ParentTitle = "", ""
 		}
 		ids[i].Governance = ids[i].governanceView(r, nativeDegraded)
+	}
+	return degraded, nil
+}
+
+type overviewAnnotationReader interface {
+	AnnotationsForDocuments(context.Context, lifecycle.Scope, []string) (map[string]lifecycle.Annotations, error)
+	Snapshot(context.Context, lifecycle.Scope) (lifecycle.Snapshot, error)
+}
+
+func overviewContextError(ctx context.Context, err error) error {
+	if cause := ctx.Err(); cause != nil {
+		return cause
+	}
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return err
+	}
+	return nil
+}
+
+func enrichOverviewAnnotations(ctx context.Context, reader overviewAnnotationReader, scope lifecycle.Scope, ids []document) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	degraded := false
+	documentIDs := make([]string, len(ids))
+	for i := range ids {
+		documentIDs[i] = ids[i].DocumentID
+	}
+	annotations, batchErr := reader.AnnotationsForDocuments(ctx, scope, documentIDs)
+	if err := overviewContextError(ctx, batchErr); err != nil {
+		return false, err
+	}
+	if batchErr == nil {
+		for i := range ids {
+			ids[i].Annotations = annotations[ids[i].DocumentID]
+		}
+	} else {
+		// Preserve per-document degradation if a malformed annotation still
+		// prevents a batch read.
+		for i := range ids {
+			if err := ctx.Err(); err != nil {
+				return false, err
+			}
+			scope.DocumentID = ids[i].DocumentID
+			snap, err := reader.Snapshot(ctx, scope)
+			if stopErr := overviewContextError(ctx, err); stopErr != nil {
+				return false, stopErr
+			}
+			if err != nil {
+				ids[i].Degraded = true
+				ids[i].DegradedReason = "lifecycle_inconsistent"
+				degraded = true
+				continue
+			}
+			ids[i].Annotations = snap.Annotations
+		}
 	}
 	return degraded, nil
 }

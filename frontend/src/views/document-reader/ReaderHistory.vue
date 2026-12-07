@@ -31,7 +31,7 @@
               <span>{{ $t('workbench.familyUi.effectiveAt', { date: formatDate(step.effective_at) }) }}</span>
               <t-tag size="small" variant="light">{{ replacementStatus(step.status) }}</t-tag>
               <t-button v-if="step.status === 'applied' && readerID(step.old_document_id) && readerID(step.new_document_id)" size="small" variant="outline"
-                @click="emit('compare', { kb: doc.kb, id: step.old_document_id }, { kb: doc.kb, id: step.new_document_id })">{{ $t('reader.compare') }}</t-button>
+                @click="emit('compare', { kb: doc.kb, id: step.old_document_id }, { kb: doc.kb, id: step.new_document_id })">{{ $t('reader.compareCurrentFiles') }}</t-button>
             </div>
           </li>
         </ol>

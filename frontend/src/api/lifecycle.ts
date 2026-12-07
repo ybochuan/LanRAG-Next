@@ -66,7 +66,7 @@ function overviewRows<T extends {documents: DocumentRow[]}>(kb: string, data: T)
   }) }
 }
 
-export async function overview(kb: string, page: number, state: string, title = '', pageSize = 20, sort?: WorkbenchSort, groups?: WorkbenchTagGroups) {
+export async function overview(kb: string, page: number, state: string, title = '', pageSize = 20, sort?: WorkbenchSort, groups?: WorkbenchTagGroups, signal?: AbortSignal) {
   const query = new URLSearchParams({page:String(page),page_size:String(pageSize),state,title})
   if (sort) {
     query.set('list_mode', 'main')
@@ -74,7 +74,7 @@ export async function overview(kb: string, page: number, state: string, title = 
     query.set('sort_order', sort.order)
   }
   if (groups) query.set('tag_filter', JSON.stringify({ version: 2, groups }))
-  const response = await get(`${base(kb)}?${query}`) as Envelope<Overview>
+  const response = await get(`${base(kb)}?${query}`, { signal }) as Envelope<Overview>
   const data = await unwrap<Overview>(Promise.resolve(response))
   const supported = data.list_mode === 'main' && data.tag_filter_version === 2 && response.workbench_tag_filter_version === 2
   if (groups && (!supported || data.tag_filter_applied !== true)) throw new Error('tag_filter_unavailable')

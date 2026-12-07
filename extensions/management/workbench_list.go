@@ -73,7 +73,12 @@ func (s *Server) workbenchOverview(ctx context.Context, r Request, counts map[st
 		from += ` WHERE NOT EXISTS (
 				SELECT 1 FROM ext_attachment_links l
 				WHERE l.tenant_id=CAST(q.tenant AS TEXT) AND l.knowledge_base_id=q.kb AND l.attachment_id=k.id AND l.removed_at IS NULL
-			) AND (q.needle='' OR instr(lower(COALESCE(k.title,'')),q.needle)>0 OR a.hits>0)`
+			) AND (
+				q.needle='' OR
+				instr(lower(COALESCE(k.title,'')),q.needle)>0 OR
+				instr(lower(COALESCE(k.file_name,'')),q.needle)>0 OR
+				a.hits>0
+			)`
 		extra = `,COALESCE(a.total,0) AS attachment_count,COALESCE(a.hits,0) AS matching_attachments,0 AS hit,
 			NULLIF(f.label,'') AS family,julianday(d.effective_until) AS effective_until`
 		selected = ` WHERE (?='' OR state=?)`

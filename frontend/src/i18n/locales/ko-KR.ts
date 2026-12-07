@@ -79,6 +79,7 @@ pendingDraft: "읽기 센터를 열기 전에 현재 편집을 완료하거나 �
     "search": "제목 또는 파일 이름으로 검색",
     "choose": "문서 선택",
     "open": "열기",
+    "compareCurrentFiles": "두 문서의 현재 파일 비교",
     "compare": "비교에 추가",
     "pickerUnavailable": "문서 선택 목록을 불러올 수 없습니다.",
     "tabs": "읽기 탭",
@@ -10036,8 +10037,8 @@ pendingDraft: "읽기 센터를 열기 전에 현재 편집을 완료하거나 �
       "readonly": "이 계정은 보기 전용입니다."
     },
     "list": {
-      "filterTitle": "문서 제목",
-      "searchPlaceholder": "제목 검색",
+      "filterTitle": "문서 제목 또는 원본 파일명",
+      "searchPlaceholder": "제목 또는 원본 파일명 검색",
       "filterState": "상태",
       "tagFilterLabel": "태그 조합 필터",
       "tagFilterOrdinary": "일반 태그(하나 이상)",
@@ -10155,6 +10156,7 @@ pendingDraft: "읽기 센터를 열기 전에 현재 편집을 완료하거나 �
       "revisionConflict": "다른 작업에서 내용을 업데이트했습니다. 다시 불러온 후 수정하세요. 서버 내용은 덮어쓰지 않았습니다.",
       "readOnly": "이 계정에는 이 지식베이스를 편집할 권한이 없습니다.",
       "notFound": "문서가 없거나 현재 지식베이스에 더 이상 없습니다.",
+      "nativeParseFailed": "지식 베이스에서 이 문서의 파싱에 실패했습니다. 지식 베이스에서 자세한 내용을 확인할 수 있습니다.",
       "invalidDates": "날짜 또는 규칙이 올바르지 않습니다. 적용 시작이 만료보다 앞서고 일수가 0~36500의 정수인지 확인하세요. 활성 문서는 미래 적용으로 바꿀 수 없고, 예정 문서는 적용 시작을 비울 수 없습니다.",
       "unavailable": "수명 주기 서비스를 사용할 수 없습니다. 방금 저장했다면 다시 불러와 실제 결과를 확인한 후 작업하세요.",
       "dependencyChanged": "문서 또는 상위 문서의 버전이 변경되어 관계를 다시 확인해야 합니다.",

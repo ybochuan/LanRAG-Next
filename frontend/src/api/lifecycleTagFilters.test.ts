@@ -10,11 +10,13 @@ const compiled = ts.transpileModule(source, {
 
 function fixture(core: boolean, host: boolean, applied?: boolean) {
   const urls: string[] = []
+  const signals: (AbortSignal | undefined)[] = []
   const exports: Record<string, typeof import('./lifecycle').overview> = {}
   new Function('require', 'exports', compiled)((path: string) => {
     if (path === '@/utils/request') {
-      return { get: async (url: string) => {
+      return { get: async (url: string, options?: { signal?: AbortSignal }) => {
         urls.push(url)
+        signals.push(options?.signal)
         return {
           success: true,
           workbench_tag_filter_version: core ? 2 : undefined,
@@ -28,15 +30,17 @@ function fixture(core: boolean, host: boolean, applied?: boolean) {
     if (path === './requestCache') return {}
     throw new Error(path)
   }, exports)
-  return { overview: exports.overview!, urls }
+  return { overview: exports.overview!, urls, signals }
 }
 
 const sort = { by: 'title', order: 'asc' } as const
 const groups = { ordinary: ['purchase', 'control'], state: ['active'] }
 
 test('apply carries v2 groups on the requested page and clear omits the filter', async () => {
-  const { overview, urls } = fixture(true, true, true)
-  const selected = await overview('kb', 2, '', '', 20, sort, groups)
+  const { overview, urls, signals } = fixture(true, true, true)
+  const { signal } = new AbortController()
+  const selected = await overview('kb', 2, '', '', 20, sort, groups, signal)
+  assert.equal(signals[0], signal)
   assert.equal(selected.tag_filter_version, 2)
   const request = new URL(urls[0]!, 'http://localhost')
   assert.equal(request.searchParams.get('page'), '2')

@@ -313,10 +313,11 @@ test('reader picker keeps actions beside the document field instead of in an emp
   assert.match(source, /\.reader-tab-title\s*\{[^}]*max-width:\s*32em/)
 })
 
-test('replacement comparison opens the two business documents instead of version observations', () => {
+test('replacement history labels the comparison as current files and opens document IDs', () => {
   const source = readFileSync(new URL('./ReaderHistory.vue', import.meta.url), 'utf8')
   const button = source.match(/<t-button[^>]*@click="emit\('compare'[\s\S]*?<\/t-button>/)?.[0]
   assert.ok(button, 'replacement compare button is rendered')
+  assert.match(button, /reader\.compareCurrentFiles/)
   assert.match(button, /id: step\.old_document_id/)
   assert.match(button, /id: step\.new_document_id/)
   assert.doesNotMatch(button, /old_version_node_id|new_version_node_id/)

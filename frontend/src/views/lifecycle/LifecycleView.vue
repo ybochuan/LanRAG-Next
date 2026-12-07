@@ -311,7 +311,11 @@
    </template>
    <div ref="drawerBody" class="detail-drawer-body">
      <div v-if="detailBusy && !detail" role="status" class="wb-loading"><t-loading size="small" :loading="true" /> <span>{{ $t('workbench.lifecycle.loadingDocument') }}</span></div>
-     <t-alert v-if="detailError" theme="error" role="alert">{{ detailError }} <t-button variant="text" size="small" :disabled="detailLocked" @click="reloadDocument">{{ $t('workbench.common.reload') }}</t-button></t-alert>
+     <t-alert v-if="detailError" theme="error" role="alert">
+      {{ detailError }}
+      <t-button v-if="detailParseFailureTarget" variant="text" size="small" :disabled="!allowNavigation()" @click="openParseFailureInNative">{{ $t('workbench.lifecycle.openNativeLibrary') }}</t-button>
+      <t-button variant="text" size="small" :disabled="detailLocked" @click="reloadDocument">{{ $t('workbench.common.reload') }}</t-button>
+     </t-alert>
      <template v-if="detail">
       <section v-if="governanceSync" class="governance-sync" :aria-label="$t('workbench.lifecycle.governanceSync')">
        <div class="governance-sync-item">
@@ -399,7 +403,7 @@ import type { FamilyActivity } from '@/api/families'
 import { loadLineageGraph } from '@/api/lineage'
 import { correctionRoute } from '../feedback/model'
 import { actionLabel, actionsFor, httpStatus, shortID, statusLabel } from '../business/model'
-import { listKnowledgeBases } from '@/api/knowledge-base'
+import { getKnowledgeDetails, listKnowledgeBases } from '@/api/knowledge-base'
 import * as api from '@/api/lifecycle'
 import { detailLifecycleState, verifiedLifecycleState } from '@/utils/governanceDisplay'
 import ResourceIcon from '@/components/icons/ResourceIcon.vue'
@@ -408,6 +412,8 @@ import SettingDrawer from '@/components/settings/SettingDrawer.vue'
 import { confirmAction } from '@/utils/confirm'
 import SupplementEditor from './SupplementEditor.vue'
 import AttachmentWorkbench from './AttachmentWorkbench.vue'
+// The filters must be laid out before reader return restores the list scroll.
+import WorkbenchTagFilters from './WorkbenchTagFilters.vue'
 import { attachmentTasks, updateAttachment, type AttachmentTaskList } from '@/api/attachmentWorkbench'
 import { useAuthStore } from '@/stores/auth'
 import { useDocumentReaderStore, workbenchTarget, type BusinessReaderState, type CorrectionReaderState, type FamilyReaderState, type WorkbenchReaderRequest, type WorkbenchReturn } from '@/stores/documentReader'
@@ -422,7 +428,6 @@ const BusinessView = defineAsyncComponent(() => import('../business/BusinessView
 const CorrectionWorkspace = defineAsyncComponent(() => import('../feedback/CorrectionWorkspace.vue'))
 const LineageView = defineAsyncComponent(() => import('../lineage/LineageView.vue'))
 const GovernanceHealthPanel = defineAsyncComponent(() => import('./GovernanceHealthPanel.vue'))
-const WorkbenchTagFilters = defineAsyncComponent(() => import('./WorkbenchTagFilters.vue'))
 const tabs=[{key:'documents',labelKey:'workbench.tabs.documents'},{key:'cleanup',labelKey:'workbench.tabs.cleanup'},{key:'reviews',labelKey:'workbench.tabs.reviews'},{key:'rules',labelKey:'workbench.tabs.rules'}] as const
 const workspaceTabs=[
   {key:'families',labelKey:'workbench.workspace.families'},
@@ -696,6 +701,7 @@ function resetRuleForm(){
  Object.assign(ruleForm,rules.rules)
  ruleError.value=''
 }
+const detailParseFailureTarget=shallowRef<ReturnType<typeof nativeKnowledgeLocation>>()
 const selectedID=ref(''),selectedKB=ref(''),selectedTitle=ref(''),detail=ref<api.Detail>(),detailBusy=ref(false),detailError=ref(''),documentSuccess=ref(''),savingDocument=ref(false),documentConflict=ref(false)
 const supplementBusy=ref(false), childLocked=ref(false), viewLocked=ref(false)
 const supplementRevision=ref(0)
@@ -785,6 +791,9 @@ const degradedMessage=computed(()=>{
 })
 let previousFocus:HTMLElement|null=null
 let searchTimer:ReturnType<typeof setTimeout>|undefined
+const readerReturnWindowMs=90_000
+const readerReturnMaxPages=30
+let firstListLoadedAt=0
 async function loadActivity(){
  const token=activityFence.begin(),scope=selectedKB.value,id=selectedID.value
  activity.value=[];activityError.value='';activityBusy.value=!!scope&&!!id&&detailTab.value==='audit'
@@ -801,7 +810,7 @@ function onDrawerVisible(value:boolean){if(!value)void closeDocument()}
 async function closeDocument(){
  if(detailLocked.value)return
  if(hasDateDraft.value&&!(await confirmAction({title:t('workbench.lifecycle.closeConfirmTitle'),body:t('workbench.lifecycle.closeConfirmBody'),confirmText:t('workbench.lifecycle.closeConfirmText')})))return
- detailFence.invalidate();selectedID.value='';selectedKB.value='';detail.value=undefined;detailError.value='';documentSuccess.value='';dateBaseline.value='';dateConflictDraft.value=undefined
+ detailFence.invalidate();detailParseFailureTarget.value=undefined;selectedID.value='';selectedKB.value='';detail.value=undefined;detailError.value='';documentSuccess.value='';dateBaseline.value='';dateConflictDraft.value=undefined
  const trigger=previousFocus
  previousFocus=null
  void nextTick(()=>{
@@ -810,22 +819,40 @@ async function closeDocument(){
   else document.querySelector<HTMLElement>('.lifecycle-page .tabs [aria-selected="true"]')?.focus()
  })
 }
+let listController:AbortController|undefined
+function beginListRequest(){
+ const token=listFence.begin()
+ const previous=listController
+ const controller=new AbortController()
+ listController=controller
+ previous?.abort()
+ return {token,signal:controller.signal}
+}
+function cancelListRequest(){
+ listFence.invalidate()
+ const previous=listController
+ listController=undefined
+ previous?.abort()
+}
 async function loadOverview(){
  clearTimeout(searchTimer)
- const token=listFence.begin(),scope=kb.value,ruleVersion=ruleSnapshotVersion
- if(!scope)return
+ const scope=kb.value,ruleVersion=ruleSnapshotVersion
+ if(!scope){cancelListRequest();return}
+ const {token,signal}=beginListRequest()
  attachmentQueryVersion++
+ firstListLoadedAt=0
  attachmentPages.value=new Map()
  busy.value=true;error.value='';documentPageBusy.value=false;documentPageError.value='';nextDocumentPage.value=0
  const sort=tab.value==='documents'?documentSort():undefined
  const groups=sort?tagGroups.value:undefined
  try{
-  const first=await api.overview(scope,1,filter.value,titleQuery.value.trim(),documentPageSize,sort,groups)
+  const first=await api.overview(scope,1,filter.value,titleQuery.value.trim(),documentPageSize,sort,groups,signal)
   if(!listFence.current(token))return
   const rows=first.documents||[]
   const savedRules=ruleVersion!==ruleSnapshotVersion ? data.value : undefined
   data.value=savedRules ? {...first,rules:savedRules.rules,rule_revision:savedRules.rule_revision} : first
   allDocuments.value=rows
+  firstListLoadedAt=Date.now()
   documentTotal.value=first.total
   nextDocumentPage.value=rows.length && rows.length<first.total ? 2 : 0
   restoreExpandedAttachments(rows)
@@ -840,15 +867,15 @@ async function loadOverview(){
    else if(groups&&(status===400||e instanceof Error&&e.message==='tag_filter_unavailable'))error.value=t('workbench.list.tagFilterFailed')
    else error.value=t('workbench.lifecycle.overviewUnavailable')
   }
- }finally{if(listFence.current(token))busy.value=false}
+ }finally{if(listFence.current(token)){listController=undefined;busy.value=false}}
 }
 async function loadMoreDocuments(){
  const page=nextDocumentPage.value,scope=kb.value
  if(!page||!scope||busy.value||documentPageBusy.value)return
- const token=listFence.begin()
+ const {token,signal}=beginListRequest()
  documentPageBusy.value=true;documentPageError.value=''
  try{
-  const more=await api.overview(scope,page,filter.value,titleQuery.value.trim(),documentPageSize,serverDocumentList.value?documentSort():undefined,tagGroups.value)
+  const more=await api.overview(scope,page,filter.value,titleQuery.value.trim(),documentPageSize,serverDocumentList.value?documentSort():undefined,tagGroups.value,signal)
   if(!listFence.current(token))return
   const rows=more.documents||[]
   const existing=new Set(allDocuments.value.map(row=>row.document_id))
@@ -858,7 +885,58 @@ async function loadMoreDocuments(){
   restoreExpandedAttachments(rows)
  }catch{
   if(listFence.current(token))documentPageError.value=t('workbench.lifecycle.loadMoreError')
- }finally{if(listFence.current(token))documentPageBusy.value=false}
+ }finally{if(listFence.current(token)){listController=undefined;documentPageBusy.value=false}}
+}
+function readerReturnListKey(){
+ return JSON.stringify([kb.value,filter.value,titleQuery.value.trim(),documentPageSize,documentSort(),tagGroups.value])
+}
+function captureReaderReturnList():WorkbenchReturn['listWindow']{
+ const rows=allDocuments.value
+ if(tab.value!=='documents'||workspaceView.value||!serverDocumentList.value||!data.value||data.value.degraded||
+    busy.value||documentPageBusy.value||documentPageError.value||Date.now()-firstListLoadedAt>readerReturnWindowMs||
+    rows.length<=2*documentPageSize||rows.length>readerReturnMaxPages*documentPageSize)return
+ return {key:readerReturnListKey(),loadedAt:firstListLoadedAt,total:documentTotal.value,canWrite:data.value.can_write,rows:[...rows]}
+}
+function sameDocumentOrder(left:readonly api.DocumentRow[],right:readonly api.DocumentRow[]){
+ return left.length===right.length && left.every((row,i)=>row.document_id===right[i]?.document_id)
+}
+async function restoreReaderReturnList(snapshot:WorkbenchReturn,matches:()=>boolean):Promise<boolean>{
+ const saved=snapshot.listWindow,first=data.value,key=readerReturnListKey(),page=snapshot.pages
+ if(!saved||saved.key!==key||!matches()||Date.now()-saved.loadedAt>readerReturnWindowMs||
+    page<=2||page>readerReturnMaxPages||Math.ceil(saved.rows.length/documentPageSize)!==page||
+    first?.list_mode!=='main'||first.page!==1||first.page_size!==documentPageSize||first.degraded||
+    first.total!==saved.total||first.can_write!==saved.canWrite||nextDocumentPage.value!==2||
+    !sameDocumentOrder(first.documents,saved.rows.slice(0,documentPageSize)))return false
+ if(busy.value||documentPageBusy.value)return false
+ const {token,signal}=beginListRequest(),offset=(page-1)*documentPageSize
+ const current=()=>listFence.current(token)&&matches()&&readerReturnListKey()===key
+ documentPageBusy.value=true
+ try{
+  // Recheck the live first and destination pages before showing the short-lived middle window.
+  // Attachments and document detail keep their existing separate fetch and authorization.
+  const last=await api.overview(snapshot.kb,page,filter.value,titleQuery.value.trim(),documentPageSize,documentSort(),tagGroups.value,signal)
+  if(!current())return true
+  if(last.list_mode!=='main'||last.page!==page||last.page_size!==documentPageSize||last.degraded||
+     last.total!==first.total||last.can_write!==first.can_write||
+     !sameDocumentOrder(last.documents,saved.rows.slice(offset)))return false
+  const rows=[...first.documents,...saved.rows.slice(documentPageSize,offset),...last.documents]
+  if(new Set(rows.map(row=>row.document_id)).size!==rows.length)return false
+  allDocuments.value=rows
+  firstListLoadedAt=Math.min(firstListLoadedAt,saved.loadedAt)
+  nextDocumentPage.value=page*documentPageSize<last.total?page+1:0
+  restoreExpandedAttachments(rows.slice(documentPageSize))
+  return true
+ }catch(e){
+  if(!current())return true
+  if(httpStatus(e)===401||httpStatus(e)===403){
+   attachmentQueryVersion++
+   attachmentPages.value=new Map()
+   allDocuments.value=[];documentTotal.value=0;nextDocumentPage.value=0;data.value=undefined
+   error.value=t('workbench.lifecycle.scopeUnavailable')
+   return true
+  }
+  return false
+ }finally{if(listFence.current(token)){listController=undefined;documentPageBusy.value=false}}
 }
 function applyTagGroups(groups?:api.WorkbenchTagGroups){
  tagGroups.value=groups
@@ -1083,7 +1161,7 @@ async function navigateReader(request:WorkbenchReaderRequest,area:WorkbenchRetur
  const id=readerSession.captureWorkbench({
   ...request,path,target,targetPath:router.resolve(target).fullPath,kb:kb.value,area,
   document:selectedID.value ? {id:selectedID.value,tab:detailTab.value,kb:selectedKB.value,scroll:detailScroller()?.scrollTop || 0,activityPage:activityPage.value} : undefined,
-  scroll:workspaceScroller.value?.scrollTop || 0,documentScroll:documentScroller.value?.scrollTop || 0,pages:Math.ceil(allDocuments.value.length/documentPageSize),
+  scroll:workspaceScroller.value?.scrollTop || 0,documentScroll:documentScroller.value?.scrollTop || 0,pages:Math.ceil(allDocuments.value.length/documentPageSize),listWindow:captureReaderReturnList(),
   sort:{key:sortKey.value,direction:sortDirection.value},tagGroups:tagGroups.value,expanded:[...expandedDocumentIDs.value],reviewSort:reviewSort.value,collapsedTaskSections:[...collapsedTaskSections.value],
   mainFamily:mainFamily.value?.readerState(),drawerFamily:drawerFamily.value?.readerState(),correction:correctionWorkspace.value?.readerState(),
   mainBusiness:mainBusiness.value?.readerState(),drawerBusiness:drawerBusiness.value?.readerState(),
@@ -1129,9 +1207,22 @@ async function refreshDocumentMembership(){
  }catch{}
 }
 function reloadDocument(){return loadDocument(true)}
+function openParseFailureInNative(){
+ const target=detailParseFailureTarget.value
+ if(target && target.params.kbId===selectedKB.value && target.query.knowledge_id===selectedID.value && allowNavigation())void router.push(target)
+}
+async function nativeParseFailed(scope:string,id:string):Promise<boolean>{
+ try{
+  const result=await getKnowledgeDetails(encodeURIComponent(id)) as {
+   success?:boolean
+   data?:{id?:string;knowledge_base_id?:string;parse_status?:string}
+  }
+  return result?.success===true && result.data?.id===id && result.data.knowledge_base_id===scope && result.data.parse_status==='failed'
+ }catch{return false}
+}
 async function loadDocument(fresh=false){
  const token=detailFence.begin(),scope=selectedKB.value,id=selectedID.value,key=detailKey(scope,id)
- detail.value=undefined;detailError.value='';documentSuccess.value='';detailBusy.value=true
+ detail.value=undefined;detailError.value='';detailParseFailureTarget.value=undefined;documentSuccess.value='';detailBusy.value=true
  if(fresh)detailCache.delete(key)
  try{
   const hit=detailCache.get(key)
@@ -1141,7 +1232,16 @@ async function loadDocument(fresh=false){
   applyDetail(value)
   documentConflict.value=false
   if(!selectedTitle.value)void documentTitle(scope,id).then(title=>{if(detailFence.current(token))selectedTitle.value=title}).catch(()=>{})
- }catch(e){if(detailFence.current(token))detailError.value=errorMessage(e,t)}
+ }catch(e){
+  if(!detailFence.current(token))return
+  // Missing governance records do not prove the native document is gone.
+  const parseFailed=httpStatus(e)===404 && await nativeParseFailed(scope,id)
+  if(!detailFence.current(token))return
+  if(parseFailed){
+   detailParseFailureTarget.value=nativeKnowledgeLocation(scope,id)
+   detailError.value=t('workbench.errors.nativeParseFailed')
+  }else detailError.value=errorMessage(e,t)
+ }
  finally{if(detailFence.current(token))detailBusy.value=false}
 }
 function applyDateConflictDraft(){
@@ -1185,12 +1285,12 @@ async function submitRules(){
  }catch(e){if(ruleFence.current(token))ruleError.value=errorMessage(e,t)}
  finally{if(ruleFence.current(token))savingRules.value=false}
 }
-watch([titleQuery,filter,kb],([,state,scope],[,previousState,previousScope])=>{if(!scope||scope!==previousScope)return;clearTimeout(searchTimer);listFence.invalidate();if(state!==previousState){void loadOverview();return}busy.value=true;searchTimer=setTimeout(loadOverview,250)})
+watch([titleQuery,filter,kb],([,state,scope],[,previousState,previousScope])=>{if(!scope||scope!==previousScope)return;clearTimeout(searchTimer);cancelListRequest();if(state!==previousState){void loadOverview();return}busy.value=true;searchTimer=setTimeout(loadOverview,250)})
 watch(kb,()=>{
  clearTimeout(searchTimer)
- listFence.invalidate();reviewFence.invalidate();cleanupFence.invalidate();cleanupMutationFence.invalidate();detailFence.invalidate();ruleFence.invalidate();taskCleanupFence.invalidate();taskFeedbackFence.invalidate();taskRevisionFence.invalidate()
+ cancelListRequest();reviewFence.invalidate();cleanupFence.invalidate();cleanupMutationFence.invalidate();detailFence.invalidate();ruleFence.invalidate();taskCleanupFence.invalidate();taskFeedbackFence.invalidate();taskRevisionFence.invalidate()
  savingDocument.value=false;supplementBusy.value=false;childLocked.value=false;viewLocked.value=false;savingRules.value=false;ruleBase.value=undefined
- data.value=undefined;detail.value=undefined;selectedID.value='';selectedKB.value='';dateBaseline.value='';dateConflictDraft.value=undefined
+ data.value=undefined;detail.value=undefined;detailParseFailureTarget.value=undefined;selectedID.value='';selectedKB.value='';dateBaseline.value='';dateConflictDraft.value=undefined
  const snapshot=readerRestore.value?.kb===kb.value ? readerRestore.value : undefined
  tagGroups.value=snapshot?.tagGroups
  expandedDocumentIDs.value=new Set(snapshot?.expanded)
@@ -1244,7 +1344,9 @@ onMounted(async()=>{
  if(!matches()){readerRestore.value=undefined;return}
  const restoreListScroll=async()=>{
   if(tab.value==='documents'&&!workspaceView.value){
-   for(let page=1;matches()&&page<snapshot.pages&&nextDocumentPage.value&&!documentPageError.value;page++)await loadMoreDocuments()
+   if(!await restoreReaderReturnList(snapshot,matches)){
+    for(let page=1;matches()&&page<snapshot.pages&&nextDocumentPage.value&&!documentPageError.value;page++)await loadMoreDocuments()
+   }
   }
   await nextTick()
   if(!matches())return
@@ -1273,7 +1375,7 @@ onMounted(async()=>{
   if(snapshot.source.kind==='document')scroller?.closest('.t-drawer')?.querySelector<HTMLElement>('[data-reader-origin="document"]')?.focus({preventScroll:true})
  }
 })
-onBeforeUnmount(()=>{clearTimeout(searchTimer);attachmentQueryVersion++;kbFence.invalidate();listFence.invalidate();detailFence.invalidate();reviewFence.invalidate();cleanupFence.invalidate();cleanupMutationFence.invalidate();ruleFence.invalidate();taskCleanupFence.invalidate();taskFeedbackFence.invalidate();taskRevisionFence.invalidate()})
+onBeforeUnmount(()=>{clearTimeout(searchTimer);attachmentQueryVersion++;kbFence.invalidate();cancelListRequest();detailFence.invalidate();reviewFence.invalidate();cleanupFence.invalidate();cleanupMutationFence.invalidate();ruleFence.invalidate();taskCleanupFence.invalidate();taskFeedbackFence.invalidate();taskRevisionFence.invalidate()})
 </script>
 
 <style scoped>

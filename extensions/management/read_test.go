@@ -25,14 +25,14 @@ func TestWorkbenchOverviewPaginatesParentsAndScopedAttachments(t *testing.T) {
 		CREATE TABLE knowledges(id TEXT PRIMARY KEY,tenant_id INTEGER,knowledge_base_id TEXT,title TEXT,file_name TEXT,deleted_at TEXT);
 		INSERT INTO knowledges VALUES
 		('z-parent',7,'kb','Alpha','alpha.pdf',NULL),
-		('b-main',7,'kb','Zulu','zulu.pdf',NULL),
+		('b-main',7,'kb','Zulu','PUR-2026-018.pdf',NULL),
 		('a-child',7,'kb','Native searched title','native-file.docx',NULL),
 		('a-second',7,'kb','Second attachment','child-second.docx',NULL),
 		('c-orphan',7,'kb','Orphan','orphan.docx',NULL),
 		('retired',7,'kb','Retired attachment','retired.docx',NULL),
-		('foreign',8,'kb','Foreign parent','foreign.docx',NULL),
-		('other-kb',7,'kb-other','Other KB','other.docx',NULL),
-		('deleted',7,'kb','Alpha','deleted.pdf','gone');`); err != nil {
+		('foreign',8,'kb','Foreign parent','PUR-2026-018.docx',NULL),
+		('other-kb',7,'kb-other','Other KB','PUR-2026-018.docx',NULL),
+		('deleted',7,'kb','Alpha','PUR-2026-018.pdf','gone');`); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.db.Write(context.Background(), func(tx *sql.Tx) error {
@@ -84,6 +84,13 @@ func TestWorkbenchOverviewPaginatesParentsAndScopedAttachments(t *testing.T) {
 	if len(second.Documents) != 1 || second.Documents[0].DocumentID != "b-main" ||
 		len(desc.Documents) != 1 || desc.Documents[0].DocumentID != "b-main" {
 		t.Fatalf("server order: second=%+v desc=%+v", second, desc)
+	}
+	for _, query := range []string{"pur-2026-018", "zulu"} {
+		matched := read(`,"list_mode":"main","page_size":1,"title":"` + query + `"`)
+		if matched.Total != 1 || len(matched.Documents) != 1 ||
+			matched.Documents[0].DocumentID != "b-main" || matched.Documents[0].MatchingAttachments != 0 {
+			t.Fatalf("main document lookup for %q: %+v", query, matched)
+		}
 	}
 	for _, title := range []string{"searched", "Original minutes", "Board minutes", "native-file"} {
 		matched := read(`,"list_mode":"main","title":"` + title + `"`)

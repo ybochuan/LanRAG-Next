@@ -8,6 +8,7 @@ import { translate } from '../../test-utils/i18n'
 import * as model from './model'
 import * as businessModel from '../business/model'
 import { readerRoute } from '../document-reader/model'
+import { nativeKnowledgeLocation } from '../../router/documentLocations'
 import type { WorkbenchReturn } from '@/stores/documentReader'
 
 function mountSetup(api: Record<string, unknown>, routeQuery: Record<string, string> = {}, knowledgeBases = [{ id: 'kb', name: '测试库' }], returning?: WorkbenchReturn) {
@@ -20,6 +21,7 @@ function mountSetup(api: Record<string, unknown>, routeQuery: Record<string, str
   const warnings: string[] = []
   const guards: ((to: { name: string }) => boolean)[] = []
   let mount: (() => Promise<void>) | undefined
+  let unmount: (() => void) | undefined
   const router = {
     options: { history: { state: {}, replace: (...args: unknown[]) => marks.push(args) } },
     push: async (to: unknown) => { pushes.push(to) },
@@ -29,14 +31,14 @@ function mountSetup(api: Record<string, unknown>, routeQuery: Record<string, str
   const source = parse(readFileSync(new URL('./LifecycleView.vue', import.meta.url), 'utf8')).descriptor.scriptSetup!.content
   const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText
   const modules: Record<string, unknown> = {
-    vue: { ...vue, onMounted(callback: () => Promise<void>) { mount = callback }, onBeforeUnmount() {} },
+    vue: { ...vue, onMounted(callback: () => Promise<void>) { mount = callback }, onBeforeUnmount(callback: () => void) { unmount = callback } },
     'vue-router': { useRoute:()=>route, useRouter:()=>router, onBeforeRouteLeave: (guard: typeof guards[number]) => guards.push(guard), onBeforeRouteUpdate(){} },
     'tdesign-vue-next': { MessagePlugin: { warning: (value: string) => warnings.push(value) } },
     '@/api/business': { list: async () => [], ...api },
     '@/api/lineage': {},
     '../feedback/model': {},
     '../business/model': businessModel,
-    '@/api/knowledge-base': { listKnowledgeBases: async () => ({ success: true, data: knowledgeBases }) },
+    '@/api/knowledge-base': { listKnowledgeBases: async () => ({ success: true, data: knowledgeBases }), getKnowledgeDetails: api.getKnowledgeDetails },
     '@/api/lifecycle': {
       overview: async () => ({
         counts: {}, total: 0, page: 1, page_size: 20, documents: [],
@@ -64,14 +66,132 @@ function mountSetup(api: Record<string, unknown>, routeQuery: Record<string, str
       workbenchTarget: (query: object, hash: string) => ({ name:'documents', query, hash }),
     },
     '../document-reader/model': { readerRoute },
+    '@/router/documentLocations': { nativeKnowledgeLocation },
     'vue-i18n': { useI18n: () => ({ t: (key: string, params?: Record<string, unknown>) => translate(key, params), locale: { value: 'zh-CN' } }) },
     './model': model,
   }
-  const state = scope.run(() => new Function('require', 'defineProps', 'setInterval', 'clearInterval', 'window', 'document', 'exports', `${code}\nreturn {kb,tab,data,busy,error,reviewItems,reviewError,reviewBusy,reviewsLoaded,taskQueuesLoaded,taskBusy,taskCleanupItems,taskCleanupPage,taskCleanupError,taskFeedbackItems,taskFeedbackPage,taskFeedbackHasMore,taskFeedbackError,taskRevisionItems,taskRevisionPage,taskRevisionHasMore,taskRevisionError,taskQueues,loadTaskCleanup,loadTaskFeedback,loadTaskRevisions,loadTaskQueues,refreshTasks,retryTaskQueue,moveTaskQueue,openTaskRecord,attachmentTaskList,attachmentTaskError,attachmentTaskDocuments,taskReasonLabel,collapsedTaskSections,isTaskSectionCollapsed,toggleTaskSection,openPendingAttachment,loadOverview,loadReviews,loadAll,loadKnowledgeBases,filter,titleQuery,openDocument,openLinkedDocument,showWorkspace,submitDocument,reloadDocument,applyDateConflictDraft,dateForm,dateConflictDraft,documentConflict,cleanupItems,loadCleanup,confirmCleanup,cleanupPage,cleanupTotal,cleanupFilter,cleanupActionCount,cleanupSelected,cleanupSelectionCount,cleanupSelectable,cleanupPageAllSelected,cleanupPageIndeterminate,toggleCleanupSelection,toggleCleanupPageSelection,clearCleanupSelection,batchCleanup,allDocuments,loadMoreDocuments,documentPageError,nextDocumentPage,documentGroups,mainDocumentCount,attachmentCount,isDocumentExpanded,toggleDocument,loadDocumentAttachments,sortDocuments,attachmentMatchesQuery,ruleForm,ruleDirty,ruleOutdated,resetRuleForm,submitRules,navigateReader,detail,governanceSync,detailTab,selectedID,selectedKB,viewLocked,supplementBusy,attachmentTagBusy,resolveAttachmentTag};`)(
+  const state = scope.run(() => new Function('require', 'defineProps', 'setInterval', 'clearInterval', 'window', 'document', 'exports', `${code}\nreturn {kb,tab,data,busy,error,reviewItems,reviewError,reviewBusy,reviewsLoaded,taskQueuesLoaded,taskBusy,taskCleanupItems,taskCleanupPage,taskCleanupError,taskFeedbackItems,taskFeedbackPage,taskFeedbackHasMore,taskFeedbackError,taskRevisionItems,taskRevisionPage,taskRevisionHasMore,taskRevisionError,taskQueues,loadTaskCleanup,loadTaskFeedback,loadTaskRevisions,loadTaskQueues,refreshTasks,retryTaskQueue,moveTaskQueue,openTaskRecord,attachmentTaskList,attachmentTaskError,attachmentTaskDocuments,taskReasonLabel,collapsedTaskSections,isTaskSectionCollapsed,toggleTaskSection,openPendingAttachment,loadOverview,loadReviews,loadAll,loadKnowledgeBases,filter,titleQuery,openDocument,openLinkedDocument,showWorkspace,submitDocument,reloadDocument,applyDateConflictDraft,dateForm,dateConflictDraft,documentConflict,detailError,openParseFailureInNative,cleanupItems,loadCleanup,confirmCleanup,cleanupPage,cleanupTotal,cleanupFilter,cleanupActionCount,cleanupSelected,cleanupSelectionCount,cleanupSelectable,cleanupPageAllSelected,cleanupPageIndeterminate,toggleCleanupSelection,toggleCleanupPageSelection,clearCleanupSelection,batchCleanup,allDocuments,loadMoreDocuments,documentPageError,nextDocumentPage,documentGroups,mainDocumentCount,attachmentCount,isDocumentExpanded,toggleDocument,loadDocumentAttachments,sortDocuments,attachmentMatchesQuery,ruleForm,ruleDirty,ruleOutdated,resetRuleForm,submitRules,navigateReader,detail,governanceSync,detailTab,selectedID,selectedKB,viewLocked,supplementBusy,attachmentTagBusy,resolveAttachmentTag};`)(
     (id: string) => modules[id], () => ({}), () => 0, () => {}, {}, { activeElement: null, querySelector: () => null }, {},
   ))
-  return { state, route, captured, pushes, marks, warnings, guards, tagCalls, mount: () => mount?.(), stop: () => scope.stop() }
+  return { state, route, captured, pushes, marks, warnings, guards, tagCalls, mount: () => mount?.(), unmount: () => unmount?.(), stop: () => scope.stop() }
 }
+
+test('detail 404 reports native parse failure only after matching the visible document', async () => {
+  const calls: string[] = []
+  const failed = { id: 'doc/failed', knowledge_base_id: 'kb', parse_status: 'failed' }
+  const app = mountSetup({
+    documentDetail: async () => { throw { $httpStatus: 404 } },
+    getKnowledgeDetails: async (id: string) => { calls.push(id); return { success: true, data: failed } },
+  })
+  try {
+    await app.state.openDocument(failed.id, 'Failed sample', 'life', 'kb')
+    assert.equal(app.state.detailError.value, translate('workbench.errors.nativeParseFailed'))
+    assert.deepEqual(calls, ['doc%2Ffailed'])
+    app.state.openParseFailureInNative()
+    assert.deepEqual(app.pushes, [nativeKnowledgeLocation('kb', failed.id)])
+  } finally { app.stop() }
+})
+
+test('detail errors do not infer parse failure for inaccessible, mismatched or healthy documents', async () => {
+  const same = { id: 'doc', knowledge_base_id: 'kb', parse_status: 'failed' }
+  for (const scenario of [
+    { status: 403, probe: false, get: async () => ({ success: true, data: same }), error: 'readOnly' },
+    { status: 503, probe: false, get: async () => ({ success: true, data: same }), error: 'unavailable' },
+    { status: 404, probe: true, get: async () => { throw { $httpStatus: 403 } }, error: 'notFound' },
+    { status: 404, probe: true, get: async () => ({ success: true, data: { ...same, id: 'other' } }), error: 'notFound' },
+    { status: 404, probe: true, get: async () => ({ success: true, data: { ...same, knowledge_base_id: 'other' } }), error: 'notFound' },
+    { status: 404, probe: true, get: async () => ({ success: true, data: { ...same, parse_status: 'completed' } }), error: 'notFound' },
+  ]) {
+    let probes = 0
+    const app = mountSetup({
+      documentDetail: async () => { throw { $httpStatus: scenario.status } },
+      getKnowledgeDetails: async () => { probes++; return scenario.get() },
+    })
+    try {
+      await app.state.openDocument('doc', 'Test sample', 'life', 'kb')
+      assert.equal(probes, Number(scenario.probe))
+      assert.equal(app.state.detailError.value, translate(`workbench.errors.${scenario.error}`))
+      app.state.openParseFailureInNative()
+      assert.deepEqual(app.pushes, [])
+    } finally { app.stop() }
+  }
+})
+
+test('a delayed native parse status cannot replace the error for another document', async () => {
+  let resolveNative!: (response: object) => void
+  let probes = 0
+  const nativePending = new Promise<object>(resolve => { resolveNative = resolve })
+  const app = mountSetup({
+    documentDetail: async (_kb: string, id: string) => { throw { $httpStatus: id === 'old' ? 404 : 403 } },
+    getKnowledgeDetails: () => { probes++; return nativePending },
+  })
+  try {
+    const old = app.state.openDocument('old', 'Old', 'life', 'kb')
+    await new Promise<void>(resolve => setImmediate(resolve))
+    await app.state.openDocument('new', 'New', 'life', 'kb')
+    resolveNative({ success: true, data: { id: 'old', knowledge_base_id: 'kb', parse_status: 'failed' } })
+    await old
+    assert.equal(probes, 1)
+    assert.equal(app.state.detailError.value, translate('workbench.errors.readOnly'))
+  } finally { app.stop() }
+})
+
+test('search, library changes and unmount abort superseded Overview requests', async () => {
+  const calls: { kb: string; title: string; signal?: AbortSignal }[] = []
+  const app = mountSetup({
+    overview: (kb: string, _page: number, _state: string, title: string, _size: number, _sort: unknown, _groups: unknown, signal?: AbortSignal) => {
+      calls.push({ kb, title, signal })
+      return new Promise((_, reject) => signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true }))
+    },
+  }, { kb: 'kb' }, [{ id: 'kb', name: 'A' }, { id: 'other', name: 'B' }])
+  try {
+    await app.state.loadKnowledgeBases()
+    await vue.nextTick()
+    assert.equal(calls.length, 1)
+    assert.equal(calls[0]?.signal?.aborted, false)
+    app.state.titleQuery.value = 'new'
+    await vue.nextTick()
+    assert.equal(calls[0]?.signal?.aborted, true, 'old request stops before the debounce fires')
+    assert.equal(calls.length, 1)
+    void app.state.loadOverview()
+    assert.equal(calls[1]?.title, 'new')
+    assert.equal(calls[1]?.signal?.aborted, false)
+    app.state.kb.value = 'other'
+    await vue.nextTick()
+    assert.equal(calls[1]?.signal?.aborted, true)
+    assert.equal(calls[2]?.kb, 'other')
+    assert.equal(calls[2]?.signal?.aborted, false)
+    assert.equal(app.state.error.value, '')
+    app.unmount()
+    assert.equal(calls[2]?.signal?.aborted, true)
+  } finally { app.unmount(); app.stop() }
+})
+
+test('starting a new search aborts an in-flight page without showing a page error', async () => {
+  let nextPageSignal: AbortSignal | undefined
+  const app = mountSetup({
+    overview: async (_kb: string, page: number, _state: string, _title: string, _size: number, _sort: unknown, _groups: unknown, signal?: AbortSignal) => {
+      if (page === 1) return {
+        page, page_size: 35, total: 36, list_mode: 'main', can_write: true,
+        rules: { rules: { effective_delay_days: 0, valid_days: 0, review_days: 0 }, source: { tenant_id: 1, knowledge_base_id: 'kb' }, revision: 0 },
+        rule_revision: 0, documents: Array.from({ length: 35 }, (_, i) => ({ document_id: 'doc-' + i, annotations: {} })),
+      }
+      nextPageSignal = signal
+      return new Promise((_, reject) => signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true }))
+    },
+  })
+  try {
+    await app.state.loadKnowledgeBases()
+    await new Promise<void>(resolve => setImmediate(resolve))
+    const page = app.state.loadMoreDocuments()
+    assert.equal(nextPageSignal?.aborted, false)
+    app.state.titleQuery.value = 'replacement'
+    await vue.nextTick()
+    assert.equal(nextPageSignal?.aborted, true)
+    await page
+    assert.equal(app.state.documentPageError.value, '')
+  } finally { app.unmount(); app.stop() }
+})
 
 test('return fetches the recorded sort and v2 filters from page one without an interim request', async () => {
   const origin = mountSetup({}, { kb: 'kb', title: 'manual' })
@@ -87,8 +207,63 @@ test('return fetches the recorded sort and v2 filters from page one without an i
     }, { kb: 'kb', title: 'manual' }, undefined, snapshot)
     try {
       await returned.mount()
-      assert.deepEqual(requests, [['kb', 1, '', 'manual', 35, { by: 'state', order: 'desc' }, groups]])
+      assert.deepEqual(requests.map(args => args.slice(0, 7)), [['kb', 1, '', 'manual', 35, { by: 'state', order: 'desc' }, groups]])
     } finally { returned.stop() }
+  } finally { origin.stop() }
+})
+
+test('short reader returns recheck only the first and last list pages', async () => {
+  const query = { kb: 'kb' }
+  const total = 1100
+  const rows = (page: number) => Array.from({ length: 35 }, (_, i) => ({
+    document_id: 'doc-' + page + '-' + i, title: 'Title', annotations: {},
+  }))
+  const payload = (page: number) => ({
+    page, page_size: 35, total, list_mode: 'main', can_write: true,
+    rules: { rules: { effective_delay_days: 0, valid_days: 0, review_days: 0 }, source: { tenant_id: 1, knowledge_base_id: 'kb' }, revision: 0 },
+    rule_revision: 0, documents: rows(page),
+  })
+  const origin = mountSetup({ overview: async (_scope: string, page: number) => payload(page) }, query)
+  try {
+    await origin.state.loadKnowledgeBases()
+    await vue.nextTick()
+    let previousDepth = 1
+    for (const depth of [2, 10, 30]) {
+      for (let page = previousDepth; page < depth; page++) await origin.state.loadMoreDocuments()
+      previousDepth = depth
+      await origin.state.navigateReader({ left: { kb: 'kb', id: 'doc' }, source: { kind: 'document' } }, 'drawer')
+      const snapshot = origin.captured.at(-1)!
+      assert.equal(snapshot.pages, depth)
+      for (const mode of ['valid', 'changed', 'forbidden', 'expired'] as const) {
+        if (depth !== 10 && mode !== 'valid') continue
+        const requests: number[] = []
+        const candidate = mode === 'expired' && snapshot.listWindow
+          ? { ...snapshot, listWindow: { ...snapshot.listWindow, loadedAt: 1 } }
+          : snapshot
+        const returned = mountSetup({
+          overview: async (_scope: string, page: number) => {
+            requests.push(page)
+            if (page === depth && requests.length === 2 && mode === 'forbidden') throw { $httpStatus: 403 }
+            const result = payload(page)
+            if (page === depth && mode === 'changed') result.documents[0]!.document_id = 'replacement'
+            return result
+          },
+        }, query, undefined, candidate)
+        try {
+          await returned.mount()
+          await new Promise<void>(resolve => setImmediate(resolve))
+          if (mode === 'forbidden') {
+            assert.deepEqual(requests, [1, depth])
+            assert.deepEqual(returned.state.allDocuments.value, [])
+          } else {
+            const sequence = Array.from({ length: depth }, (_, i) => i + 1)
+            assert.deepEqual(requests, mode === 'valid' ? [1, depth] : mode === 'changed' ? [1, depth, ...sequence.slice(1)] : sequence)
+            assert.equal(returned.state.allDocuments.value.length, 35 * depth)
+            assert.equal(returned.state.nextDocumentPage.value, depth + 1)
+          }
+        } finally { returned.stop() }
+      }
+    }
   } finally { origin.stop() }
 })
 
