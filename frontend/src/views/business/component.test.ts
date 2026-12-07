@@ -52,7 +52,7 @@ function mountSetup(
   const readerApi = {}
   new Function('require', 'exports', readerApiCode)((id: string) => modules[id], readerApi)
   modules['../document-reader/readerApi'] = readerApi
-  const state = scope.run(() => new Function('require', 'defineProps', 'defineEmits', 'defineExpose', 'setInterval', 'clearInterval', 'window', 'exports', `${code}\nreturn {kb,detail,pending,canWrite,perform,beginWrite,confirmWrite,resetScope,loadTitles,loadRecords,loadAuthority,loadKBs,titles,records,error,authorityError,feedbackTab,queryDocument,queryResult,queryRelated,correctionSource,correctionSourceLoading,correctionSourceError,loadCorrectionSource, recordReaderEntries, readRecord, openRecord, readerState, restoreReaderState};`)(
+  const state = scope.run(() => new Function('require', 'defineProps', 'defineEmits', 'defineExpose', 'setInterval', 'clearInterval', 'window', 'exports', `${code}\nreturn {kb,detail,pending,canWrite,perform,beginWrite,confirmWrite,resetScope,loadTitles,loadRecords,loadAuthority,loadKBs,titles,records,error,authorityError,feedbackTab,queryDocument,queryResult,queryRelated,correctionSource,correctionSourceLoading,correctionSourceError,loadCorrectionSource, recordReaderEntries, readRecord, openRecord, readerState, restoreReaderState, queryError, queryWarning};`)(
     (id: string) => modules[id], () => props, () => (...args: unknown[]) => events.push(args), () => {}, () => 0, () => {}, { addEventListener() {}, removeEventListener() {} }, {},
   ))
   return { state, events, guards, props, overviewCalls: () => overviewCalls, stop: () => scope.stop() }
@@ -69,6 +69,37 @@ function mountRelation(document: string, rows = async (_id: string) => [suppleme
   }, related: async () => [] }, {}, { section: 'associations', scope: 'kb-a', document: { id: document, title: document } },
   undefined, {}, { getKnowledgeDetails: read })
 }
+
+test('relation review labels resolve target_inactive instead of exposing the raw key', () => {
+  const label = model.relationReviewLabel('target_inactive', translate)
+  assert.equal(label, '关联目标已不是当前有效版本')
+  assert.ok(!label.includes('relationReview.'))
+})
+
+test('a historical document relation query warns instead of reporting a record conflict', async () => {
+  const view = mountSetup({ list: async () => [], related: async () => { throw { $httpStatus: 409 } } },
+    {}, { section: 'associations', scope: 'kb-a', document: { id: 'old-b', title: 'old-b' } })
+  try {
+    view.state.kb.value = 'kb-a'; await vue.nextTick()
+    view.state.queryDocument.value = 'old-b'
+    await view.state.queryRelated()
+    assert.equal(view.state.queryWarning.value, true)
+    assert.equal(view.state.queryError.value, translate('workbench.businessView.relationQueryUnavailable'))
+    assert.notEqual(view.state.queryError.value, translate('workbench.businessErrors.conflict'))
+  } finally { view.stop() }
+})
+
+test('a manual relation query and record writes keep the 409 conflict message', async () => {
+  assert.equal(model.businessError({ $httpStatus: 409 }, translate), translate('workbench.businessErrors.conflict'))
+  const view = mountSetup({ list: async () => [], related: async () => { throw { $httpStatus: 409 } } }, {}, { section: 'associations' })
+  try {
+    view.state.kb.value = 'kb-a'; await vue.nextTick()
+    view.state.queryDocument.value = 'doc-a'
+    await view.state.queryRelated()
+    assert.equal(view.state.queryWarning.value, false)
+    assert.equal(view.state.queryError.value, translate('workbench.businessErrors.conflict'))
+  } finally { view.stop() }
+})
 
 for (const endpoint of ['notice-a', 'policy-b']) test(`supplement evidence retains A → B version order when opened from ${endpoint}`, async () => {
   const view = mountRelation(endpoint)

@@ -23,7 +23,7 @@
       <section v-if="kind==='relation'" class="relation-query" :aria-labelledby="relationQueryID">
         <h2 :id="relationQueryID" ref="queryHeading" tabindex="-1" class="sr-only">{{ document ? $t('workbench.businessView.readingNote') : $t('workbench.businessView.relationQuery') }}</h2>
         <div v-if="querying" role="status" class="wb-loading"><t-loading size="small" :loading="true" /> <span>{{ $t('workbench.businessView.checkingRelations') }}</span></div>
-        <t-alert v-if="queryError" theme="error">{{ queryError }}</t-alert>
+        <t-alert v-if="queryError" :theme="queryWarning ? 'warning' : 'error'">{{ queryError }}</t-alert>
         <div v-if="queryResult" class="relation-query-results">
           <p role="status">{{ document ? $t('workbench.businessView.notesCount', { n: visibleQueryRows.length }) : docName(queryDocument, queryScope||kb) + ' · ' + $t('workbench.businessView.relationCount', { n: visibleQueryRows.length }) }}</p>
           <div v-if="visibleQueryRows.length" class="relation-results">
@@ -514,7 +514,7 @@ const approvalPin=computed(()=>{
   return detail.value?.citation_chunks?.find(chunk=>chunk.chunk_id===pin?.chunk_id && chunk.content_hash===pin?.content_hash)
 })
 const clauseDecision=ref(''),clauseDecisionNote=ref('')
-const queryOpen=ref(false),queryDocument=ref(''),queryScope=ref(''),queryResult=ref<api.RelatedDocument[]>(),queryError=ref(''),querying=ref(false)
+const queryOpen=ref(false),queryDocument=ref(''),queryScope=ref(''),queryResult=ref<api.RelatedDocument[]>(),queryError=ref(''),queryWarning=ref(false),querying=ref(false)
 const crossTitles=ref(new Map<string,string>())
 const docKey=(scope:string,id:string)=>scope+'\u0000'+id
 const queryHeading=ref<HTMLElement>(),relationQueryID=useId(),expandedRelation=ref('')
@@ -787,6 +787,7 @@ function clearRelatedResult(){
   queryResult.value=undefined
   expandedRelation.value=''
   queryError.value=''
+  queryWarning.value=false
   querying.value=false
 }
 async function queryRelated(){
@@ -796,6 +797,7 @@ async function queryRelated(){
   const title=loadTitles([id],scope)
   querying.value=true
   queryError.value=''
+  queryWarning.value=false
   queryResult.value=undefined
   expandedRelation.value=''
   try{
@@ -811,7 +813,10 @@ async function queryRelated(){
     }
     await Promise.all([...byScope].map(([rowScope,docs])=>loadTitles(docs,rowScope)))
   }catch(e){
-    if(queryFence.current(token))queryError.value=businessError(e)
+    if(queryFence.current(token)){
+      queryWarning.value=!!props.document&&httpStatus(e)===409
+      queryError.value=queryWarning.value?t('workbench.businessView.relationQueryUnavailable'):businessError(e)
+    }
   }finally{
     await title
     if(queryFence.current(token))querying.value=false

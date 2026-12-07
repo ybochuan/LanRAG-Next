@@ -105,7 +105,7 @@ export const relationChoices = [
 export const associationQueryKeys = ['relationDocument','relationKB','relationType','relationStatus','relationEndpoint','relationPage'] as const
 export const relationReviewLabels: Record<string, string> = {
   source_version_changed: '源文档版本已变化', target_version_changed: '目标文档版本已变化',
-  source_inactive: '源文档当前未生效', target_inactive: '目标文档当前未生效',
+  source_inactive: '源文档当前未生效', target_inactive: '关联目标已不是当前有效版本',
   source_expired: '源文档已过有效期', target_expired: '目标文档已过有效期',
   source_not_yet_effective: '源文档尚未到生效时间', target_not_yet_effective: '目标文档尚未到生效时间',
   source_unavailable: '暂无法核验源文档', target_unavailable: '暂无法核验目标文档',

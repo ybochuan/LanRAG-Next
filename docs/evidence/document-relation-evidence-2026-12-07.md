@@ -1,6 +1,6 @@
 # 文档关联的当前文件与依据版本
 
-2026-12-07 在 Windows `D:\LanRAG-Next` 实施。分支为 `sync/v0.9.1`，`git rev-parse HEAD` 为 `56fd02b7348b8304f25b074153df85a8c04714db`，`git describe --tags --always` 为 `batch6-172-g56fd02b73`。本轮开始时工作区已有未提交改动（六语 locale、`BusinessView.vue`、`DocumentReaderView.vue`、两份定向测试、`TASK_BACKLOG.md` 和本文件），均已保留；验收轮未改前端源码，只修改本文件、把候选 Web 部署到 Lite 安装目录，并在验收库补最小样本。第一轮前端改动随本轮一并核对并单独提交，未推送。
+2026-12-07 在 Windows `D:\LanRAG-Next` 实施。分支为 `sync/v0.9.1`，`git rev-parse HEAD` 为 `56fd02b7348b8304f25b074153df85a8c04714db`，`git describe --tags --always` 为 `batch6-172-g56fd02b73`。本轮开始时工作区已有未提交改动（六语 locale、`BusinessView.vue`、`DocumentReaderView.vue`、两份定向测试、`TASK_BACKLOG.md` 和本文件），均已保留；首轮验收未改前端源码，只修改本文件、把候选 Web 部署到 Lite 安装目录，并在验收库补最小样本。第一轮前端改动随本轮一并核对并单独提交（`9a58f0920`），未推送。22:20 起按 m00762 做了后续修复，修改六语 locale、`BusinessView.vue`、`model.ts` 和 `component.test.ts`，未改全局 i18n，尚未提交。
 
 ## 源码映射与改动
 
@@ -129,8 +129,20 @@ GET /api/v1/knowledge-bases/468bdeb9-67f6-4211-98b6-7919ccde7bda/lifecycle/busin
 - 在阅读中心切换到 B 位，URL 与 A 端完全相同，仍显示同一固定版本和同一提示；正文仍不含新文档。
 - B 端：从工作台点击 `REL-20261207-B-manual-old` 行，抽屉标题即该旧文档、状态「已替代」、最近同步 2026/12/7 21:50:26；没有打开 `f3bec13f...`。进入「关联关系」后出现「记录或业务条件已改变，请重新载入。」提示，但列表仍显示同一条记录；点「相关」打开详情，记录编号、版本、两端固定版本与 A 端一致；再点「查看关联依据版本」仍进入上述同一 URL 和同一提示。
 - 结论：A/B 两端实际进入同一条记录，固定版本仍指 B 旧版；旧版正文不可读时提示清楚，未偷换新版；工作台按原文档 ID 打开 B 旧，不跳到新发布文档。实机点验通过。
-- 既有缺陷一：记录详情的 `target_inactive` 警告显示原始 key `workbench.businessLabels.relationReview.target_inactive`。六语 locale 中该键以扁平形式 `"relationReview.target_inactive"` 放在 `businessLabels` 下，`frontend/src/i18n/index.ts` 的 `createI18n` 未启用 `flatJson`，`frontend/src/views/business/model.ts:68-70` 和 `BusinessView.vue:152` 按点号路径取词条，vue-i18n 将点号当分隔符。该扁平结构在 `HEAD:frontend/src/i18n/locales/zh-CN.ts` 已存在（HEAD 第 10767 行），不是本轮改动引入；本轮记录为既有 i18n 缺陷，未顺手修改。
-- 既有缺陷二：B 端打开关系页签时，`GET /api/v1/knowledge-bases/468bdeb9.../lifecycle/business/related?document_id=94f24275...` 返回 HTTP 409，而带 `state=workbench-relations&page=1&page_size=20&id=` 的列表请求返回 200，记录详情请求返回 200；UI 显示上述「记录或业务条件已改变」提示，但仍保留列表和可打开详情。该 409 的来源与提示时机待后续解释，未用探针替代，也未在本轮修复。
+- 既有缺陷一（已在 22:20 后续修复）：记录详情的 `target_inactive` 警告曾显示原始 key `workbench.businessLabels.relationReview.target_inactive`。原因是六语 locale 中该键以扁平形式 `"relationReview.target_inactive"` 放在 `businessLabels` 下，`frontend/src/i18n/index.ts` 的 `createI18n` 未启用 `flatJson`，`frontend/src/views/business/model.ts:68-70` 和 `BusinessView.vue:152` 按点号路径取词条，vue-i18n 将点号当分隔符。该扁平结构在 `HEAD:frontend/src/i18n/locales/zh-CN.ts` 已存在（HEAD 第 10767 行），不是本轮改动引入。
+- 既有缺陷二（已在 22:20 后续修复）：B 端打开关系页签时，`GET /api/v1/knowledge-bases/468bdeb9.../lifecycle/business/related?document_id=94f24275...` 返回 HTTP 409，而带 `state=workbench-relations&page=1&page_size=20&id=` 的列表请求返回 200，记录详情请求返回 200；UI 显示上述「记录或业务条件已改变」提示，但仍保留列表和可打开详情。
+
+### 翻译与 409 提示修复（22:20–22:33）
+
+- 翻译修复：六个 locale 把 14 个扁平 `"relationReview.*"` 词条改为嵌套 `relationReview: { ... }`；`target_inactive` 的 zh-CN 文案为「关联目标已不是当前有效版本」，其余五语为对应译文。`frontend/src/views/business/model.ts` 的回退文案同步改为该中文。`frontend/src/views/business/component.test.ts` 新增 `relation review labels resolve target_inactive instead of exposing the raw key`，断言 `relationReviewLabel('target_inactive', translate)` 返回该文案且不含 `relationReview.`。
+- 409 定位：B 旧文档抽屉的 `BusinessView.vue` `loadDocumentReadingRelations()` 用 `props.document.id` 调 `queryRelated()`，最终请求 `GET .../business/related?document_id=94f24275...`。`extensions/business/related.go` 的 `QueryRelatedWithin` 先 `s.verify`，`extensions/business/service.go:132-149` 的检索策略排除非 active 文档后返回 `ErrConflict`，`extensions/management/server.go:215` 映射为 409 `revision_conflict`。记录列表请求不经过同一校验，因此仍返回 200；旧 UI 把所有 409 统一渲染为「记录或业务条件已改变，请重新载入。」，造成记录打不开的错觉。
+- 409 修复：`BusinessView.vue` 增加 `queryWarning`；仅当 `props.document` 存在且 `httpStatus(e)===409` 时，把内嵌文档当前关联查询显示为 warning，文案为 `workbench.businessView.relationQueryUnavailable`；手动关系查询（无 `props.document`）与记录写操作仍使用 `businessError`，409 仍显示冲突提示。`clearRelatedResult` 和 `queryRelated` 开始时重置该标记。
+- 六语文案：zh-CN「当前关联查询不可用：该文档可能已不是有效版本，或关联条件已变化；下方仍保留按固定版本登记的关系记录。」；zh-TW、en-US、ja-JP、ko-KR、ru-RU 为对应译文，键集一致。
+- 自动化：`npm.cmd test -- src/views/business/component.test.ts` 29/29 通过（新增 2 条：历史文档 409 显示 warning 而非 conflict；手动查询与记录写仍显示 conflict）；`npm.cmd run check-i18n` 16/16；`npm.cmd run type-check` 退出 0；`EDITION=lite npm.cmd run build -- --outDir D:/LanRAG-Next/tmp/relation-evidence-20261207-223000/web` 通过（1m37s）。
+- 构建与部署：新入口 `index.html` 4809 bytes、SHA-256 `923ad0d30ee83eb0c9942de9b1a6d875bd7269dceefb328cfd0bffef35404482`；`BusinessView-CzSWKmyp.js`；`config.js` 仍 543 bytes、`5e9ad03a...`。安装目录 `resources\web` 已覆盖，部署前备份 `resources/web.relation-backup-20261207-223000`；安装 `config.js` 仍为 635 bytes、`85053dd6...`，未变。Core `http://127.0.0.1:59354` 的 `GET /` 返回同一 4809 bytes 与 `923ad0d3...`。
+- 复点（隔离 headless Chrome，加载 Core 提供的安装目录同一产物）：B 旧 `REL-20261207-B-manual-old` 抽屉「关联关系」显示「当前关联查询不可用：该文档可能已不是有效版本，或关联条件已变化；下方仍保留按固定版本登记的关系记录。」，不再显示「记录或业务条件已改变，请重新载入。」；仍显示「关联记录 本页 1 项」及记录行。记录详情显示「关联目标已不是当前有效版本」，不再出现 `relationReview.target_inactive`；记录编号 `89659e1e...`、版本 2、固定版本 `3df82...`／`e7cfa...` 均在。点「查看关联依据版本」进入与首轮完全相同的 reader URL，显示「仅有历史记录，无法核验此版本的原件。」，正文无 `f3bec13f...` 或 `AgentRAG revision`，未跳新版。页面已加载 `BusinessView-CzSWKmyp.js`。
+- 复点截图：`tmp/ui-B-relations-warning-fixed.png`、`tmp/ui-B-relation-fixed.png`、`tmp/ui-B-evidence-fixed.png`。这些截图仅辅助人工核对，不作为替代请求记录／ID 的证据。
+- 说明：复点用隔离 Chrome 加载 Core 提供的安装目录产物，不是 Lite WebView 窗口；未做全页面回归。该修复尚未提交。
 
 ## 结论
 
@@ -141,6 +153,7 @@ GET /api/v1/knowledge-bases/468bdeb9-67f6-4211-98b6-7919ccde7bda/lifecycle/busin
 - 当前工作台入口按原文档 ID 打开旧 B，不把旧 ID 当作「跳到最新版」。
 - 实机界面点验：A、B 两端进入同一记录和同一对固定版本；旧正文提示不可读，未跳新版；B 旧行抽屉仍为旧文档。
 - 主库和其他知识库未动；未删除旧原件；第一轮改动单独提交，未推送。候选 Web 与备份保留。
+- 22:20 后续修复：`target_inactive` 已显示为「关联目标已不是当前有效版本」；B 端历史文档的当前关联查询 409 改为 warning，记录列表与固定版本详情保留；复点未跳新版。该修复尚未提交。
 
 ## 限制与待验
 
@@ -149,5 +162,5 @@ GET /api/v1/knowledge-bases/468bdeb9-67f6-4211-98b6-7919ccde7bda/lifecycle/busin
 3. 按用户要求未把逐步截图作为证据；实机点验使用隔离 headless Chrome 点击 A、B 两端和 B 旧行，记录 DOM 文本、URL 与网络状态。未做全页面回归或其他知识库的界面回归。
 4. 旧原件未物理删除；「不可用」指生命周期 superseded 与关系 `target_inactive`。若需验证物理删除后的行为，未执行。
 5. 部署后未重跑前端全量测试；自动化结果来自部署前同一源码的构建与测试。
-6. 关系详情 `target_inactive` 警告显示原始 i18n key `workbench.businessLabels.relationReview.target_inactive`。六语 locale 的键以扁平形式放在 `businessLabels` 下，`createI18n` 未启用 `flatJson`；该结构在 HEAD 已存在，属既有 i18n 缺陷，本轮未修复。
-7. B 端关系页签出现 `GET .../business/related?document_id=94f24275...` 返回 409、带 `state=workbench-relations` 的列表返回 200 的差异；UI 显示「记录或业务条件已改变，请重新载入。」但仍保留记录并可打开详情。409 的来源和提示时机待后续解释，本轮未修复。
+6. `target_inactive` 原始 key 已在 22:20 后续修复：六语改为嵌套 `relationReview`，构建 `923ad0d3...` 并部署；B 旧详情已复点为「关联目标已不是当前有效版本」。本轮未重跑前端全量测试。
+7. B 端历史文档的当前关联查询仍由后端返回 409；前端仅把该内嵌查询显示为 warning，未改变后端契约，也未把历史文档的当前关联查询改为空列表。记录列表和固定版本详情仍可读。
