@@ -1,0 +1,115 @@
+From 2bb781eb6a25bc48c0d5b52d1d7ee259d8996a90 Mon Sep 17 00:00:00 2001
+From: wei <104672881+shengzhaowei@users.noreply.github.com>
+Date: Sat, 5 Dec 2026 20:08:23 +0800
+Subject: [PATCH] fix(searchutil): sort merged image info by URL before
+ marshaling (#6124)
+
+---
+ internal/searchutil/imageinfo.go           | 20 +++++++++
+ internal/searchutil/imageinfo_sort_test.go | 52 ++++++++++++++++++++++
+ 2 files changed, 72 insertions(+)
+ create mode 100644 internal/searchutil/imageinfo_sort_test.go
+
+diff --git a/internal/searchutil/imageinfo.go b/internal/searchutil/imageinfo.go
+index 0d229b656ea..3087034f6be 100644
+--- a/internal/searchutil/imageinfo.go
++++ b/internal/searchutil/imageinfo.go
+@@ -209,6 +209,11 @@ func collectChildEvidence(
+ 		for _, info := range agg.byURL {
+ 			merged = append(merged, info)
+ 		}
++		// Map iteration order is random; sort so the merged JSON is
++		// byte-identical for the same set of images on every call.
++		sort.Slice(merged, func(i, j int) bool {
++			return imageInfoSortKey(merged[i]) < imageInfoSortKey(merged[j])
++		})
+ 		data, err := json.Marshal(merged)
+ 		if err != nil {
+ 			continue
+@@ -331,6 +336,16 @@ func withPageQuotes(locators types.SourceLocators, pages map[int]string) types.S
+ 	return out
+ }
+ 
++// imageInfoSortKey is the stable identity of an image entry: URL, falling
++// back to OriginalURL. Both merge sites sort by it before marshaling so the
++// output array order does not depend on Go map iteration order.
++func imageInfoSortKey(info types.ImageInfo) string {
++	if info.URL != "" {
++		return info.URL
++	}
++	return info.OriginalURL
++}
++
+ // MergeImageInfoJSON combines per-chunk image_info JSON strings (from
+ // CollectImageInfoByChunkIDs) into a single JSON array, deduplicating by URL.
+ func MergeImageInfoJSON(perChunk map[string]string) string {
+@@ -358,6 +373,11 @@ func MergeImageInfoJSON(perChunk map[string]string) string {
+ 	if len(all) == 0 {
+ 		return ""
+ 	}
++	// perChunk is a map, so append order is random; sort so the merged JSON
++	// is byte-identical for the same set of images on every call.
++	sort.Slice(all, func(i, j int) bool {
++		return imageInfoSortKey(all[i]) < imageInfoSortKey(all[j])
++	})
+ 	data, err := json.Marshal(all)
+ 	if err != nil {
+ 		return ""
+diff --git a/internal/searchutil/imageinfo_sort_test.go b/internal/searchutil/imageinfo_sort_test.go
+new file mode 100644
+index 00000000000..a01d8861cd0
+--- /dev/null
++++ b/internal/searchutil/imageinfo_sort_test.go
+@@ -0,0 +1,52 @@
++package searchutil
++
++import (
++	"context"
++	"testing"
++
++	"github.com/Tencent/WeKnora/internal/types"
++)
++
++// MergeImageInfoJSON iterates a map of per-chunk JSON, and
++// collectChildEvidence iterates a map keyed by URL, so without sorting the
++// merged array order changed from call to call.
++func TestMergeImageInfoJSON_IsDeterministicAndSorted(t *testing.T) {
++	perChunk := map[string]string{
++		"c1": imageInfoJSON(t, types.ImageInfo{URL: "c.png", Caption: "third"}),
++		"c2": imageInfoJSON(t, types.ImageInfo{URL: "a.png", Caption: "first"}),
++		"c3": imageInfoJSON(t, types.ImageInfo{URL: "b.png", Caption: "second"}),
++	}
++	want := imageInfoJSON(t,
++		types.ImageInfo{URL: "a.png", Caption: "first"},
++		types.ImageInfo{URL: "b.png", Caption: "second"},
++		types.ImageInfo{URL: "c.png", Caption: "third"},
++	)
++
++	for i := 0; i < 50; i++ {
++		if got := MergeImageInfoJSON(perChunk); got != want {
++			t.Fatalf("call %d: got %s, want %s", i, got, want)
++		}
++	}
++}
++
++func TestCollectImageInfoByChunkIDs_MergedOrderIsDeterministic(t *testing.T) {
++	repo := childrenByParentRepo{byParent: map[string][]*types.Chunk{
++		"text-1": {
++			imageChild("ocr-1", "text-1", types.ChunkTypeImageOCR, "c.png", true),
++			imageChild("ocr-2", "text-1", types.ChunkTypeImageOCR, "a.png", true),
++			imageChild("ocr-3", "text-1", types.ChunkTypeImageOCR, "b.png", true),
++		},
++	}}
++	want := imageInfoJSON(t,
++		types.ImageInfo{URL: "a.png", Caption: "a screenshot"},
++		types.ImageInfo{URL: "b.png", Caption: "a screenshot"},
++		types.ImageInfo{URL: "c.png", Caption: "a screenshot"},
++	)
++
++	for i := 0; i < 50; i++ {
++		got := CollectImageInfoByChunkIDs(context.Background(), repo, 1, []string{"text-1"})
++		if got["text-1"] != want {
++			t.Fatalf("call %d: got %s, want %s", i, got["text-1"], want)
++		}
++	}
++}

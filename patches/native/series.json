@@ -201,6 +201,28 @@
         ],
         "sha256": "f4176b0c4d0f56b4b2bb8c17bf5c8d9897406c32d8fd0c72870ef5a337641702",
         "tree_sha256": "45258f5e09e1eb9c3a86b1e0cf55e1eda4960feeaabfc76274b056d9f21efaec"
+      },
+      {
+        "id": "NATIVE-IMAGE-REPEATED-LINKS",
+        "file": "0014-searchutil-repeated-images.patch",
+        "source": "3f24ee545df86c76f49d596d9e357a243181f1b4",
+        "owner": "Core image evidence",
+        "tests": [
+          "./internal/searchutil"
+        ],
+        "sha256": "817487fbff084b361b39c74a3a6e1f51ee06664124268a69a191d0b30079eb3e",
+        "tree_sha256": "b35789942a9d91fe89c6e4cf6e003e24f6aa801c060a8b82e6bffcb333d8990f"
+      },
+      {
+        "id": "NATIVE-IMAGE-STABLE-ORDER",
+        "file": "0015-searchutil-stable-image-order.patch",
+        "source": "2bb781eb6a25bc48c0d5b52d1d7ee259d8996a90",
+        "owner": "Core image evidence",
+        "tests": [
+          "./internal/searchutil"
+        ],
+        "sha256": "41be5a8bd69f2ac3b0c3833144d0df98aa724a6aa70c02bfc065c92aaf79abd2",
+        "tree_sha256": "bb00290b8476cff1d2930c1e5ee86d1cf435290330e350f1c27242539e29d9a7"
       }
     ]
   }

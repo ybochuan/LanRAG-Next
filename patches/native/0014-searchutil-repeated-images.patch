@@ -1,0 +1,226 @@
+From 3f24ee545df86c76f49d596d9e357a243181f1b4 Mon Sep 17 00:00:00 2001
+From: wei <104672881+shengzhaowei@users.noreply.github.com>
+Date: Sat, 5 Dec 2026 20:08:10 +0800
+Subject: [PATCH] fix(searchutil): enrich repeated images without rescanning
+ injected blocks (#6122)
+
+---
+ internal/searchutil/imageinfo.go      | 65 +++++++++++++++++------
+ internal/searchutil/imageinfo_test.go | 75 +++++++++++++++++++++++++++
+ 2 files changed, 123 insertions(+), 17 deletions(-)
+ create mode 100644 internal/searchutil/imageinfo_test.go
+
+diff --git a/internal/searchutil/imageinfo.go b/internal/searchutil/imageinfo.go
+index 2de46e4f37e..0d229b656ea 100644
+--- a/internal/searchutil/imageinfo.go
++++ b/internal/searchutil/imageinfo.go
+@@ -407,6 +407,29 @@ func ClearImageInfoTextMatchingBody(imageInfoJSON, recognized, chunkType string)
+ 	return marshalImageInfos(infos)
+ }
+ 
++// contentReplacement is one splice located against the original content:
++// [start, end) is the matched Markdown image link, text is its replacement.
++type contentReplacement struct {
++	start, end int
++	text       string
++}
++
++// spliceReplacements applies replacements in one right-to-left pass, so
++// earlier offsets stay valid and an inserted block is never rescanned.
++// That matters here because a replacement quotes the matched text itself —
++// EnrichContentWithImageInfo embeds it in <image_original>, the caption
++// variants keep it verbatim — so strings.Replace on the evolving string
++// would hit the copy inside the first inserted block when the same image
++// link repeats, nesting the second block inside the first. This is the same
++// rule EnrichContentWithImageInfoForChat already follows.
++func spliceReplacements(content string, replacements []contentReplacement) string {
++	sort.Slice(replacements, func(i, j int) bool { return replacements[i].start > replacements[j].start })
++	for _, r := range replacements {
++		content = content[:r.start] + r.text + content[r.end:]
++	}
++	return content
++}
++
+ // EnrichContentWithImageInfo embeds image info as XML tags into text content.
+ // Inline Markdown image links get wrapped in <image> with <image_caption> / <image_ocr>;
+ // images not found in content are appended as <image> blocks.
+@@ -429,26 +452,28 @@ func EnrichContentWithImageInfo(content string, imageInfoJSON string) string {
+ 		}
+ 	}
+ 
+-	matches := MarkdownImageRegex.FindAllStringSubmatch(content, -1)
++	locs := MarkdownImageRegex.FindAllStringSubmatchIndex(content, -1)
+ 	processedURLs := make(map[string]bool)
++	var replacements []contentReplacement
+ 
+-	for _, match := range matches {
+-		if len(match) < 3 {
++	for _, loc := range locs {
++		if len(loc) < 6 || loc[4] < 0 {
+ 			continue
+ 		}
+-		imgURL := match[2]
++		imgURL := content[loc[4]:loc[5]]
+ 		processedURLs[imgURL] = true
+ 
+ 		imgInfo, found := imageInfoMap[imgURL]
+ 		var b strings.Builder
+ 		b.WriteString(fmt.Sprintf("<image url=\"%s\">\n", imgURL))
+-		b.WriteString(fmt.Sprintf("<image_original>%s</image_original>\n", match[0]))
++		fmt.Fprintf(&b, "<image_original>%s</image_original>\n", content[loc[0]:loc[1]])
+ 		if found && imgInfo != nil {
+ 			b.WriteString(BuildImageInfoXML(imgInfo))
+ 		}
+ 		b.WriteString("</image>")
+-		content = strings.Replace(content, match[0], b.String(), 1)
++		replacements = append(replacements, contentReplacement{start: loc[0], end: loc[1], text: b.String()})
+ 	}
++	content = spliceReplacements(content, replacements)
+ 
+ 	var extras []string
+ 	for _, imgInfo := range imageInfos {
+@@ -645,22 +670,25 @@ func EnrichContentCaptionOnly(content string, imageInfoJSON string) string {
+ 		}
+ 	}
+ 
+-	matches := MarkdownImageRegex.FindAllStringSubmatch(content, -1)
++	locs := MarkdownImageRegex.FindAllStringSubmatchIndex(content, -1)
+ 	processedURLs := make(map[string]bool)
++	var replacements []contentReplacement
+ 
+-	for _, match := range matches {
+-		if len(match) < 3 {
++	for _, loc := range locs {
++		if len(loc) < 6 || loc[4] < 0 {
+ 			continue
+ 		}
+-		imgURL := match[2]
++		imgURL := content[loc[4]:loc[5]]
+ 		processedURLs[imgURL] = true
+ 
+ 		imgInfo, found := imageInfoMap[imgURL]
+ 		if found && imgInfo != nil && imgInfo.Caption != "" {
+-			replacement := match[0] + "\n" + fmt.Sprintf("<image_caption>%s</image_caption>", imgInfo.Caption)
+-			content = strings.Replace(content, match[0], replacement, 1)
++			replacement := content[loc[0]:loc[1]] + "\n" +
++				fmt.Sprintf("<image_caption>%s</image_caption>", imgInfo.Caption)
++			replacements = append(replacements, contentReplacement{start: loc[0], end: loc[1], text: replacement})
+ 		}
+ 	}
++	content = spliceReplacements(content, replacements)
+ 
+ 	var extras []string
+ 	for _, imgInfo := range imageInfos {
+@@ -705,14 +733,15 @@ func EnrichContentCaptionAndOCR(content string, imageInfoJSON string) string {
+ 		}
+ 	}
+ 
+-	matches := MarkdownImageRegex.FindAllStringSubmatch(content, -1)
++	locs := MarkdownImageRegex.FindAllStringSubmatchIndex(content, -1)
+ 	processedURLs := make(map[string]bool)
++	var replacements []contentReplacement
+ 
+-	for _, match := range matches {
+-		if len(match) < 3 {
++	for _, loc := range locs {
++		if len(loc) < 6 || loc[4] < 0 {
+ 			continue
+ 		}
+-		imgURL := match[2]
++		imgURL := content[loc[4]:loc[5]]
+ 		processedURLs[imgURL] = true
+ 
+ 		imgInfo, found := imageInfoMap[imgURL]
+@@ -723,8 +752,10 @@ func EnrichContentCaptionAndOCR(content string, imageInfoJSON string) string {
+ 		if appended == "" {
+ 			continue
+ 		}
+-		content = strings.Replace(content, match[0], match[0]+"\n"+appended, 1)
++		replacement := content[loc[0]:loc[1]] + "\n" + appended
++		replacements = append(replacements, contentReplacement{start: loc[0], end: loc[1], text: replacement})
+ 	}
++	content = spliceReplacements(content, replacements)
+ 
+ 	var extras []string
+ 	for _, imgInfo := range imageInfos {
+diff --git a/internal/searchutil/imageinfo_test.go b/internal/searchutil/imageinfo_test.go
+new file mode 100644
+index 00000000000..4b95b6d6159
+--- /dev/null
++++ b/internal/searchutil/imageinfo_test.go
+@@ -0,0 +1,75 @@
++package searchutil
++
++import (
++	"strings"
++	"testing"
++
++	"github.com/Tencent/WeKnora/internal/types"
++)
++
++// A repeated Markdown image link used to be enriched by strings.Replace on
++// the evolving string. The inserted block quotes the link itself (in
++// <image_original>, or verbatim in the caption variants), so the second
++// replacement hit the copy inside the first block and nested the XML.
++func TestEnrichContentWithImageInfo_RepeatedImageGetsOneBlockEach(t *testing.T) {
++	info := types.ImageInfo{URL: "u.png", Caption: "cap", OCRText: "ocr text"}
++	content := "before ![a](u.png) middle ![a](u.png) after"
++
++	got := EnrichContentWithImageInfo(content, imageInfoJSON(t, info))
++
++	if n := strings.Count(got, "<image "); n != 2 {
++		t.Errorf("expected exactly 2 <image> blocks, got %d:\n%s", n, got)
++	}
++	if n := strings.Count(got, "<image_original>![a](u.png)</image_original>"); n != 2 {
++		t.Errorf("expected 2 <image_original> copies, got %d:\n%s", n, got)
++	}
++	if n := strings.Count(got, "<image_caption>cap</image_caption>"); n != 2 {
++		t.Errorf("expected 2 captions, got %d:\n%s", n, got)
++	}
++	if n := strings.Count(got, "<image_ocr>ocr text</image_ocr>"); n != 2 {
++		t.Errorf("expected 2 OCR blocks, got %d:\n%s", n, got)
++	}
++	if strings.Contains(got, "<image_original><image") {
++		t.Errorf("second block nested inside the first <image_original>:\n%s", got)
++	}
++	if !strings.HasPrefix(got, "before ") || !strings.HasSuffix(got, " after") {
++		t.Errorf("surrounding text was not preserved:\n%s", got)
++	}
++}
++
++func TestEnrichContentCaptionOnly_RepeatedImageGetsOneCaptionEach(t *testing.T) {
++	info := types.ImageInfo{URL: "u.png", Caption: "cap", OCRText: "ocr text"}
++	content := "![a](u.png) and ![a](u.png)"
++
++	got := EnrichContentCaptionOnly(content, imageInfoJSON(t, info))
++
++	if n := strings.Count(got, "![a](u.png)"); n != 2 {
++		t.Errorf("expected the link itself twice, got %d:\n%s", n, got)
++	}
++	// Adjacency matters: on the old strings.Replace loop the second caption
++	// landed after the first link, leaving the second link bare, while the
++	// plain caption count still read 2.
++	if n := strings.Count(got, "![a](u.png)\n<image_caption>cap</image_caption>"); n != 2 {
++		t.Errorf("expected each link immediately followed by its caption (2), got %d:\n%s", n, got)
++	}
++	if strings.Contains(got, "ocr text") {
++		t.Errorf("caption-only output must not contain OCR text:\n%s", got)
++	}
++}
++
++func TestEnrichContentCaptionAndOCR_RepeatedImageGetsOneBlockEach(t *testing.T) {
++	info := types.ImageInfo{URL: "u.png", Caption: "cap", OCRText: "ocr text"}
++	content := "![a](u.png) and ![a](u.png)"
++
++	got := EnrichContentCaptionAndOCR(content, imageInfoJSON(t, info))
++
++	if n := strings.Count(got, "![a](u.png)"); n != 2 {
++		t.Errorf("expected the link itself twice, got %d:\n%s", n, got)
++	}
++	// Adjacency matters, as in the caption-only case: the old loop stacked
++	// both blocks after the first link and left the second link bare.
++	want := "![a](u.png)\n<image_caption>cap</image_caption>\n<image_ocr>ocr text</image_ocr>"
++	if n := strings.Count(got, want); n != 2 {
++		t.Errorf("expected each link immediately followed by its caption+OCR block (2), got %d:\n%s", n, got)
++	}
++}
