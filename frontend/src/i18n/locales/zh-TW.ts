@@ -10873,6 +10873,18 @@ pendingDraft: "請先完成或放棄目前編輯，再開啟閱讀中心。",
       "historyBlockNeedsReview": "有文件已失效、正在受其他治理限制，或來源版本已變更，請複核後再處理。",
       "confirmActionBody": "確認{action}？",
     },
+    "unlinkedMentions": {
+      "title": "未建立關聯的提及",
+      "loading": "正在核對正文…",
+      "available_only": "僅核對了可用正文。",
+      "incomplete": "未完成核對。",
+      "ambiguous_title": "目標標題在知識庫中重複，無法按標題核對。",
+      "no_identifier": "目標文件沒有可核對的完整文號或標題。",
+      "empty": "已核對的正文中未發現未建立關聯的提及。",
+      "document_number": "符合完整文號",
+      "title_match": "符合唯一完整標題",
+      "open": "開啟來源"
+    },
     "businessView": {
       "refreshList": "重新整理清單",
       "collapseForm": "收起表單",

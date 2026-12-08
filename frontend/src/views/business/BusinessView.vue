@@ -50,6 +50,7 @@
           <t-empty v-else class="empty" :description="document ? $t('workbench.businessView.noExpandable') : $t('workbench.businessView.noEffective')" />
         </div>
       </section>
+      <UnlinkedMentions v-if="kind==='relation' && mentionTarget" :kb="kb" :document-id="mentionTarget" :disabled="writeLocked" @read="emit('read',$event)" />
       <t-dialog v-if="kind==='relation' && !document" v-model:visible="queryOpen" :header="$t('workbench.businessView.relationQuery')" width="520px" :footer="false" :close-on-overlay-click="true" attach="body">
         <div class="relation-query-dialog">
           <DocumentPicker :key="kb" :model-value="queryDocument" :kb="kb" :label="$t('workbench.businessView.queryDocument')" :selected-title="docName(queryDocument, queryScope||kb)" searchable @update:model-value="selectQueryDocument" />
@@ -300,6 +301,7 @@ import CreateForm from './CreateForm.vue'
 import BinaryRevisionPanel from './BinaryRevisionPanel.vue'
 import DocumentPicker from './DocumentPicker.vue'
 import ReadingRelationPreview from './ReadingRelationPreview.vue'
+import UnlinkedMentions from './UnlinkedMentions.vue'
 import { moveTabFocus, requestFence } from '../lifecycle/model'
 import type { BusinessReaderState, ReaderSource, WorkbenchReaderRequest } from '@/stores/documentReader'
 import { readerID, readerKey, type ReaderDocument } from '../document-reader/model'
@@ -515,6 +517,7 @@ const approvalPin=computed(()=>{
 })
 const clauseDecision=ref(''),clauseDecisionNote=ref('')
 const queryOpen=ref(false),queryDocument=ref(''),queryScope=ref(''),queryResult=ref<api.RelatedDocument[]>(),queryError=ref(''),queryWarning=ref(false),querying=ref(false)
+const mentionTarget=computed(()=>props.document?.id || (queryDocument.value && (!queryScope.value || queryScope.value===kb.value) ? queryDocument.value : relationFilters.value.documentId))
 const crossTitles=ref(new Map<string,string>())
 const docKey=(scope:string,id:string)=>scope+'\u0000'+id
 const queryHeading=ref<HTMLElement>(),relationQueryID=useId(),expandedRelation=ref('')

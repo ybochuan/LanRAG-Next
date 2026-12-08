@@ -10883,6 +10883,18 @@ pendingDraft: "Finish or discard the current edits before opening the reader.",
       "historyBlockNeedsReview": "A document is stale, subject to another governance restriction, or its source version changed. Review before proceeding.",
       "confirmActionBody": "Confirm {action}?",
     },
+    "unlinkedMentions": {
+      "title": "Unlinked mentions",
+      "loading": "Checking document text…",
+      "available_only": "Only available document text was checked.",
+      "incomplete": "The check did not finish.",
+      "ambiguous_title": "This title is shared by more than one document in the library.",
+      "no_identifier": "The target has no complete document number or title to check.",
+      "empty": "No unlinked mentions were found in the text checked.",
+      "document_number": "Matched the full document number",
+      "title_match": "Matched a unique full title",
+      "open": "Open source"
+    },
     "businessView": {
       "refreshList": "Refresh list",
       "collapseForm": "Collapse form",

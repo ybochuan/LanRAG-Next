@@ -299,14 +299,8 @@ func (s *Service) List(ctx context.Context, scopeScope Command) ([]map[string]an
 	if s == nil || s.db == nil {
 		return nil, ErrUnavailable
 	}
-	if c.Page == 0 {
-		c.Page = 1
-	}
-	if c.PageSize == 0 {
-		c.PageSize = 20
-	}
-	if c.Page < 1 || c.Page > 10000 || c.PageSize < 1 || c.PageSize > 20 {
-		return nil, ErrInvalid
+	if err := c.normalizeListPage(); err != nil {
+		return nil, err
 	}
 	if c.Payload.DocumentID != "" && !validID(c.Payload.DocumentID) {
 		return nil, ErrInvalid
@@ -398,6 +392,19 @@ OR (json_extract(details,'$.record_kind')='split_batch' AND EXISTS (
 		return nil
 	})
 	return out, e
+}
+
+func (c *Command) normalizeListPage() error {
+	if c.Page == 0 {
+		c.Page = 1
+	}
+	if c.PageSize == 0 {
+		c.PageSize = 20
+	}
+	if c.Page < 1 || c.Page > 10000 || c.PageSize < 1 || c.PageSize > 20 {
+		return ErrInvalid
+	}
+	return nil
 }
 
 // Attachment links are system records; their presence is not a claim that

@@ -1,6 +1,7 @@
 import { get, post, put } from '@/utils/request'
 import { batchQueryKnowledge, getKnowledgeDetailsCon } from '@/api/knowledge-base'
 import { cached, cacheKey, invalidateCache } from './requestCache'
+import type { SourceLocateRequest } from '@/utils/sourceLocator'
 import type { FamilyActivity, SuggestionPolicy } from './families'
 
 export type BusinessKind = 'relation' | 'feedback' | 'guidance' | 'revision'
@@ -177,6 +178,35 @@ export const documentActivity = (kb:string, doc:string, page:number) =>
   unwrap<FamilyActivity[]>(get(`${base(kb)}related?${new URLSearchParams({
     state:'workbench-activity',document_id:doc,page:String(page),page_size:'20',
   })}`))
+export interface UnlinkedMention extends ClauseAnchor {
+  document_id: string
+  title: string
+  excerpt: string
+  match: 'document_number' | 'title'
+  file_hash?: string
+  source_locators?: unknown
+}
+export interface UnlinkedMentionPage {
+  items: UnlinkedMention[]
+  total?: number
+  coverage: 'complete' | 'available_only' | 'incomplete' | 'ambiguous_title' | 'no_identifier'
+}
+export async function unlinkedMentions(kb: string, doc: string, page: number, signal: AbortSignal) {
+  const query = new URLSearchParams({ state: 'workbench-unlinked-mentions', document_id: doc, page: String(page), page_size: '20' })
+  type WireMention = Omit<UnlinkedMention, 'title' | 'excerpt' | 'source_locators'> & { evidence: string }
+  const result = await unwrap<Omit<UnlinkedMentionPage, 'items'> & { items: WireMention[] }>(get(`${base(kb)}related?${query}`, { signal }))
+  if (!Array.isArray(result.items) || !['complete', 'available_only', 'incomplete', 'ambiguous_title', 'no_identifier'].includes(result.coverage))
+    throw new Error('business_unavailable')
+  const prefix = 'data:application/json;base64,'
+  const items = result.items.map(({ evidence, ...item }): UnlinkedMention => {
+    if (typeof evidence !== 'string' || !evidence.startsWith(prefix)) throw new Error('business_unavailable')
+    const bytes = Uint8Array.from(atob(evidence.slice(prefix.length)), byte => byte.charCodeAt(0))
+    const value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
+    if (typeof value?.title !== 'string' || typeof value?.excerpt !== 'string' || !value.excerpt) throw new Error('business_unavailable')
+    return { ...item, title: value.title, excerpt: value.excerpt, source_locators: value.source_locators }
+  })
+  return { ...result, items }
+}
 export const write = async (kb: string, action: BusinessAction | FamilyAction, body: BusinessBody) => {
   const result = await unwrap<BusinessResult>(put(`${base(kb)}${action}`, body))
   invalidateCache('document-picker-active')
@@ -244,6 +274,13 @@ export async function clauseEvidence(kb: string, document: string, expected: Cla
   const chunk = await unwrap<ClauseChunk>(get(`/api/v1/chunks/by-id/${encodeURIComponent(expected.chunk_id)}`))
   if (chunk.id !== expected.chunk_id || chunk.knowledge_base_id !== kb || chunk.knowledge_id !== document || typeof chunk.content !== 'string') return
   if ((await clauseAnchor(chunk)).content_hash === expected.content_hash) return chunk.content
+}
+
+export async function verifiedMentionLocation(mention: UnlinkedMention): Promise<SourceLocateRequest | undefined> {
+  if (!mention.file_hash || !mention.source_locators) return
+  const { parseSourceLocators } = await import('@/utils/sourceLocator')
+  const locators = parseSourceLocators(mention.source_locators).filter(locator => locator.source_hash === mention.file_hash)
+  if (locators.length) return { locators, quotes: [mention.excerpt], token: Date.now() }
 }
 
 export async function documentTitle(kb: string, id: string): Promise<string> {

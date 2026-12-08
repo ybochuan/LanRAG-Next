@@ -133,6 +133,10 @@ func (s *Server) executeBusiness(ctx context.Context, r Request) (any, error) {
 	case "rendition_bind":
 		return s.renditions.Bind(ctx, c.Scope, c.Payload.DocumentID, c.ID)
 	case "related":
+		if r.State == "workbench-unlinked-mentions" {
+			c.Payload.DocumentID = r.DocumentID
+			return b.UnlinkedMentions(ctx, c, s.nativeDB)
+		}
 		if r.State == "workbench-activity" {
 			c.Payload.DocumentID = r.DocumentID
 			return b.DocumentActivity(ctx, c)

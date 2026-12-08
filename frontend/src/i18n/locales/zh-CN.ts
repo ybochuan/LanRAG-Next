@@ -10876,6 +10876,18 @@ pendingDraft: "请先完成或放弃当前编辑，再打开阅读中心。",
       "historyBlockNeedsReview": "有文档已失效、正在受其他治理限制，或来源版本已改变，请复核后再处理。",
       "confirmActionBody": "确认{action}？",
     },
+    "unlinkedMentions": {
+      "title": "未关联提及",
+      "loading": "正在核对正文…",
+      "available_only": "仅核对了可用正文。",
+      "incomplete": "未完成核对。",
+      "ambiguous_title": "目标标题在库内重名，无法按标题核对。",
+      "no_identifier": "目标文档没有可核对的完整文号或标题。",
+      "empty": "已核对的正文中未发现未关联提及。",
+      "document_number": "命中完整文号",
+      "title_match": "命中唯一完整标题",
+      "open": "打开来源"
+    },
     "businessView": {
       "refreshList": "刷新列表",
       "collapseForm": "收起表单",

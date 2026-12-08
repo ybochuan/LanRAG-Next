@@ -10877,6 +10877,18 @@ pendingDraft: "읽기 센터를 열기 전에 현재 편집을 완료하거나 �
       "historyBlockNeedsReview": "문서가 만료되었거나 다른 거버넌스 제한을 받고 있거나 원본 버전이 변경되었습니다. 확인 후 처리하십시오.",
       "confirmActionBody": "{action}을(를) 확인하시겠습니까?",
     },
+    "unlinkedMentions": {
+      "title": "연결되지 않은 언급",
+      "loading": "문서 본문을 확인하는 중…",
+      "available_only": "확인할 수 있는 본문만 검사했습니다.",
+      "incomplete": "확인을 완료하지 못했습니다.",
+      "ambiguous_title": "지식 베이스에 같은 제목의 문서가 여러 개 있습니다.",
+      "no_identifier": "대상 문서에 확인할 수 있는 전체 문서 번호나 제목이 없습니다.",
+      "empty": "확인한 본문에서 연결되지 않은 언급을 찾지 못했습니다.",
+      "document_number": "전체 문서 번호 일치",
+      "title_match": "고유한 전체 제목 일치",
+      "open": "출처 열기"
+    },
     "businessView": {
       "refreshList": "목록 새로고침",
       "collapseForm": "양식 접기",

@@ -10877,6 +10877,18 @@ pendingDraft: "リーダーを開く前に、現在の編集を完了するか�
       "historyBlockNeedsReview": "文書が失効しているか、他のガバナンス制限を受けているか、ソース版が変わっています。確認してから処理してください。",
       "confirmActionBody": "{action}を確認しますか？",
     },
+    "unlinkedMentions": {
+      "title": "関連付けられていない言及",
+      "loading": "文書の本文を確認しています…",
+      "available_only": "利用可能な本文のみを確認しました。",
+      "incomplete": "確認を完了できませんでした。",
+      "ambiguous_title": "ナレッジベース内に同じタイトルの文書が複数あります。",
+      "no_identifier": "対象文書に確認可能な完全な文書番号またはタイトルがありません。",
+      "empty": "確認した本文には関連付けられていない言及が見つかりませんでした。",
+      "document_number": "完全な文書番号が一致",
+      "title_match": "一意の完全なタイトルが一致",
+      "open": "参照元を開く"
+    },
     "businessView": {
       "refreshList": "一覧を更新",
       "collapseForm": "フォームを閉じる",

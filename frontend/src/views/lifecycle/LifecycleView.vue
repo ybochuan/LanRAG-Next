@@ -1170,7 +1170,7 @@ async function navigateReader(request:WorkbenchReaderRequest,area:WorkbenchRetur
  try{
   // Put the return token on the originating entry so native Back restores the same snapshot.
   router.options.history.replace(path,{readerReturn:id})
-  const failure=await router.push({...readerRoute(request.left,request.right,request.view),state:{readerOrigin:id}})
+  const failure=await router.push({...readerRoute(request.left,request.right,request.view),state:{readerOrigin:id,...(request.citation?{readerCitation:request.citation}:{})}})
   if(failure)readerSession.discardWorkbench(id)
  }catch{
   readerSession.discardWorkbench(id)

@@ -36,6 +36,7 @@ export interface WorkbenchReaderRequest {
   right?: ReaderDocument
   view?: ReaderIntent['view']
   source: ReaderSource
+  citation?: string
 }
 
 export interface FamilyReaderState {
