@@ -63,6 +63,8 @@ export default {
     noHistory: "조회할 수 있는 이력이나 출처 기록이 없습니다.",
     returnSource: "출처 페이지로 돌아가기",
     split: "비교 창 너비 조절",
+    panelOwner: "A 패널 · {title}",
+    closePanel: "사이드 패널 접기",
 currentFamilyContext: "현재 문서 패밀리 정보",
 partialData: "일부 정보를 확인하지 못했습니다.",
 attachmentsVersionUnavailable: "이 버전의 첨부 파일은 확인할 수 없습니다.",

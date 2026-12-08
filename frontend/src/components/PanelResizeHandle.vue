@@ -3,7 +3,7 @@
     role="separator" aria-orientation="vertical" :aria-label="label" tabindex="0"
     :aria-valuenow="value" :aria-valuemin="min" :aria-valuemax="max"
     @pointerdown="start" @pointermove="move" @pointerup="finish" @pointercancel="finish"
-    @lostpointercapture="finish" @keydown="onKeydown">
+    @lostpointercapture="finish" @blur="finish()" @keydown="onKeydown">
     <span class="panel-resize-handle__grip" aria-hidden="true" />
   </div>
 </template>
@@ -74,6 +74,12 @@ onBeforeUnmount(() => finish())
   touch-action: none;
   outline: none;
 
+  &:focus-visible {
+    outline: 2px solid var(--td-brand-color);
+    outline-offset: 2px;
+    border-radius: var(--td-radius-default);
+  }
+
   &--left { left: 0; --grip-offset: -12px; }
   &--right { right: 0; --grip-offset: 12px; }
 
@@ -110,6 +116,21 @@ onBeforeUnmount(() => finish())
 
   &.is-dragging &__grip {
     background: color-mix(in srgb, var(--td-text-color-secondary) 42%, transparent);
+  }
+
+  // Reduced motion keeps the visible hover and focus affordance but drops the
+  // grip's slide-in and its transition.
+  @media (prefers-reduced-motion: reduce) {
+    &__grip {
+      transition: none;
+      transform: translateX(var(--grip-offset));
+    }
+
+    &:hover &__grip,
+    &:focus-visible &__grip,
+    &.is-dragging &__grip {
+      transform: translateX(var(--grip-offset));
+    }
   }
 }
 </style>

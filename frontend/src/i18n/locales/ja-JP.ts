@@ -63,6 +63,8 @@ export default {
     noHistory: "利用できる履歴や出典記録がありません。",
     returnSource: "参照元のページに戻る",
     split: "比較ペインの幅を調整",
+    panelOwner: "A ペイン · {title}",
+    closePanel: "サイドパネルを折りたたむ",
 currentFamilyContext: "現在の文書ファミリー情報",
 partialData: "一部の情報を確認できませんでした。",
 attachmentsVersionUnavailable: "この版の添付ファイルは確認できません。",

@@ -63,6 +63,8 @@ export default {
     noHistory: "暂无可查看的历史或来源记录。",
     returnSource: "返回来源页面",
     split: "调整对照窗格宽度",
+    panelOwner: "A 侧文档 · {title}",
+    closePanel: "收起侧栏",
 currentFamilyContext: "当前文档族信息",
 partialData: "部分信息未能核验。",
 attachmentsVersionUnavailable: "无法核验该版本的附件。",

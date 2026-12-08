@@ -10,6 +10,7 @@ import type * as readerApi from './readerApi'
 import * as governanceDisplay from '../../utils/governanceDisplay'
 import * as tagDisplay from '../../utils/tagDisplay'
 import * as readerRelations from './readerRelations'
+import * as readerLayout from './readerLayout'
 import { relationSentence } from '../business/model'
 
 const currentDoc = { kb: 'library', id: 'parent' }
@@ -50,7 +51,7 @@ function runComponent<T>(name: string, exposed: string, props: object, modules: 
   const session = vue.reactive({ scope: 'tenant-A' })
   const events: unknown[][] = []
   const require = moduleLoader({
-    vue, './model': model,
+    vue, './model': model, './readerLayout': readerLayout,
     '@/api/modelSupervisor': { isPackagedDesktop: () => false },
     'vue-i18n': { useI18n: () => ({ t: (key: string) => key, locale: vue.ref('en-US') }) },
     '@/stores/documentReader': { useDocumentReaderStore: () => session },
@@ -408,6 +409,22 @@ test('reader picker keeps actions beside the document field instead of in an emp
   assert.match(source, /grid-template-areas:\s*'kb keyword document actions'/)
   assert.match(source, /'document document actions'/)
   assert.match(source, /\.reader-tab-title\s*\{[^}]*max-width:\s*32em/)
+})
+
+test('the reader names the open action and keeps the side panel owned by pane A', () => {
+  const source = readFileSync(new URL('./DocumentReaderView.vue', import.meta.url), 'utf8')
+  assert.match(source, /<t-button theme="primary" :disabled="!selection" @click="openSelection\(false\)">\{\{ \$t\('reader\.open'\) \}\}<\/t-button>/)
+  assert.doesNotMatch(source, /shape="square" :disabled="!selection"/)
+  assert.match(source, /class="reader-panel-owner"/)
+  assert.match(source, /reader\.panelOwner/)
+  assert.match(source, /reader\.closePanel/)
+  assert.match(source, /<ReaderHistory v-if="panel === 'history' \|\| panel === 'sources'" :doc="left"/)
+  assert.match(source, /<t-radio-button value="A" :title="leftTitle">A<span class="reader-sr-only">/)
+  assert.match(source, /<t-radio-button value="B" :title="rightTitle">B<span class="reader-sr-only">/)
+  assert.match(source, /<ReaderPane v-show="!right \|\| !narrow \|\| activeSide === 'A'"/)
+  assert.match(source, /<ReaderPane v-show="!narrow \|\| activeSide === 'B'"/)
+  assert.match(source, /readerNarrow\(pageWidth\.value, !!panel\.value, narrow\.value\)/)
+  assert.doesNotMatch(source, /contentRect\.width < 940/)
 })
 
 test('replacement history labels the comparison as current files and opens document IDs', () => {

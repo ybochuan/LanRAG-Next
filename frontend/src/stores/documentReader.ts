@@ -127,7 +127,7 @@ export const useDocumentReaderStore = defineStore('document-reader', () => {
 
   function name(doc: ReaderDocument, title: string) {
     const key = readerKey(doc)
-    tabs.value = tabs.value.map(tab => readerKey(tab.doc) === key ? { doc, title } : tab)
+    tabs.value = tabs.value.some(tab => readerKey(tab.doc) === key) ? tabs.value.map(tab => readerKey(tab.doc) === key ? { doc, title } : tab) : [...tabs.value, { doc, title }].slice(-12)
   }
 
   function close(doc: ReaderDocument) {

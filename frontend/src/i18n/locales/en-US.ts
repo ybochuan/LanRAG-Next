@@ -63,6 +63,8 @@ export default {
     noHistory: "No viewable history or source records are available.",
     returnSource: "Back to source page",
     split: "Adjust comparison pane widths",
+    panelOwner: "Pane A · {title}",
+    closePanel: "Collapse sidebar",
 currentFamilyContext: "Current family information",
 partialData: "Some information could not be checked.",
 attachmentsVersionUnavailable: "Attachments for this version cannot be verified.",

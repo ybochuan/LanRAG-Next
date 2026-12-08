@@ -63,6 +63,8 @@ export default {
     noHistory: "暫無可查看的歷史或來源紀錄。",
     returnSource: "返回來源頁面",
     split: "調整對照窗格寬度",
+    panelOwner: "A 側文件 · {title}",
+    closePanel: "收合側欄",
 currentFamilyContext: "目前文件族資訊",
 partialData: "部分資訊未能核驗。",
 attachmentsVersionUnavailable: "無法核驗該版本的附件。",

@@ -63,6 +63,8 @@ export default {
     noHistory: "Доступных записей об истории или источниках нет.",
     returnSource: "Вернуться на страницу источника",
     split: "Изменить ширину панелей сравнения",
+    panelOwner: "Панель A · {title}",
+    closePanel: "Свернуть боковую панель",
 currentFamilyContext: "Сведения о текущем семействе документов",
 partialData: "Часть сведений не удалось проверить.",
 attachmentsVersionUnavailable: "Вложения этой версии проверить нельзя.",
