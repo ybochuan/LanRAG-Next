@@ -396,7 +396,8 @@ router.beforeEach(async (to, from, next) => {
 
   if (to.name === 'documents' && to.query.view === 'lineage' && isPackagedDesktop()) {
     const tenant = authStore.effectiveTenantId
-    const target = await resolveLiteLineageLink(to.query, getKnowledgeDetails)
+    const current = typeof from.query.kb === 'string' ? from.query.kb : ''
+    const target = await resolveLiteLineageLink(to.query, getKnowledgeDetails, current)
     if (tenant !== authStore.effectiveTenantId || !authStore.isLoggedIn) {
       next(false)
       return

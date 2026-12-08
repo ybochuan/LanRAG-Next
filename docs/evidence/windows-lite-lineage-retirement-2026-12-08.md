@@ -54,3 +54,14 @@ Web 产物共 695 个文件，清单哈希 `6f44048a1069a6e0abd1520e1e82693fe9e6
 ## 未验事项
 
 当前安装版的原生 WebView2 未点验；真实文件的原句精确定位未在 Windows 上用真实文档复核；独立 Web／Docker 部署未验证。以上三项留待下一次对应环境验收，本轮不宣称已覆盖。
+
+## 遗留收口（2026-12-09）
+
+| 项 | 处理 |
+| --- | --- |
+| 工作台模板兜底 | `LifecycleView.vue` 的 `LineageView` 分支补 `!isLiteProduct`，与工作台 tab 过滤、详情页判定形成双保险。 |
+| 旧链接无库参数 | `resolveLiteLineageLink` 增加 `currentKB` 参数：链接未带 `kb` 时沿用工作台当前库；文档不属于该库、不可读或不存在时仍回工作台，不跨库跳转。`router/index.ts` 传入 `from.query.kb`。 |
+| 接口产品门禁 | 不加。同一个打包 Host 必须同时服务非 Lite 开关（`probe.py:320` 翻转 `LANRAG_LITE_PRODUCT` 后仍断言 `.lineage-page` 与 `lineage_graph` 200），产品边界由 Web 构建决定，服务端无法在不推翻该证据的前提下识别产品。 |
+| Lite 包内图 chunk | 不排除。同一理由：Lite 包内翻转开关必须仍能渲染 `LineageView`。实测 `LineageView-BPx23r94.js` 344,332 B 加 CSS 4,765 B，约占 456,831,918 B 安装包的 0.08%。若要瘦身，需先把非 Lite 验证迁到标准构建，另开一轮候选。 |
+
+验证：`npm test -- src/router/documentLocations.test.ts src/views/lifecycle/component.test.ts src/views/business/component.test.ts src/views/families/component.test.ts src/views/document-reader/readerEvidence.test.ts` 退出 0，123 通过（新增无库参数三例）；`npm run type-check` 退出 0；`npm run check-i18n` 16 通过；`EDITION=lite npm run build -- --outDir ../tmp/lineage-followup-20261209/web` 退出 0。候选探针未重跑，安装版未变。

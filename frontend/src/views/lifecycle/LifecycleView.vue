@@ -27,7 +27,7 @@
    </div>
    <section v-if="workspaceView" id="panel-workspace" role="tabpanel" :aria-labelledby="'tab-workspace-'+workspaceView">
     <FamilyWorkspace v-if="workspaceView==='families'" ref="mainFamily" :key="kb" :scope="kb" :can-write="data?.can_write" :reader-return="mainReturn?.mainFamily" :reader-source="mainSource" @changed="loadAll" @locked="viewLocked=$event" @read="navigateReader($event,'main')" />
-    <LineageView v-else-if="workspaceView==='lineage'" :key="kb+String(route.query.mode)+String(route.query.node||route.query.id)" :scope="kb" @open="openWorkspaceDocument" @correction="openVersionCorrections" />
+    <LineageView v-else-if="!isLiteProduct && workspaceView==='lineage'" :key="kb+String(route.query.mode)+String(route.query.node||route.query.id)" :scope="kb" @open="openWorkspaceDocument" @correction="openVersionCorrections" />
     <GovernanceHealthPanel v-else-if="workspaceView==='governance-health'" :key="kb" :scope="kb" :can-write="data?.can_write" />
     <template v-else-if="workspaceView==='feedback-materials'">
      <div class="feedback-tabs" role="tablist" :aria-label="$t('workbench.workspace.feedbackMaterials')" @keydown="moveTabFocus">

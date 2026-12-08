@@ -32,3 +32,19 @@ test('unscoped, unrooted or ambiguous graph bookmarks do not probe for a documen
     assert.deepEqual(target, { name: 'documents', query: { kb: query.kb || '' }, replace: true })
   }
 })
+
+test('a bookmark without a library stays inside the library the workbench already shows', async () => {
+  const reads: string[] = []
+  const same = await resolveLiteLineageLink({ node: 'policy' }, async id => {
+    reads.push(id)
+    return { success: true, data: { id, knowledge_base_id: 'library' } }
+  }, 'library')
+  assert.deepEqual(reads, ['policy'])
+  assert.deepEqual(same, { name: 'documents', query: { kb: 'library', view: 'associations', relationEndpoint: 'policy', relationDocument: 'policy' }, replace: true })
+
+  const foreign = await resolveLiteLineageLink({ node: 'policy' }, async id => ({ success: true, data: { id, knowledge_base_id: 'other' } }), 'library')
+  assert.deepEqual(foreign, { name: 'documents', query: { kb: 'library' }, replace: true })
+
+  const denied = await resolveLiteLineageLink({ node: 'policy' }, async () => { throw { $httpStatus: 403 } }, 'library')
+  assert.deepEqual(denied, { name: 'documents', query: { kb: 'library' }, replace: true })
+})

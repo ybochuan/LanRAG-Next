@@ -4,8 +4,9 @@ export function nativeKnowledgeLocation(kb: string, document?: string) {
   return { name: 'knowledgeBaseDetail', params: { kbId: kb }, query: document ? { knowledge_id: document } : {} } as const
 }
 
-export async function resolveLiteLineageLink(query: Partial<LocationQuery>, readDocument: (encodedID: string) => Promise<unknown>) {
-  const kb = typeof query.kb === 'string' ? query.kb : ''
+export async function resolveLiteLineageLink(query: Partial<LocationQuery>, readDocument: (encodedID: string) => Promise<unknown>, currentKB = '') {
+  // A bookmark without a library stays in the library the workbench already shows.
+  const kb = typeof query.kb === 'string' ? query.kb : currentKB
   const fallback = { name: 'documents', query: { kb }, replace: true }
   // Old graph routes use node or id for the root, which may be a version node.
   const document = query.node ?? query.id
