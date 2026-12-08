@@ -85,6 +85,26 @@ async function unwrap<T>(request: Promise<unknown>): Promise<T> {
 }
 export const list = (kb: string, kind: BusinessKind, page = 1, id = '', state = '') =>
   unwrap<BusinessRecord[]>(get(`${base(kb)}${kind}_list?${new URLSearchParams({page:String(page),page_size:'20',id,...(state?{state}:{})})}`))
+export interface RevisionImpact {
+  relation_id: string
+  document_id: string
+  document_title: string
+  edge_type: string
+  direction: 'outgoing'
+  basis_document_id: string
+  basis_title: string
+  basis_version_id: string
+  replacement_document_id: string
+  replacement_title: string
+  replacement_version_id: string
+  review_reason: 'basis_version_changed'
+}
+export async function revisionImpact(kb: string, page: number, pageSize: number) {
+  const query = new URLSearchParams({ state: 'workbench-revision-impact', page: String(page), page_size: String(pageSize) })
+  const result = await unwrap<{ items: RevisionImpact[]; total: number }>(get(`${base(kb)}relation_list?${query}`))
+  if (!Array.isArray(result.items) || !Number.isSafeInteger(result.total)) throw new Error('business_unavailable')
+  return result
+}
 export type CorrectionState = 'active' | 'all' | 'withdrawn' | 'superseded' | 'inactive'
 export interface CorrectionDocumentSummary {
   knowledge_base_id: string

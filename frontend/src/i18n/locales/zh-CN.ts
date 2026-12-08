@@ -9993,6 +9993,17 @@ pendingDraft: "请先完成或放弃当前编辑，再打开阅读中心。",
     "actionReview": "调整复核日期",
     "actionAttachment": "确认附件"
   },
+    "revisionImpact": {
+      "title": "换版影响",
+      "description": "检查仍固定引用已被正式替代版本的关系。",
+      "changed": "依据版本已变化",
+      "outgoing": "{source} → {target}（{relation}）",
+      "oldBasis": "旧依据版本 {document} · {version}",
+      "replacement": "替代版本 {document} · {version}",
+      "reason": "此关系仍指向旧版，需检查新版是否改变引用依据。",
+      "open": "查看原关系",
+      "error": "无法加载换版影响清单。"
+    },
     "reviews": {
       "title": "待办事项",
       "desc": "集中处理附件名称与正文引用确认，以及到期文档复核。",

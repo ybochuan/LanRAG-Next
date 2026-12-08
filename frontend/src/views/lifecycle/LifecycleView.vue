@@ -265,10 +265,18 @@
             <article v-for="item in queue.items" :key="item.key" class="task-item">
              <div class="task-item-main">
               <div class="task-item-title"><strong>{{ item.title }}</strong><t-tag variant="light" size="small" :theme="item.statusTheme">{{ item.status }}</t-tag></div>
-              <small>{{ $t('workbench.tasks.id') }}: {{ item.id }}<template v-if="item.time"> · {{ $t('workbench.tasks.time') }}: {{ item.time }}</template></small>
-              <small>{{ $t('workbench.tasks.actions') }}: <template v-if="item.actions.length">{{ item.actions.join(' · ') }}</template><template v-else>{{ $t('workbench.tasks.noActions') }}</template></small>
+              <template v-if="item.impact">
+               <small>{{ $t('workbench.revisionImpact.outgoing', { source: item.title, target: item.impact.basis_title || item.impact.basis_document_id, relation: edgeLabel(item.impact.edge_type, t) }) }}</small>
+               <small>{{ $t('workbench.revisionImpact.oldBasis', { document: item.impact.basis_title || item.impact.basis_document_id, version: item.impact.basis_version_id }) }}</small>
+               <small>{{ $t('workbench.revisionImpact.replacement', { document: item.impact.replacement_title || item.impact.replacement_document_id, version: item.impact.replacement_version_id }) }}</small>
+               <small>{{ $t('workbench.revisionImpact.reason') }}</small>
+              </template>
+              <template v-else>
+               <small>{{ $t('workbench.tasks.id') }}: {{ item.id }}<template v-if="item.time"> · {{ $t('workbench.tasks.time') }}: {{ item.time }}</template></small>
+               <small>{{ $t('workbench.tasks.actions') }}: <template v-if="item.actions.length">{{ item.actions.join(' · ') }}</template><template v-else>{{ $t('workbench.tasks.noActions') }}</template></small>
+              </template>
              </div>
-             <t-button variant="outline" size="small" @click="openTaskRecord(queue.key,item)">{{ $t('workbench.tasks.open') }}</t-button>
+             <t-button variant="outline" size="small" @click="openTaskRecord(queue.key,item)">{{ $t(item.impact ? 'workbench.revisionImpact.open' : 'workbench.tasks.open') }}</t-button>
             </article>
            </div>
            <div class="task-pager">
@@ -398,11 +406,11 @@ import { computed, defineAsyncComponent, nextTick, onMounted, onBeforeUnmount, r
 import { MessagePlugin } from 'tdesign-vue-next'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { documentActivity, documentTitle, list as listBusiness, type BusinessAction, type BusinessRecord } from '@/api/business'
+import { documentActivity, documentTitle, list as listBusiness, revisionImpact, type BusinessAction, type BusinessRecord, type RevisionImpact } from '@/api/business'
 import type { FamilyActivity } from '@/api/families'
 import { loadLineageGraph } from '@/api/lineage'
 import { correctionRoute } from '../feedback/model'
-import { actionLabel, actionsFor, httpStatus, shortID, statusLabel } from '../business/model'
+import { actionLabel, actionsFor, edgeLabel, httpStatus, shortID, statusLabel } from '../business/model'
 import { getKnowledgeDetails, listKnowledgeBases } from '@/api/knowledge-base'
 import * as api from '@/api/lifecycle'
 import { detailLifecycleState, verifiedLifecycleState } from '@/utils/governanceDisplay'
@@ -644,7 +652,7 @@ const cleanupActionCount=computed(()=>{
 const cleanupFilter=ref<api.CleanupStatus|''>('')
 const cleanupFilterOptions=[{label:t('workbench.cleanup.filterAll'),value:''},...(['awaiting_confirmation','failed','pending_cleanup','held'] as const).map(value=>({label:cleanupStatusLabel(value),value}))]
 const reviewSort=ref<'asc'|'desc'>('asc')
-type TaskSectionKey='attachments'|'reviews'|'cleanup'|'feedback'|'revisions'
+type TaskSectionKey='attachments'|'reviews'|TaskQueueKey
 const collapsedTaskSections=ref<Set<TaskSectionKey>>(new Set())
 const isTaskSectionCollapsed=(key:TaskSectionKey)=>collapsedTaskSections.value.has(key)
 function toggleTaskSection(key:TaskSectionKey){
@@ -658,16 +666,17 @@ const sortedReviewItems=computed(()=>[...reviewItems.value].sort((a,b)=>{
   const cmp=left<right?-1:left>right?1:String(a.alert_id).localeCompare(String(b.alert_id))
   return reviewSort.value==='asc'?cmp:-cmp
 }))
-type TaskQueueKey='cleanup'|'feedback'|'revisions'
-interface TaskQueueCard{key:string;title:string;status:string;statusTheme:string;id:string;time:string;actions:string[];recordId:string}
+type TaskQueueKey='cleanup'|'feedback'|'revisions'|'revision-impact'
+interface TaskQueueCard{key:string;title:string;status:string;statusTheme:string;id:string;time:string;actions:string[];recordId:string;impact?:RevisionImpact}
 interface TaskQueueView{key:TaskQueueKey;titleKey:string;descKey:string;icon:string;page:number;loading:boolean;error:string;hasMore:boolean;total:number;items:TaskQueueCard[]}
 const taskPageSize=20
 const taskCleanupItems=ref<api.CleanupTask[]>([]),taskCleanupTotal=ref(0),taskCleanupPage=ref(1),taskCleanupLoading=ref(false),taskCleanupError=ref('')
 const taskFeedbackItems=ref<BusinessRecord[]>([]),taskFeedbackPage=ref(1),taskFeedbackHasMore=ref(false),taskFeedbackLoading=ref(false),taskFeedbackError=ref('')
 const taskRevisionItems=ref<BusinessRecord[]>([]),taskRevisionPage=ref(1),taskRevisionHasMore=ref(false),taskRevisionLoading=ref(false),taskRevisionError=ref('')
-const taskCleanupFence=requestFence(),taskFeedbackFence=requestFence(),taskRevisionFence=requestFence()
+const revisionImpactItems=ref<RevisionImpact[]>([]),revisionImpactTotal=ref(0),revisionImpactPage=ref(1),revisionImpactLoading=ref(false),revisionImpactError=ref('')
+const taskCleanupFence=requestFence(),taskFeedbackFence=requestFence(),taskRevisionFence=requestFence(),revisionImpactFence=requestFence()
 const taskQueuesLoaded=ref(false)
-const taskBusy=computed(()=>reviewBusy.value||taskCleanupLoading.value||taskFeedbackLoading.value||taskRevisionLoading.value)
+const taskBusy=computed(()=>reviewBusy.value||taskCleanupLoading.value||taskFeedbackLoading.value||taskRevisionLoading.value||revisionImpactLoading.value)
 function taskStatusTheme(status:string){return ({pending_review:'warning',needs_evidence:'warning',received:'primary',approved:'primary',publishing:'primary',publish_failed:'danger',indexed:'warning',active:'success',published:'success',rejected:'danger',quarantined:'danger',withdrawn:'default',superseded:'default'} as Record<string,string>)[status]||'default'}
 function taskExcerpt(value?:string){const line=(value||'').split('\n').map(item=>item.trim()).find(Boolean);return line?line.slice(0,80):''}
 function cleanupTaskActions(task:api.CleanupTask){
@@ -682,6 +691,11 @@ const taskQueues=computed<TaskQueueView[]>(()=>[
  {key:'cleanup',titleKey:'workbench.tasks.groups.cleanup',descKey:'workbench.tasks.cleanupDesc',icon:'delete',page:taskCleanupPage.value,loading:taskCleanupLoading.value,error:taskCleanupError.value,hasMore:taskCleanupPage.value*taskPageSize<taskCleanupTotal.value,total:taskCleanupTotal.value,items:taskCleanupItems.value.map(task=>({key:task.document_id,title:task.title||task.document_id,status:cleanupStatusLabel(task.effective_status),statusTheme:cleanupStatusTheme(task.effective_status),id:shortID(task.document_id),time:task.cleanup_due_at?date(task.cleanup_due_at):'',actions:cleanupTaskActions(task),recordId:task.document_id}))},
  {key:'feedback',titleKey:'workbench.tasks.groups.feedback',descKey:'workbench.tasks.feedbackDesc',icon:'chat',page:taskFeedbackPage.value,loading:taskFeedbackLoading.value,error:taskFeedbackError.value,hasMore:taskFeedbackHasMore.value,total:0,items:taskFeedbackItems.value.map(row=>({key:row.id,title:row.topic||taskExcerpt(row.text)||shortID(row.id),status:statusLabel(row.status,t),statusTheme:taskStatusTheme(row.status),id:shortID(row.id),time:row.submitted_at||row.ready_at?date(row.submitted_at||row.ready_at):'',actions:actionsFor('feedback',row,!!data.value?.can_write).map(action=>actionLabel(action,t)),recordId:row.id}))},
  {key:'revisions',titleKey:'workbench.tasks.groups.revisions',descKey:'workbench.tasks.revisionsDesc',icon:'file-copy',page:taskRevisionPage.value,loading:taskRevisionLoading.value,error:taskRevisionError.value,hasMore:taskRevisionHasMore.value,total:0,items:taskRevisionItems.value.map(row=>({key:row.id,title:row.split_title||taskExcerpt(row.proposed_patch)||shortID(row.id),status:statusLabel(row.status,t),statusTheme:taskStatusTheme(row.status),id:shortID(row.id),time:row.effective_at||row.ready_at?date(row.effective_at||row.ready_at):'',actions:actionsFor('revision',row,!!data.value?.can_write).map(action=>actionLabel(action,t)),recordId:row.id}))},
+ {key:'revision-impact',titleKey:'workbench.revisionImpact.title',descKey:'workbench.revisionImpact.description',icon:'file-copy',
+  page:revisionImpactPage.value,loading:revisionImpactLoading.value,error:revisionImpactError.value,
+  hasMore:revisionImpactPage.value*taskPageSize<revisionImpactTotal.value,total:revisionImpactTotal.value,
+  items:revisionImpactItems.value.map(row=>({key:JSON.stringify([row.relation_id,row.replacement_version_id]),title:row.document_title||row.document_id,
+   status:t('workbench.revisionImpact.changed'),statusTheme:'warning',id:'',time:'',actions:[],recordId:row.relation_id,impact:row}))},
 ])
 const ruleForm=reactive<api.Rules>({effective_delay_days:0,valid_days:0,review_days:0}),ruleError=ref(''),ruleSuccess=ref(false),savingRules=ref(false)
 const ruleBase=ref<{revision:number;token:string;rules:api.Rules}>()
@@ -999,18 +1013,41 @@ async function loadTaskRevisions(page=1){
  }catch{if(taskRevisionFence.current(token))taskRevisionError.value=t('workbench.tasks.revisionsError')}
  finally{if(taskRevisionFence.current(token))taskRevisionLoading.value=false}
 }
+async function loadTaskRevisionImpact(page=revisionImpactPage.value){
+ const token=revisionImpactFence.begin(),scope=kb.value
+ if(!scope)return
+ revisionImpactLoading.value=true;revisionImpactError.value=''
+ try{
+  const result=await revisionImpact(scope,page,taskPageSize)
+  if(!revisionImpactFence.current(token))return
+  const lastPage=Math.max(1,Math.ceil(result.total/taskPageSize))
+  if(page>lastPage)return loadTaskRevisionImpact(lastPage)
+  revisionImpactItems.value=result.items;revisionImpactTotal.value=result.total;revisionImpactPage.value=page
+ }catch{
+  if(revisionImpactFence.current(token)){
+   revisionImpactItems.value=[];revisionImpactTotal.value=0
+   revisionImpactError.value=t('workbench.revisionImpact.error')
+  }
+ }finally{if(revisionImpactFence.current(token))revisionImpactLoading.value=false}
+}
 function loadTaskQueues(){
  if(!kb.value||taskQueuesLoaded.value)return
  taskQueuesLoaded.value=true
- void Promise.allSettled([loadTaskCleanup(1),loadTaskFeedback(1),loadTaskRevisions(1)])
+ void Promise.allSettled([loadTaskCleanup(1),loadTaskFeedback(1),loadTaskRevisions(1),loadTaskRevisionImpact(1)])
 }
 function refreshTasks(){taskQueuesLoaded.value=false;void loadReviews().then(openPendingAttachment);loadTaskQueues()}
 function retryTaskQueue(key:TaskQueueKey){
  if(key==='cleanup')void loadTaskCleanup(taskCleanupPage.value)
  else if(key==='feedback')void loadTaskFeedback(taskFeedbackPage.value)
+ else if(key==='revision-impact')void loadTaskRevisionImpact()
  else void loadTaskRevisions(taskRevisionPage.value)
 }
 function moveTaskQueue(key:TaskQueueKey,delta:number){
+ if(key==='revision-impact'){
+  const next=revisionImpactPage.value+delta
+  if(next>=1&&next<=Math.ceil(revisionImpactTotal.value/taskPageSize))void loadTaskRevisionImpact(next)
+  return
+ }
  if(key==='cleanup'){
   const pages=Math.max(1,Math.ceil(taskCleanupTotal.value/taskPageSize))
   const next=Math.min(pages,taskCleanupPage.value+delta)
@@ -1022,6 +1059,7 @@ function moveTaskQueue(key:TaskQueueKey,delta:number){
  void loadTaskRevisions(taskRevisionPage.value+delta)
 }
 function openTaskRecord(queue:TaskQueueKey,item:TaskQueueCard){
+ if(item.impact){void router.push({name:'documents',query:{kb:kb.value,view:'associations',relationEndpoint:item.impact.document_id,record:item.recordId}});return}
  if(queue==='cleanup'){showList('cleanup');return}
  if(queue==='feedback'){void router.push({name:'documents',query:{kb:kb.value,view:'feedback-materials',feedbackTab:'review',record:item.recordId}});return}
  void router.push({name:'documents',query:{kb:kb.value,view:'revisions',record:item.recordId}})
@@ -1288,7 +1326,7 @@ async function submitRules(){
 watch([titleQuery,filter,kb],([,state,scope],[,previousState,previousScope])=>{if(!scope||scope!==previousScope)return;clearTimeout(searchTimer);cancelListRequest();if(state!==previousState){void loadOverview();return}busy.value=true;searchTimer=setTimeout(loadOverview,250)})
 watch(kb,()=>{
  clearTimeout(searchTimer)
- cancelListRequest();reviewFence.invalidate();cleanupFence.invalidate();cleanupMutationFence.invalidate();detailFence.invalidate();ruleFence.invalidate();taskCleanupFence.invalidate();taskFeedbackFence.invalidate();taskRevisionFence.invalidate()
+ cancelListRequest();reviewFence.invalidate();cleanupFence.invalidate();cleanupMutationFence.invalidate();detailFence.invalidate();ruleFence.invalidate();taskCleanupFence.invalidate();taskFeedbackFence.invalidate();taskRevisionFence.invalidate();revisionImpactFence.invalidate()
  savingDocument.value=false;supplementBusy.value=false;childLocked.value=false;viewLocked.value=false;savingRules.value=false;ruleBase.value=undefined
  data.value=undefined;detail.value=undefined;detailParseFailureTarget.value=undefined;selectedID.value='';selectedKB.value='';dateBaseline.value='';dateConflictDraft.value=undefined
  const snapshot=readerRestore.value?.kb===kb.value ? readerRestore.value : undefined
@@ -1306,12 +1344,22 @@ watch(kb,()=>{
  taskCleanupItems.value=[];taskCleanupTotal.value=0;taskCleanupPage.value=1;taskCleanupLoading.value=false;taskCleanupError.value=''
  taskFeedbackItems.value=[];taskFeedbackPage.value=1;taskFeedbackHasMore.value=false;taskFeedbackLoading.value=false;taskFeedbackError.value=''
  taskRevisionItems.value=[];taskRevisionPage.value=1;taskRevisionHasMore.value=false;taskRevisionLoading.value=false;taskRevisionError.value=''
+ revisionImpactItems.value=[];revisionImpactTotal.value=0;revisionImpactPage.value=1;revisionImpactLoading.value=false;revisionImpactError.value=''
  taskQueuesLoaded.value=false
  cleanupItems.value=[];cleanupError.value='';cleanupBusy.value=false;cleanupChanging.value=false;cleanupLoadFailed.value=false;cleanupPage.value=1;cleanupTotal.value=0;cleanupListActionable.value=undefined
  error.value='';busy.value=false
  if(kb.value)loadAll()
 })
-watch([tab,kb],([value,scope],[,previousScope])=>{if(!scope||scope!==previousScope)return;if(value==='documents'&&!serverDocumentList.value)void loadOverview();if(value==='reviews'){if(!reviewsLoaded.value&&!reviewBusy.value)void loadReviews().then(openPendingAttachment);loadTaskQueues()}if(value==='cleanup'&&!cleanupBusy.value)void loadCleanup()})
+watch([tab,kb],([value,scope],[,previousScope])=>{
+ if(!scope||scope!==previousScope)return
+ if(value==='documents'&&!serverDocumentList.value)void loadOverview()
+ if(value==='reviews'){
+  if(!reviewsLoaded.value&&!reviewBusy.value)void loadReviews().then(openPendingAttachment)
+  if(taskQueuesLoaded.value)void loadTaskRevisionImpact()
+  else loadTaskQueues()
+ }
+ if(value==='cleanup'&&!cleanupBusy.value)void loadCleanup()
+})
 
 function scopeFromQuery(value:unknown){
  if(value===undefined)return knowledgeBases.value[0]?.id||''
@@ -1375,7 +1423,7 @@ onMounted(async()=>{
   if(snapshot.source.kind==='document')scroller?.closest('.t-drawer')?.querySelector<HTMLElement>('[data-reader-origin="document"]')?.focus({preventScroll:true})
  }
 })
-onBeforeUnmount(()=>{clearTimeout(searchTimer);attachmentQueryVersion++;kbFence.invalidate();cancelListRequest();detailFence.invalidate();reviewFence.invalidate();cleanupFence.invalidate();cleanupMutationFence.invalidate();ruleFence.invalidate();taskCleanupFence.invalidate();taskFeedbackFence.invalidate();taskRevisionFence.invalidate()})
+onBeforeUnmount(()=>{clearTimeout(searchTimer);attachmentQueryVersion++;kbFence.invalidate();cancelListRequest();detailFence.invalidate();reviewFence.invalidate();cleanupFence.invalidate();cleanupMutationFence.invalidate();ruleFence.invalidate();taskCleanupFence.invalidate();taskFeedbackFence.invalidate();taskRevisionFence.invalidate();revisionImpactFence.invalidate()})
 </script>
 
 <style scoped>

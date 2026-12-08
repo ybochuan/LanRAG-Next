@@ -34,7 +34,7 @@ function mountSetup(api: Record<string, unknown>, routeQuery: Record<string, str
     vue: { ...vue, onMounted(callback: () => Promise<void>) { mount = callback }, onBeforeUnmount(callback: () => void) { unmount = callback } },
     'vue-router': { useRoute:()=>route, useRouter:()=>router, onBeforeRouteLeave: (guard: typeof guards[number]) => guards.push(guard), onBeforeRouteUpdate(){} },
     'tdesign-vue-next': { MessagePlugin: { warning: (value: string) => warnings.push(value) } },
-    '@/api/business': { list: async () => [], ...api },
+    '@/api/business': { list: async () => [], revisionImpact: async () => ({ items: [], total: 0 }), ...api },
     '@/api/lineage': {},
     '../feedback/model': {},
     '../business/model': businessModel,
@@ -437,6 +437,44 @@ test('to-do sections collapse like native resource group headers', () => {
   assert.ok(template.includes('aria-controls="attachment-task-body"') && template.includes('aria-controls="review-task-body"'), 'each toggle must point at its body')
   assert.ok(template.includes('class="task-section-toggle"') && template.includes("name=\"chevron-down\""), 'the toggle must use the native chevron affordance')
   assert.ok(template.includes(':inert="isTaskSectionCollapsed(\'attachments\')"'), 'collapsed content must leave the tab order')
+})
+
+test('revision impact uses the server total and opens the original scoped relation', async () => {
+  const calls: unknown[][] = []
+  const basis = {
+    basis_document_id: 'b-old', basis_title: 'B old', basis_version_id: 'v-b-old',
+    replacement_document_id: 'b-new', replacement_title: 'B new', replacement_version_id: 'v-b-new',
+    direction: 'outgoing', edge_type: 'related_to', review_reason: 'basis_version_changed',
+  }
+  const view = mountSetup({
+    revisionImpact: async (kb: string, page: number) => {
+      calls.push([kb, page])
+      const second = page === 2
+      return {
+        total: 21,
+        items: [{ ...basis, relation_id: second ? 'c-ref' : 'a-ref', document_id: second ? 'c' : 'a', document_title: second ? 'C' : 'A' }],
+      }
+    },
+  }, { kb: 'kb', tab: 'reviews' })
+  const impact = () => view.state.taskQueues.value.find((queue: { key: string }) => queue.key === 'revision-impact')
+  try {
+    await view.state.loadKnowledgeBases(); await vue.nextTick(); await new Promise(resolve => setTimeout(resolve, 0))
+    assert.deepEqual(calls, [['kb', 1]])
+    assert.equal(impact()?.total, 21)
+    assert.equal(impact()?.hasMore, true)
+    assert.equal(impact()?.items[0]?.title, 'A')
+    assert.equal(impact()?.items[0]?.status, '依据版本已变化')
+    assert.deepEqual(impact()?.items[0]?.impact, { ...basis, relation_id: 'a-ref', document_id: 'a', document_title: 'A' })
+    view.state.moveTaskQueue('revision-impact', 1)
+    await new Promise(resolve => setTimeout(resolve, 0))
+    assert.deepEqual(calls, [['kb', 1], ['kb', 2]])
+    assert.equal(impact()?.hasMore, false)
+    assert.equal(impact()?.items[0]?.title, 'C')
+    view.state.openTaskRecord('revision-impact', impact()!.items[0]!)
+    assert.deepEqual(view.pushes.at(-1), {
+      name: 'documents', query: { kb: 'kb', view: 'associations', relationEndpoint: 'c', record: 'c-ref' },
+    })
+  } finally { view.stop() }
 })
 
 test('route query seeds the list tab, state and title', () => {

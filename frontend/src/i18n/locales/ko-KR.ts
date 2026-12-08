@@ -9994,6 +9994,17 @@ pendingDraft: "읽기 센터를 열기 전에 현재 편집을 완료하거나 �
     "actionReview": "검토 날짜 조정",
     "actionAttachment": "첨부 확인"
   },
+    "revisionImpact": {
+      "title": "개정 영향",
+      "description": "공식적으로 대체된 버전을 계속 참조하는 관계를 검토하세요.",
+      "changed": "참조 버전이 변경됨",
+      "outgoing": "{source} → {target} ({relation})",
+      "oldBasis": "기존 참조 버전 {document} · {version}",
+      "replacement": "대체 버전 {document} · {version}",
+      "reason": "이 관계는 여전히 이전 버전을 가리킵니다. 대체 버전에서 참조 근거가 바뀌었는지 확인하세요.",
+      "open": "원래 관계 열기",
+      "error": "개정 영향 목록을 불러올 수 없습니다."
+    },
     "reviews": {
       "title": "할 일",
       "desc": "첨부 파일 이름과 본문 참조 확인, 기한이 된 문서 검토를 한곳에서 처리합니다.",

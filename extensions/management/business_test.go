@@ -3,6 +3,8 @@ package management
 import (
 	"database/sql"
 	"encoding/json"
+	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -50,6 +52,143 @@ func TestRelationManagementListIsScopedAndReadonly(t *testing.T) {
 	if w = call(s, `{"action":"business_relation_list","tenant_id":8,"knowledge_base_id":"kb"}`, s.key); w.Code != 403 {
 		t.Fatal("foreign scope read", w.Code)
 	}
+}
+
+func TestWorkbenchRevisionImpactListsReadableFixedReferencesAfterPublication(t *testing.T) {
+	s := fixture(t)
+	ctx := t.Context()
+	nativePath := filepath.Join(t.TempDir(), "native.db")
+	native, err := sql.Open("sqlite", nativePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer native.Close()
+	s.WithNativeSQLite(nativePath, nil)
+	if _, err := native.Exec(`CREATE TABLE knowledges(id TEXT PRIMARY KEY,tenant_id INTEGER,knowledge_base_id TEXT,title TEXT,type TEXT,metadata TEXT,deleted_at TEXT)`); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 8, 0, 0, 0, 0, time.UTC)
+	stamp, hash := now.Format(time.RFC3339), strings.Repeat("a", 64)
+	docs := []string{"a", "b-old", "b-new", "c", "unreadable", "unrelated", "draft"}
+	for _, doc := range docs {
+		metadata := `{"status":"publish"}`
+		if doc == "draft" {
+			metadata = `{"status":"draft"}`
+		}
+		if _, err := native.Exec(`INSERT INTO knowledges VALUES(?,7,'kb',?,'manual',?,NULL)`, doc, "Title "+doc, metadata); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := lifecycle.NewStore(s.db).Append(ctx, lifecycle.Event{
+			EventID: "event-" + doc, TenantID: 7, KnowledgeBaseID: "kb", DocumentID: doc,
+			ToState: lifecycle.Active, Reason: "fixture", OccurredAt: now,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := native.Exec(`UPDATE knowledges SET deleted_at=? WHERE id='unreadable'`, stamp); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.db.Write(ctx, func(tx *sql.Tx) error {
+		for _, doc := range docs {
+			node, family := "v-"+doc, "f-"+doc
+			if _, err := tx.Exec(`INSERT INTO ext_lineage_node VALUES(?,'7','kb','document_version',?,?)`, node, doc, stamp); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(`INSERT INTO ext_document_version_family VALUES(?,'7','kb',?,'',?,?,1,?,?)`, family, doc, node, node, stamp, stamp); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(`INSERT INTO ext_document_version VALUES(?,'7','kb',?,?,?,1,?,'','fixture',?)`, node, family, doc, hash, "event-"+doc, stamp); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.Exec(`INSERT INTO ext_lineage_node VALUES('v-other','7','other','document_version','other',?)`, stamp); err != nil {
+			return err
+		}
+		_, err := tx.Exec(`INSERT INTO ext_document_relations
+			(tenant_id,knowledge_base_id,relation_id,document_id,target_knowledge_base_id,target_document_id,source_version_id,target_version_id,edge_type,status,confidence,revision)
+			VALUES('7','kb','01-unreadable','unreadable','kb','b-old','v-unreadable','v-b-old','related_to','active',0.8,2),
+			      ('7','kb','02-revoked','a','kb','b-old','v-a','v-b-old','related_to','revoked',0.8,3),
+			      ('7','kb','03-candidate','a','kb','b-old','v-a','v-b-old','related_to','candidate',0.8,1),
+			      ('7','kb','04-unrelated','unrelated','kb','b-new','v-unrelated','v-b-new','related_to','active',0.8,2),
+			      ('7','other','05-cross-kb','other','kb','b-old','v-other','v-b-old','related_to','active',0.8,2),
+			      ('7','kb','06-reverse','b-old','kb','c','v-b-old','v-c','related_to','active',0.8,2),
+			      ('7','kb','07-draft','draft','kb','b-old','v-draft','v-b-old','related_to','active',0.8,2),
+			      ('7','kb','08-wrong-pin','a','kb','b-old','v-a','v-b-new','related_to','active',0.8,2),
+			      ('7','kb','a-ref','a','kb','b-old','v-a','v-b-old','related_to','active',0.8,2),
+			      ('7','kb','c-ref','c','kb','b-old','v-c','v-b-old','cites','active',1,1)`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	type impact struct {
+		RelationID    string `json:"relation_id"`
+		DocumentID    string `json:"document_id"`
+		DocumentTitle string `json:"document_title"`
+		Direction     string `json:"direction"`
+		BasisDocument string `json:"basis_document_id"`
+		BasisVersion  string `json:"basis_version_id"`
+		NewDocument   string `json:"replacement_document_id"`
+		NewVersion    string `json:"replacement_version_id"`
+		Reason        string `json:"review_reason"`
+	}
+	check := func(page, total int, want ...impact) {
+		t.Helper()
+		body, err := json.Marshal(Request{Action: "business_relation_list", TenantID: 7, KnowledgeBaseID: "kb",
+			State: "workbench-revision-impact", Page: page, PageSize: 1, ReadableKnowledgeBaseIDs: []string{"other"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		w := call(s, string(body), s.key)
+		var result struct {
+			Data struct {
+				Items []impact `json:"items"`
+				Total int      `json:"total"`
+			} `json:"data"`
+		}
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &result) != nil {
+			t.Fatalf("impact page %d HTTP %d: %s", page, w.Code, w.Body.String())
+		}
+		if result.Data.Total != total || (len(want) != 0 && !reflect.DeepEqual(result.Data.Items, want)) || len(result.Data.Items) != len(want) {
+			t.Fatalf("impact page %d: got %+v, want total %d and %+v", page, result.Data, total, want)
+		}
+	}
+	write := func(query string, args ...any) {
+		t.Helper()
+		if err := s.db.Write(ctx, func(tx *sql.Tx) error {
+			_, err := tx.Exec(query, args...)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check(1, 0)
+	write(`INSERT INTO ext_revision_proposals
+		(tenant_id,knowledge_base_id,proposal_id,source_document_id,source_version_id,family_id,trigger_guidance_ids,proposed_patch,target_content_hash,status,revision,publication_key,target_document_id,created_at)
+		VALUES('7','kb','proposal','b-old','v-b-old','f-b-old','[]','patch',?,'publishing',4,'pub-key','b-new',?)`, hash, stamp)
+	check(1, 0)
+	write(`UPDATE ext_revision_proposals SET status='published',published_at=? WHERE proposal_id='proposal'`, stamp)
+	check(1, 0)
+	write(`INSERT INTO ext_lineage_edge VALUES('edge','7','kb','v-b-new','v-b-old','supersedes','governance_critical',?)`, stamp)
+	a := impact{"a-ref", "a", "Title a", "outgoing", "b-old", "v-b-old", "b-new", "v-b-new", "basis_version_changed"}
+	c := impact{"c-ref", "c", "Title c", "outgoing", "b-old", "v-b-old", "b-new", "v-b-new", "basis_version_changed"}
+	check(1, 2, a)
+	check(2, 2, c)
+	check(3, 2)
+	w := call(s, `{"action":"business_related","tenant_id":7,"knowledge_base_id":"kb","state":"workbench-relations","document_id":"a","business":{"id":"a-ref"}}`, s.key)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"target_version_id":"v-b-old"`) || !strings.Contains(w.Body.String(), `"revision":2`) {
+		t.Fatalf("original pinned record: HTTP %d %s", w.Code, w.Body.String())
+	}
+	for _, doc := range []string{"b-old", "b-new"} {
+		if _, err := native.Exec(`UPDATE knowledges SET deleted_at=? WHERE id=?`, stamp, doc); err != nil {
+			t.Fatal(err)
+		}
+		check(1, 0)
+		if _, err := native.Exec(`UPDATE knowledges SET deleted_at=NULL WHERE id=?`, doc); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(`UPDATE ext_document_relations SET status='revoked' WHERE relation_id='a-ref'`)
+	check(1, 1, c)
 }
 
 func TestWorkbenchSupplementRelationListAndDetail(t *testing.T) {

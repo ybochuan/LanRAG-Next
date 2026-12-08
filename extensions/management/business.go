@@ -109,6 +109,11 @@ func (s *Server) executeBusiness(ctx context.Context, r Request) (any, error) {
 		c.IncludeSupplementDeclarations = relationList
 	}
 	switch c.Action {
+	case "relation_list":
+		if r.State == "workbench-revision-impact" {
+			return b.RevisionImpact(ctx, c, s.nativeDB)
+		}
+		return b.List(ctx, c)
 	case "family_list":
 		return b.Families(ctx, c)
 	case "family_members":
@@ -161,7 +166,7 @@ func (s *Server) executeBusiness(ctx context.Context, r Request) (any, error) {
 			out = append(out, relatedResult{Related: row, RelationID: row.RelationID})
 		}
 		return out, nil
-	case "relation_list", "feedback_list", "guidance_list", "revision_list":
+	case "feedback_list", "guidance_list", "revision_list":
 		if c.Action == "feedback_list" {
 			c.ListStatus = r.State
 			c.IncludeFeedbackContext = r.CanWrite

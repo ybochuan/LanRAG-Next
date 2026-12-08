@@ -76,6 +76,25 @@ test('relation review labels resolve target_inactive instead of exposing the raw
   assert.ok(!label.includes('relationReview.'))
 })
 
+test('association deep link opens the original fixed record within the selected endpoint', async () => {
+  const requests: unknown[][] = []
+  const view = mountSetup({
+    relationRecords: async (_kb: string, page: number, filters: { documentId: string }, _document: string, id: string) => {
+      requests.push([page, filters.documentId, id])
+      return id ? [supplement] : []
+    },
+    related: async () => [],
+  }, {}, { section: 'associations', scope: 'kb-a' }, undefined,
+  { kb: 'kb-a', view: 'associations', relationEndpoint: 'notice-a', record: supplement.id },
+  { getKnowledgeDetails: readEndpoint })
+  try {
+    await view.state.loadKBs()
+    await new Promise(resolve => setTimeout(resolve, 0))
+    assert.deepEqual(requests, [[1, 'notice-a', ''], [1, 'notice-a', supplement.id]])
+    assert.equal(view.state.detail.value?.target_version_id, 'policy-v1')
+  } finally { view.stop() }
+})
+
 test('a historical document relation query warns instead of reporting a record conflict', async () => {
   const view = mountSetup({ list: async () => [], related: async () => { throw { $httpStatus: 409 } } },
     {}, { section: 'associations', scope: 'kb-a', document: { id: 'old-b', title: 'old-b' } })

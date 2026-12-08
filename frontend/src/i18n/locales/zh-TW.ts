@@ -9990,6 +9990,17 @@ pendingDraft: "請先完成或放棄目前編輯，再開啟閱讀中心。",
     "actionReview": "調整複核日期",
     "actionAttachment": "確認附件"
   },
+    "revisionImpact": {
+      "title": "換版影響",
+      "description": "檢查仍固定引用已被正式替換版本的關聯。",
+      "changed": "依據版本已變更",
+      "outgoing": "{source} → {target}（{relation}）",
+      "oldBasis": "舊依據版本 {document} · {version}",
+      "replacement": "替代版本 {document} · {version}",
+      "reason": "此關聯仍指向舊版，需檢查新版是否改變引用依據。",
+      "open": "查看原始關聯",
+      "error": "無法載入換版影響清單。"
+    },
     "reviews": {
       "title": "待辦事項",
       "desc": "集中處理附件名稱與正文引用確認，以及到期文件複核。",

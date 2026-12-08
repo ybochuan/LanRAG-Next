@@ -9994,6 +9994,17 @@ pendingDraft: "リーダーを開く前に、現在の編集を完了するか�
     "actionReview": "レビュー日を調整",
     "actionAttachment": "添付を確認"
   },
+    "revisionImpact": {
+      "title": "改版の影響",
+      "description": "正式に置き換えられた版を引き続き参照している関係を確認します。",
+      "changed": "参照先の版が変更されました",
+      "outgoing": "{source} → {target}（{relation}）",
+      "oldBasis": "旧参照版 {document} · {version}",
+      "replacement": "置き換え後の版 {document} · {version}",
+      "reason": "この関係は旧版を参照したままです。新しい版で参照の根拠が変わったか確認してください。",
+      "open": "元の関係を開く",
+      "error": "改版の影響一覧を読み込めません。"
+    },
     "reviews": {
       "title": "対応待ち",
       "desc": "添付ファイルの名称と本文参照の確認、および期限到来したドキュメントレビューをまとめて処理します。",

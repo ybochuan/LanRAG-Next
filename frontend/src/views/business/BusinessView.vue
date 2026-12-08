@@ -562,6 +562,7 @@ async function restoreAssociation(){
     const scroller=queryHeading.value?.closest('main.lifecycle-page')
     if(scroller)scroller.scrollTop=scroll
   }
+  if(version===generation && !props.document && route.query.view==='associations')openRouteRecord()
 }
 const visibleQueryRows=computed(()=>{
   const rows=queryResult.value||[]

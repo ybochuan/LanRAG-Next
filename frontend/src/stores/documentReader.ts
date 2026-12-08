@@ -87,7 +87,7 @@ export interface WorkbenchReturn extends WorkbenchReaderRequest {
   tagGroups?: WorkbenchTagGroups
   expanded: readonly string[]
   reviewSort: 'asc' | 'desc'
-  collapsedTaskSections: ('attachments' | 'reviews' | 'cleanup' | 'feedback' | 'revisions')[]
+  collapsedTaskSections: ('attachments' | 'reviews' | 'cleanup' | 'feedback' | 'revisions' | 'revision-impact')[]
   mainFamily?: FamilyReaderState
   drawerFamily?: FamilyReaderState
   correction?: CorrectionReaderState

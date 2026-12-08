@@ -10000,6 +10000,17 @@ pendingDraft: "Finish or discard the current edits before opening the reader.",
     "actionReview": "Adjust review date",
     "actionAttachment": "Confirm attachment"
   },
+    "revisionImpact": {
+      "title": "Revision impact",
+      "description": "Review relations that still point to a formally superseded version.",
+      "changed": "Referenced version changed",
+      "outgoing": "{source} → {target} ({relation})",
+      "oldBasis": "Previous reference {document} · {version}",
+      "replacement": "Replacement version {document} · {version}",
+      "reason": "This relation still points to the old version. Check whether the replacement changes the basis for the reference.",
+      "open": "Open original relation",
+      "error": "Unable to load revision impacts."
+    },
     "reviews": {
       "title": "To-dos",
       "desc": "Handle attachment names and body-reference confirmations, plus document reviews that are due.",
