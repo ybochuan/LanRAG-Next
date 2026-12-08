@@ -64,4 +64,18 @@ Web 产物共 695 个文件，清单哈希 `6f44048a1069a6e0abd1520e1e82693fe9e6
 | 接口产品门禁 | 不加。同一个打包 Host 必须同时服务非 Lite 开关（`probe.py:320` 翻转 `LANRAG_LITE_PRODUCT` 后仍断言 `.lineage-page` 与 `lineage_graph` 200），产品边界由 Web 构建决定，服务端无法在不推翻该证据的前提下识别产品。 |
 | Lite 包内图 chunk | 不排除。同一理由：Lite 包内翻转开关必须仍能渲染 `LineageView`。实测 `LineageView-BPx23r94.js` 344,332 B 加 CSS 4,765 B，约占 456,831,918 B 安装包的 0.08%。若要瘦身，需先把非 Lite 验证迁到标准构建，另开一轮候选。 |
 
-验证：`npm test -- src/router/documentLocations.test.ts src/views/lifecycle/component.test.ts src/views/business/component.test.ts src/views/families/component.test.ts src/views/document-reader/readerEvidence.test.ts` 退出 0，123 通过（新增无库参数三例）；`npm run type-check` 退出 0；`npm run check-i18n` 16 通过；`EDITION=lite npm run build -- --outDir ../tmp/lineage-followup-20261209/web` 退出 0。候选探针未重跑，安装版未变。
+验证：`npm test -- src/router/documentLocations.test.ts src/views/lifecycle/component.test.ts src/views/business/component.test.ts src/views/families/component.test.ts src/views/document-reader/readerEvidence.test.ts` 退出 0，123 通过（新增无库参数三例）；`npm run type-check` 退出 0；`npm run check-i18n` 16 通过；`EDITION=lite npm run build -- --outDir ../tmp/lineage-followup-20261209/web` 退出 0。候选点验见下节；安装版未变。
+
+### 候选点验（2026-12-09，HEAD `0d8238152e6eade65faa8f69e23bd5100d9c7e97`）
+
+用提交后的源码重建 Host（`go build -mod=readonly -o ../tmp/lineage-followup-20261209/candidate/extension-host.exe ./cmd/extension-host`，SHA-256 `fbd88d396733eacb91bac17649575fd196e957764045a6fedc6b3902bb6f63cf`）与 Lite Web（`EDITION=lite npm run build -- --outDir ../tmp/lineage-followup-20261209/web`，`index.html` SHA-256 `99a45e1bd0a221a161fac691859d8c605e29b5cd86c7fbd8b0f846c13d2d4481`，695 个文件，清单 `904fb19f9dab260a5cdd36499f9f5901d9eb8477614e2e4ed7cc9b6736b51c79`），与复用 Core（`dce42a626d0725d5bfc458c64ff50a9c39ee535f32f7720be614218bbe4903b0`，构建提交 `9956d0048d2ed281603d8144d296948ad1215122`）组成候选，在 `WB-2026206-acceptance` 的隔离副本上启动。探针 `python probe_followup.py` 退出 0，输出 `PASS: no-kb legacy link, no-library fallback, foreign and forbidden documents, Lite graph free`，结果写入 `probe-followup-results.json`（5 项断言全部为通过值）。
+
+| 操作 | 结果 |
+| --- | --- |
+| 库内打开不带 `kb` 的旧链接（同库文档） | 进入该库同一文档「关联关系」，URL 为 `kb=<kb>&view=associations&relationEndpoint=<B>`；窗口内关联查询带 `state=workbench-relations`，全部落在 `/knowledge-bases/<kb>/` 内，无 `lineage_graph`。 |
+| 无当前库时打开同一链接 | 回工作台并提示「此关系图链接无法打开文档的关联关系」，`kb` 为空，未自动选库；窗口内无 `/related?`，也无文档探测请求。 |
+| 链接指向其他库的可读文档 | 回退当前库工作台并提示；文档探测返回 200 但库不匹配，窗口内无关联查询。 |
+| 链接指向 403 文档 | 回退当前库工作台并提示；窗口内无关联查询。 |
+| Lite 图组件 | 全程无 `LineageView` 资源请求，`lite_graph_component_requests=0`。 |
+
+候选与本机安装产物哈希与上节一致（安装版 `LanRAG Desktop.exe` `e80b1782…`、`extension-host.exe` `26043f72…`、`resources/web/index.html` `923ad0d3…`），安装目录未替换；源库以只读方式复制，主库未改。
