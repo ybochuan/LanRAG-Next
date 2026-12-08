@@ -10064,6 +10064,8 @@ pendingDraft: "リーダーを開く前に、現在の編集を完了するか�
       "tagFilterApply": "タグフィルターを適用",
       "tagFilterClear": "タグフィルターをクリア",
       "tagFilterHint": "グループ内はいずれかのタグ、グループ間は選択したすべての条件に一致する必要があります。",
+      "tagFilterHelp": "タグ組み合わせフィルターの説明",
+      "tagFilterPending": "未適用の変更あり",
       "tagFilterLimit": "一度に選択できるタグは 50 個までです。",
       "tagFilterCatalogError": "タグ一覧を読み取れませんでした。ワークベンチを更新して再試行してください。",
       "tagFilterFailed": "組み合わせフィルターを適用できませんでした。タグがこのナレッジベースにあるか確認するか、クリアして選び直してください。",

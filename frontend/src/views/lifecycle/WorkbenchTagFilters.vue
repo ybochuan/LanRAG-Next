@@ -10,11 +10,18 @@
       @click="apply">{{ $t('workbench.list.tagFilterApply') }}</t-button>
     <t-button variant="text" :disabled="busy || (!value && selectionCount === 0)"
       @click="clear">{{ $t('workbench.list.tagFilterClear') }}</t-button>
+    <t-tag v-if="changed" class="tag-filter-pending" theme="warning" variant="light" size="small">{{ $t('workbench.list.tagFilterPending') }}</t-tag>
+    <t-popup trigger="click" placement="top-left" :content="helpText">
+      <t-button class="tag-filter-help" variant="text" shape="square"
+        :aria-label="$t('workbench.list.tagFilterHelp')" :title="helpText">
+        <t-icon name="help-circle" />
+      </t-button>
+    </t-popup>
     <t-alert v-if="failed" theme="warning">
       {{ $t('workbench.list.tagFilterCatalogError') }}
       <t-button variant="text" size="small" @click="loadTags">{{ $t('workbench.common.retry') }}</t-button>
     </t-alert>
-    <p v-else class="tag-filter-hint">{{ $t(selectionCount > 50 ? 'workbench.list.tagFilterLimit' : 'workbench.list.tagFilterHint') }}</p>
+    <t-alert v-else-if="selectionCount > 50" theme="warning" class="tag-filter-limit">{{ $t('workbench.list.tagFilterLimit') }}</t-alert>
   </div>
 </template>
 
@@ -35,6 +42,7 @@ function sameTags(draft: string[], applied: readonly string[] = []) {
   return draft.length === applied.length && draft.every(id => applied.includes(id))
 }
 const changed = computed(() => !sameTags(ordinary.value, props.value?.ordinary) || !sameTags(state.value, props.value?.state))
+const helpText = computed(() => t(selectionCount.value > 50 ? 'workbench.list.tagFilterLimit' : 'workbench.list.tagFilterHint'))
 const loading = ref(true)
 const failed = ref(false)
 const tags = ref<{ id: string; name: string }[]>([])
@@ -89,7 +97,11 @@ onMounted(loadTags)
 </script>
 
 <style scoped>
-.tag-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
-.tag-filter-select { width: min(240px, 100%); }
-.tag-filter-hint { flex-basis: 100%; margin: 0; color: var(--td-text-color-secondary); font-size: var(--td-font-size-body-small); }
+.tag-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; }
+.tag-filter-select { flex: 0 1 240px; width: min(240px, 100%); }
+.tag-filter-help { flex: 0 0 auto; color: var(--td-text-color-secondary); }
+.tag-filter-limit { flex-basis: 100%; }
+@media (max-width: 760px) {
+  .tag-filter-select { flex: 1 1 100%; width: 100%; }
+}
 </style>

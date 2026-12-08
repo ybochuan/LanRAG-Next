@@ -10064,6 +10064,8 @@ pendingDraft: "읽기 센터를 열기 전에 현재 편집을 완료하거나 �
       "tagFilterApply": "태그 필터 적용",
       "tagFilterClear": "태그 필터 지우기",
       "tagFilterHint": "그룹 안에서는 태그 하나 이상, 그룹 간에는 선택한 모든 그룹과 일치해야 합니다.",
+      "tagFilterHelp": "태그 조합 필터 설명",
+      "tagFilterPending": "적용되지 않은 변경 사항",
       "tagFilterLimit": "한 번에 최대 50개 태그를 선택할 수 있습니다.",
       "tagFilterCatalogError": "태그 목록을 읽을 수 없습니다. 작업 공간을 새로 고친 뒤 다시 시도하세요.",
       "tagFilterFailed": "태그 조합 필터를 적용할 수 없습니다. 현재 지식베이스의 태그인지 확인하거나 필터를 지우고 다시 선택하세요.",

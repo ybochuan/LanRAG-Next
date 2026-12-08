@@ -1015,6 +1015,17 @@ test('workspace lists use one compact toolbar and no duplicated page furniture',
   assert.ok(shared.includes('.relation-query-results {'), 'relation results must scroll inside their own region')
 })
 
+test('workbench filters share one alignment and keep tag help behind a visible control', () => {
+  const filters = readFileSync(new URL('./WorkbenchTagFilters.vue', import.meta.url), 'utf8')
+  assert.ok(filters.includes('class="tag-filter-help"'), 'tag help needs a visible entry')
+  assert.ok(filters.includes('tagFilterPending'), 'unapplied changes must be distinguishable')
+  assert.ok(!filters.includes('class="tag-filter-hint"'), 'the long hint must not sit permanently in the toolbar')
+  assert.ok(filters.includes('@media (max-width: 760px)'), 'tag selects must stack on narrow screens')
+  const page = readFileSync(new URL('./LifecycleView.vue', import.meta.url), 'utf8')
+  assert.ok(page.includes('class="scope-field"'), 'the library label and select must wrap as one group')
+  assert.ok(page.includes('flex:0 1 240px'), 'the library select must shrink instead of overflowing')
+})
+
 test('desktop internal links stay inside the router instead of native anchors', () => {
   const files = [
     ['family history', new URL('../families/FamilyWorkspaceView.vue', import.meta.url)],

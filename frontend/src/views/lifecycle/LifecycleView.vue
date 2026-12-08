@@ -4,8 +4,10 @@
    <div class="section-header__top">
     <h2 id="lifecycle-title"><ResourceIcon type="document" :size="20" class="page-icon" />{{ $t('workbench.title') }}</h2>
     <div class="scope-bar">
+    <div class="scope-field">
     <label for="lifecycle-kb">{{ $t('workbench.lifecycle.knowledgeBase') }}</label>
     <t-select id="lifecycle-kb" v-model="kb" :options="kbOptions" :disabled="loadingKB || detailLocked || viewLocked" :placeholder="$t('workbench.lifecycle.selectKnowledgeBase')" class="scope-select" @update:model-value="syncScopeQuery" />
+    </div>
     <t-tag v-if="data" :theme="data.can_write?'primary':'default'" variant="light" size="small">{{ data.can_write ? $t('workbench.lifecycle.managed') : $t('workbench.lifecycle.readOnly') }}</t-tag>
     <t-button v-if="kb" variant="outline" :disabled="!allowNavigation()" @click="router.push(nativeKnowledgeLocation(kb))">{{ $t('workbench.lifecycle.openNativeLibrary') }}</t-button>
     </div>
@@ -1506,7 +1508,7 @@ onBeforeUnmount(()=>{clearTimeout(searchTimer);attachmentQueryVersion++;kbFence.
   margin:0 0 12px;
 }
 .filter-title { width:min(320px,100%); }
-.filter-state { width:160px; max-width:100%; }
+.filter-state { width:min(160px,100%); }
 .toolbar-actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
 .cleanup-select { width:144px; max-width:100%; }
 .document-panel { container-type:inline-size; }
@@ -1638,6 +1640,14 @@ p {
 }
 .scope-bar {
   justify-content:flex-start;
+  flex-wrap:wrap;
+  gap:8px;
+  min-width:0;
+  min-height:32px;
+}
+.scope-field {
+  display:flex;
+  align-items:center;
   gap:8px;
   min-width:0;
 }
@@ -1645,7 +1655,7 @@ p {
   color:var(--td-text-color-secondary);
   white-space:nowrap;
 }
-.scope-bar .scope-select { width:240px; max-width:100%; min-width:0; }
+.scope-bar .scope-select { flex:0 1 240px; width:min(240px,100%); min-width:0; }
 /* Interactive controls are TDesign components; only layout/typography is set
    here. Bare element selectors such as `button{border:0}` are forbidden: vue
    scoped styles reach a child component root and would strip TDesign borders. */
@@ -2295,7 +2305,7 @@ form label {
   .section-header__top {
     align-items:flex-start;
   }
-  .scope-bar .scope-select { width:180px; }
+  .scope-bar .scope-select { flex-basis:180px; width:min(180px,100%); }
   .filter-title { width:100%; }
   .panel {
     padding:20px;
