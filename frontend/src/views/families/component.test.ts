@@ -9,7 +9,7 @@ import * as businessModel from '../business/model'
 import * as lifecycleModel from '../lifecycle/model'
 import type { BusinessBody } from '@/api/business'
 
-function setup(workspace: (kb:string,id:string) => Promise<unknown>, loseFirstResponse=false, props: Record<string, unknown> = {}) {
+function setup(workspace: (kb:string,id:string) => Promise<unknown>, loseFirstResponse=false, props: Record<string, unknown> = {}, lite = false) {
   const script = parse(readFileSync(new URL('./FamilyWorkspaceView.vue',import.meta.url),'utf8')).descriptor.scriptSetup!.content
   const code = ts.transpileModule(script,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText
   const scope = vue.effectScope()
@@ -22,6 +22,7 @@ function setup(workspace: (kb:string,id:string) => Promise<unknown>, loseFirstRe
   const modules: Record<string,unknown> = {
     vue: {...vue,onMounted(){},onBeforeUnmount(){}},
     'vue-router': {useRoute:()=>({query:{}}),useRouter:()=>({push(route:{path?:string;query?:Record<string,unknown>}){routes.push(route)}}),onBeforeRouteLeave(){}},
+    '@/api/modelSupervisor': { isPackagedDesktop: () => lite },
     '@/stores/auth': {useAuthStore:()=>({effectiveTenantId:7})},
     'vue-i18n': {useI18n: () => ({ t: (key: string, params?: Record<string, unknown>) => translate(key, params), locale: { value: 'zh-CN' } })},
     '@/api/families': {workspace,listFamilies:async()=>[]},
@@ -38,10 +39,26 @@ function setup(workspace: (kb:string,id:string) => Promise<unknown>, loseFirstRe
   }
   const window = {confirm(message:string){prompts.push(message);return approved}}
   const state = scope.run(()=>new Function('require','exports','window','defineProps','defineEmits','defineExpose',`${code}
-    return {kb,familyId,family,canWrite,members,recoverDocument,recoverReason,loadFamilies,loadView,recoverHead,approve,confirmSuggestions,perform,pending,compareReplacement,readHistory,openVersionHistory,readerState,restoreReaderFocus,workspace,tab};
+    return {isLiteProduct,kb,familyId,family,canWrite,members,recoverDocument,recoverReason,loadFamilies,loadView,recoverHead,approve,confirmSuggestions,perform,pending,compareReplacement,readHistory,openVersionHistory,readerState,restoreReaderFocus,workspace,tab};
   `)((id:string)=>modules[id],{},window,()=>props,()=>(...args:unknown[])=>events.push(args),()=>{}))
   return {state,calls,prompts,events,routes,allow:()=>{approved=true},overviewCalls:()=>overviewCalls,stop:()=>scope.stop()}
 }
+
+test('Lite version families keep reader history and suppress the graph shortcut', async () => {
+  const template = parse(readFileSync(new URL('./FamilyWorkspaceView.vue', import.meta.url), 'utf8')).descriptor.template!.content
+  assert.match(template, /v-if="!isLiteProduct && family.published_version_node_id"[^>]*@click="openVersionHistory"/)
+  const view = setup(async (_, id) => snapshot(id), false, { scope: 'kb-family' }, true)
+  try {
+    view.state.kb.value = 'kb-family'
+    view.state.family.value = { business_family_id: 'family', published_document_id: 'policy', published_version_node_id: 'version' }
+    assert.equal(view.state.isLiteProduct, true)
+    view.state.openVersionHistory()
+    assert.deepEqual(view.routes, [])
+    view.state.readHistory()
+    const request = view.events.at(-1)?.[1] as { left: { kb: string; id: string; version: string } }
+    assert.deepEqual(request.left, { kb: 'kb-family', id: 'policy', version: 'version' })
+  } finally { view.stop() }
+})
 
 test('a replacement compares the actual old and new documents with the known old pin', async () => {
   const view = setup(async (_, id) => snapshot(id))

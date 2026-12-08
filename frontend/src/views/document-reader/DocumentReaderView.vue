@@ -134,6 +134,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { isPackagedDesktop } from '@/api/modelSupervisor'
 import { useRoute, useRouter } from 'vue-router'
 import { MessagePlugin } from 'tdesign-vue-next'
 import PanelResizeHandle from '@/components/PanelResizeHandle.vue'
@@ -196,12 +197,14 @@ const keyword = ref('')
 const kbReload = ref(0)
 const kbOptions = computed(() => knowledgeBases.value.map(kb => ({ label: kb.name, value: kb.id })))
 const panel = ref<'relations' | 'history' | 'sources' | 'attachments' | ''>('relations')
+const isLiteProduct = isPackagedDesktop()
 const panelActions = computed(() => ([
   { id: 'relations', label: 'reader.relations' },
   { id: 'history', label: 'reader.groups.history' },
   { id: 'sources', label: 'workbench.lineage.modeProvenance' },
   { id: 'attachments', label: 'reader.groups.attachments' },
-] as const).filter(item => item.id !== 'attachments' || !left.value?.version))
+] as const).filter(item =>
+  (!isLiteProduct || item.id !== 'sources') && (item.id !== 'attachments' || !left.value?.version)))
 const relationRetry = ref(0)
 const relationStatus = ref<'loading' | 'ready' | 'empty' | 'partial' | RelationFailure>('unavailable')
 const relationItems = ref<VerifiedRelation[]>([])
@@ -271,7 +274,9 @@ watch(() => route.fullPath, () => {
   else if (router.options.history.state.readerSide === 'A') activeSide.value = 'A'
 }, { immediate: true })
 
-watch(() => intent.value?.view, view => { if (view) panel.value = view }, { immediate: true })
+watch(() => intent.value?.view, view => {
+  if (view) panel.value = isLiteProduct && view === 'sources' ? 'history' : view
+}, { immediate: true })
 watch(() => !!right.value, (comparing, wasComparing) => {
   if (comparing && panel.value === 'relations') panel.value = ''
   else if (!comparing && wasComparing && !panel.value) panel.value = 'relations'

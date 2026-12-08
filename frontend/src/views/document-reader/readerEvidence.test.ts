@@ -51,6 +51,7 @@ function runComponent<T>(name: string, exposed: string, props: object, modules: 
   const events: unknown[][] = []
   const require = moduleLoader({
     vue, './model': model,
+    '@/api/modelSupervisor': { isPackagedDesktop: () => false },
     'vue-i18n': { useI18n: () => ({ t: (key: string) => key, locale: vue.ref('en-US') }) },
     '@/stores/documentReader': { useDocumentReaderStore: () => session },
     ...modules,
@@ -292,6 +293,27 @@ test('ordinary history resolves the current observation before fetching ancestry
   assert.deepEqual(calls, [['relations', 'parent'], ['version-ancestry', expectRoot]])
   assert.equal(result.state.error.value, undefined)
   assert.deepEqual(result.state.nodes.value, [node])
+})
+
+test('Lite keeps recorded replacement history without fetching graph data', async t => {
+  const calls: string[] = []
+  const step = { id: 'replaced', business_family_id: 'fam', old_document_id: 'parent', new_document_id: 'replacement', old_version_node_id: 'old-observation', status: 'applied' }
+  const result = runComponent<{ steps: vue.ComputedRef<unknown[]>; error: vue.Ref<unknown> }>('ReaderHistory', 'steps, error', { doc: { ...currentDoc, version: 'old-observation' }, mode: 'history' }, {
+    '@/api/modelSupervisor': { isPackagedDesktop: () => true },
+    '@/api/lifecycle': { documentDetail: async () => ({ business_family: { id: 'fam' } }) },
+    '@/api/families': {
+      workspace: async () => ({ family: { business_family_id: 'fam', published_document_id: 'replacement' } }),
+      replacements: async () => [step],
+    },
+    '@/api/lineage': { loadLineageGraph: async () => { calls.push('graph'); return { nodes: [], edges: [] } } },
+    '../business/model': {}, '../lineage/model': {},
+    './readerApi': { readerMetadata: async () => metadata, readerTitles: async () => new Map([['parent', 'Parent'], ['replacement', 'Replacement']]) },
+  })
+  t.after(() => result.scope.stop())
+  await nextTask()
+  assert.deepEqual(calls, [])
+  assert.equal(result.state.error.value, undefined)
+  assert.deepEqual(result.state.steps.value, [{ ...step, new_version_node_id: undefined }])
 })
 
 test('fixed version history reads that version directly and rejects a mismatched root', async t => {

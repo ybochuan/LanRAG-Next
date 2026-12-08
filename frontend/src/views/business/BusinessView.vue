@@ -55,7 +55,7 @@
         <div class="relation-query-dialog">
           <DocumentPicker :key="kb" :model-value="queryDocument" :kb="kb" :label="$t('workbench.businessView.queryDocument')" :selected-title="docName(queryDocument, queryScope||kb)" searchable @update:model-value="selectQueryDocument" />
           <div class="relation-query-dialog-actions">
-            <t-button variant="outline" :disabled="writeLocked || navigatingToGraph" @click="openAssociationGraph">{{ $t('workbench.businessView.viewGraph') }}</t-button>
+            <t-button v-if="!isLiteProduct" variant="outline" :disabled="writeLocked || navigatingToGraph" @click="openAssociationGraph">{{ $t('workbench.businessView.viewGraph') }}</t-button>
             <t-button theme="primary" :loading="querying" :disabled="!queryDocument" @click="submitQueryDialog">{{ $t('workbench.businessView.queryRelations') }}</t-button>
           </div>
         </div>
@@ -307,10 +307,12 @@ import type { BusinessReaderState, ReaderSource, WorkbenchReaderRequest } from '
 import { readerID, readerKey, type ReaderDocument } from '../document-reader/model'
 import { ReaderError, readerError, readerMetadata } from '../document-reader/readerApi'
 import { useI18n } from 'vue-i18n'
+import { isPackagedDesktop } from '@/api/modelSupervisor'
 import { actionLabel, actionsFor, associationQueryKeys, buildIntent, businessError, canActivate, clauseDecisionLabel, clauseDecisions, clauseRelation, date, edgeLabel, edgeLabels, feedbackRating, feedbackRatingLabel, feedbackRestricted, feedbackTriageActions, httpStatus, isAnswerFeedback, isInboxAction, readingRelation, relationReviewLabel, relationSentence, sampleReviewPending, shortID, statusLabel, type WriteIntent } from './model'
 
 const props=defineProps<{section:api.BusinessSection;scope?:string;document?:{id:string;title:string};canWrite?:boolean;inboxOnly?:boolean;readerReturn?:BusinessReaderState;readerSource?:ReaderSource}>(),route=useRoute(),router=useRouter(),auth=useAuthStore()
 const { t, locale }=useI18n()
+const isLiteProduct=isPackagedDesktop()
 const emit=defineEmits<{locked:[value:boolean];changed:[];open:[id:string,title:string,knowledgeBaseID?:string];read:[request:WorkbenchReaderRequest]}>()
 const sections=[{key:'associations',labelKey:'workbench.business.associations'},{key:'feedback-governance',labelKey:'workbench.business.feedback'},{key:'revisions',labelKey:'workbench.business.revisions'}]
 const riskLabels=computed<Record<string,string>>(()=>({low:t('workbench.businessView.riskLow'),medium:t('workbench.businessView.riskMedium'),high:t('workbench.businessView.riskHigh')}))
@@ -525,7 +527,7 @@ const navigatingToGraph=ref(false)
 const routeText=(key:typeof associationQueryKeys[number])=>typeof route.query[key]==='string'?route.query[key] as string:''
 
 async function openAssociationGraph(){
-  if(!kb.value || writeLocked.value || navigatingToGraph.value)return
+  if(isLiteProduct || !kb.value || writeLocked.value || navigatingToGraph.value)return
   navigatingToGraph.value=true
   const fromKB=kb.value,graphKB=queryScope.value||fromKB,documentID=queryDocument.value
   const query={

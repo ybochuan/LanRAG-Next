@@ -43,7 +43,7 @@
           <span class="subtle">{{ $t('workbench.familyUi.familyRevision', { n: family.revision }) }}</span>
           <span v-if="family.published_document_id" class="family-published">
             {{ $t('workbench.familyUi.currentPublication') }} · <t-button variant="text" size="small" class="doc-link" :disabled="locked" @click="openDocument(family.published_document_id)">{{ title(family.published_document_id) }}</t-button>
-            <t-button v-if="family.published_version_node_id" variant="text" size="small" @click="openVersionHistory">{{ $t('workbench.familyUi.versionHistory') }}</t-button>
+            <t-button v-if="!isLiteProduct && family.published_version_node_id" variant="text" size="small" @click="openVersionHistory">{{ $t('workbench.familyUi.versionHistory') }}</t-button>
             <t-button v-if="family.published_document_id" data-reader-family="history" variant="text" size="small" :disabled="locked" @click="readHistory">{{ $t('reader.groups.history') }}</t-button>
           </span>
           <span v-else class="subtle">{{ $t('workbench.familyUi.noPublication') }}</span>
@@ -281,6 +281,7 @@ import { documentTitles, write, type BusinessAction, type BusinessBody, type Bus
 import * as api from '@/api/families'
 import { useAuthStore } from '@/stores/auth'
 import { useI18n } from 'vue-i18n'
+import { isPackagedDesktop } from '@/api/modelSupervisor'
 import { actionLabel, actionsFor, buildIntent, date, edgeLabel, httpStatus, shortID, statusLabel } from '../business/model'
 import CreateForm from '../business/CreateForm.vue'
 import DocumentPicker from '../business/DocumentPicker.vue'
@@ -299,6 +300,7 @@ const tabs: {key:api.FamilyTab; labelKey:string}[] = [
   {key:'activity',labelKey:'workbench.family.tabs.activity'}, {key:'suggestions',labelKey:'workbench.family.tabs.suggestions'},
 ]
 const { t, locale } = useI18n()
+const isLiteProduct = isPackagedDesktop()
 const familyTabsId=useId()
 const currentTabLabel = computed(() => {
   const hit = tabs.find(item => item.key === tab.value)
@@ -603,7 +605,7 @@ function openDocument(id: string, scope=kb.value) {
   else documentId.value = id
 }
 function openVersionHistory() {
-  if (!family.value?.published_version_node_id) return
+  if (isLiteProduct || !family.value?.published_version_node_id) return
   void router.push({path:'/platform/lineage',query:{kb:kb.value,mode:'version-ancestry',id:family.value.published_version_node_id}})
 }
 function askRemoval(id: string) { removing.value = id; removalReason.value = '' }

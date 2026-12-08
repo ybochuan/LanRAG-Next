@@ -23,7 +23,7 @@
     <t-button v-for="item in kb ? tabs : []" variant="text" :tabindex="!workspaceView && tab===item.key ? 0 : -1" :id="`tab-${item.key}`" :key="item.key" role="tab" :aria-selected="!workspaceView && tab===item.key" :aria-controls="`panel-${item.key}`" :class="{selected:!workspaceView && tab===item.key}" :disabled="viewLocked" @click="showList(item.key)">
      {{ $t(item.labelKey) }}<t-tag v-if="item.key==='cleanup' && cleanupActionCount" theme="warning" size="small" variant="light" class="tab-count" :aria-label="$t('workbench.lifecycle.cleanupPending',{n:cleanupActionCount})">{{ cleanupActionCount }}</t-tag>
     </t-button>
-    <t-button v-for="item in workspaceTabs.filter(tab => kb || tab.key==='feedback-materials')" variant="text" aria-controls="panel-workspace" :tabindex="workspaceView===item.key ? 0 : -1" :id="`tab-workspace-${item.key}`" :key="item.key" role="tab" :aria-selected="workspaceView===item.key" :class="{selected:workspaceView===item.key}" :disabled="viewLocked" @click="showWorkspace(item.key)">{{ $t(item.labelKey) }}</t-button>
+    <t-button v-for="item in visibleWorkspaceTabs.filter(tab => kb || tab.key==='feedback-materials')" variant="text" aria-controls="panel-workspace" :tabindex="workspaceView===item.key ? 0 : -1" :id="`tab-workspace-${item.key}`" :key="item.key" role="tab" :aria-selected="workspaceView===item.key" :class="{selected:workspaceView===item.key}" :disabled="viewLocked" @click="showWorkspace(item.key)">{{ $t(item.labelKey) }}</t-button>
    </div>
    <section v-if="workspaceView" id="panel-workspace" role="tabpanel" :aria-labelledby="'tab-workspace-'+workspaceView">
     <FamilyWorkspace v-if="workspaceView==='families'" ref="mainFamily" :key="kb" :scope="kb" :can-write="data?.can_write" :reader-return="mainReturn?.mainFamily" :reader-source="mainSource" @changed="loadAll" @locked="viewLocked=$event" @read="navigateReader($event,'main')" />
@@ -311,7 +311,7 @@
    </template>
    <template #header-extra>
     <nav class="detail-tabs" role="tablist" :aria-label="$t('workbench.lifecycle.detailTabs')">
-     <template v-for="(group, groupIndex) in detailGroups" :key="group.labelKey">
+     <template v-for="(group, groupIndex) in visibleDetailGroups" :key="group.labelKey">
       <span v-if="groupIndex" class="detail-tab-divider" aria-hidden="true"></span>
       <t-button v-for="item in group.tabs" :key="item.key" class="detail-tab" :class="{ 'is-active': detailTab===item.key }" size="small" variant="text" :disabled="detailLocked" role="tab" :aria-selected="detailTab===item.key" @click="detailTab=item.key">{{ $t(item.labelKey) }}</t-button>
      </template>
@@ -374,7 +374,7 @@
        <BusinessView ref="drawerBusiness" :key="selectedKB+':'+selectedID+':'+supplementRevision" :scope="selectedKB" :document="{id:selectedID,title:selectedTitle||selectedID}" :can-write="detailCanWrite" section="associations" :reader-return="drawerReturn?.drawerBusiness" :reader-source="drawerSource" @open="openRelatedDocument" @locked="childLocked=$event" @read="navigateReader($event,'drawer')" />
        <SupplementEditor ref="supplementEditor" :kb="selectedKB" :document-id="selectedID" :can-write="detailCanWrite" :parent-busy="childLocked" :knowledge-bases="knowledgeBases" @busy="supplementBusy=$event" @saved="supplementSaved" />
       </template>
-      <LineageView v-else-if="detailTab==='graph'" :key="selectedKB+':'+selectedID" :scope="selectedKB" :document-id="selectedID" @open="openGraphDocument" @correction="openVersionCorrections" />
+      <LineageView v-else-if="!isLiteProduct && detailTab==='graph'" :key="selectedKB+':'+selectedID" :scope="selectedKB" :document-id="selectedID" @open="openGraphDocument" @correction="openVersionCorrections" />
       <template v-else-if="detailTab==='audit'">
        <h3>{{ $t('workbench.lifecycle.lifecycleEvents') }}</h3>
        <ol v-if="detail.events.length" class="timeline"><li v-for="event in detail.events" :key="event.event_id">
@@ -409,6 +409,7 @@ import { useI18n } from 'vue-i18n'
 import { documentActivity, documentTitle, list as listBusiness, revisionImpact, type BusinessAction, type BusinessRecord, type RevisionImpact } from '@/api/business'
 import type { FamilyActivity } from '@/api/families'
 import { loadLineageGraph } from '@/api/lineage'
+import { isPackagedDesktop } from '@/api/modelSupervisor'
 import { correctionRoute } from '../feedback/model'
 import { actionLabel, actionsFor, edgeLabel, httpStatus, shortID, statusLabel } from '../business/model'
 import { getKnowledgeDetails, listKnowledgeBases } from '@/api/knowledge-base'
@@ -451,11 +452,15 @@ const detailGroups=[
  {labelKey:'workbench.lifecycle.groupRecords',tabs:[{key:'audit',labelKey:'workbench.detail.audit'}]},
 ] as const
 type DetailTab=(typeof detailGroups)[number]['tabs'][number]['key']
+const isLiteProduct=isPackagedDesktop()
+const visibleWorkspaceTabs=isLiteProduct ? workspaceTabs.filter(item=>item.key!=='lineage') : workspaceTabs
+const visibleDetailGroups=isLiteProduct ? detailGroups.map(group=>({...group,tabs:group.tabs.filter(item=>item.key!=='graph')})) : detailGroups
 const route=useRoute(), router=useRouter()
 const readerSession=useDocumentReaderStore()
 const { t, locale }=useI18n()
 const workspaceView=computed(()=>{
  const view=route.query.view
+ if(isLiteProduct && view==='lineage')return ''
  if(view==='feedback-governance')return 'feedback-materials'
  return view==='families'||view==='lineage'||view==='associations'||view==='feedback-materials'||view==='revisions'||view==='governance-health' ? view : ''
 })
@@ -1166,6 +1171,7 @@ const openingCorrections=ref(false)
 async function openCurrentVersionCorrections(){
  const scope=selectedKB.value,id=selectedID.value
  if(!scope||!id||openingCorrections.value)return
+ if(isLiteProduct)return openVersionCorrections(scope,id,'')
  openingCorrections.value=true
  let version=''
  try{
@@ -1411,7 +1417,7 @@ onMounted(async()=>{
  }else void restoreListScroll()
  const requested=snapshot.document
  if(requested&&knowledgeBases.value.some(item=>item.id===requested.kb)){
-  const tab=detailGroups.flatMap(group=>[...group.tabs]).find(item=>item.key===requested.tab)?.key||'life'
+  const tab=visibleDetailGroups.flatMap(group=>[...group.tabs]).find(item=>item.key===requested.tab)?.key||'life'
   const loading=openDocument(requested.id,undefined,tab,requested.kb)
   await nextTick()
   if(matches() && tab==='audit')activityPage.value=requested.activityPage

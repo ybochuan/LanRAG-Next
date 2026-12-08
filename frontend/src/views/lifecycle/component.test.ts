@@ -11,7 +11,7 @@ import { readerRoute } from '../document-reader/model'
 import { nativeKnowledgeLocation } from '../../router/documentLocations'
 import type { WorkbenchReturn } from '@/stores/documentReader'
 
-function mountSetup(api: Record<string, unknown>, routeQuery: Record<string, string> = {}, knowledgeBases = [{ id: 'kb', name: '测试库' }], returning?: WorkbenchReturn) {
+function mountSetup(api: Record<string, unknown>, routeQuery: Record<string, string> = {}, knowledgeBases = [{ id: 'kb', name: '测试库' }], returning?: WorkbenchReturn, lite = false) {
   const scope = vue.effectScope()
   const route = vue.reactive({ query: routeQuery, hash: '#panel', fullPath: '/platform/documents?kb=kb#panel' })
   const captured: WorkbenchReturn[] = []
@@ -35,7 +35,8 @@ function mountSetup(api: Record<string, unknown>, routeQuery: Record<string, str
     'vue-router': { useRoute:()=>route, useRouter:()=>router, onBeforeRouteLeave: (guard: typeof guards[number]) => guards.push(guard), onBeforeRouteUpdate(){} },
     'tdesign-vue-next': { MessagePlugin: { warning: (value: string) => warnings.push(value) } },
     '@/api/business': { list: async () => [], revisionImpact: async () => ({ items: [], total: 0 }), ...api },
-    '@/api/lineage': {},
+    '@/api/lineage': { loadLineageGraph: api.loadLineageGraph },
+    '@/api/modelSupervisor': { isPackagedDesktop: () => lite },
     '../feedback/model': {},
     '../business/model': businessModel,
     '@/api/knowledge-base': { listKnowledgeBases: async () => ({ success: true, data: knowledgeBases }), getKnowledgeDetails: api.getKnowledgeDetails },
@@ -70,7 +71,7 @@ function mountSetup(api: Record<string, unknown>, routeQuery: Record<string, str
     'vue-i18n': { useI18n: () => ({ t: (key: string, params?: Record<string, unknown>) => translate(key, params), locale: { value: 'zh-CN' } }) },
     './model': model,
   }
-  const state = scope.run(() => new Function('require', 'defineProps', 'setInterval', 'clearInterval', 'window', 'document', 'exports', `${code}\nreturn {kb,tab,data,busy,error,reviewItems,reviewError,reviewBusy,reviewsLoaded,taskQueuesLoaded,taskBusy,taskCleanupItems,taskCleanupPage,taskCleanupError,taskFeedbackItems,taskFeedbackPage,taskFeedbackHasMore,taskFeedbackError,taskRevisionItems,taskRevisionPage,taskRevisionHasMore,taskRevisionError,taskQueues,loadTaskCleanup,loadTaskFeedback,loadTaskRevisions,loadTaskQueues,refreshTasks,retryTaskQueue,moveTaskQueue,openTaskRecord,attachmentTaskList,attachmentTaskError,attachmentTaskDocuments,taskReasonLabel,collapsedTaskSections,isTaskSectionCollapsed,toggleTaskSection,openPendingAttachment,loadOverview,loadReviews,loadAll,loadKnowledgeBases,filter,titleQuery,openDocument,openLinkedDocument,showWorkspace,submitDocument,reloadDocument,applyDateConflictDraft,dateForm,dateConflictDraft,documentConflict,detailError,openParseFailureInNative,cleanupItems,loadCleanup,confirmCleanup,cleanupPage,cleanupTotal,cleanupFilter,cleanupActionCount,cleanupSelected,cleanupSelectionCount,cleanupSelectable,cleanupPageAllSelected,cleanupPageIndeterminate,toggleCleanupSelection,toggleCleanupPageSelection,clearCleanupSelection,batchCleanup,allDocuments,loadMoreDocuments,documentPageError,nextDocumentPage,documentGroups,mainDocumentCount,attachmentCount,isDocumentExpanded,toggleDocument,loadDocumentAttachments,sortDocuments,attachmentMatchesQuery,ruleForm,ruleDirty,ruleOutdated,resetRuleForm,submitRules,navigateReader,detail,governanceSync,detailTab,selectedID,selectedKB,viewLocked,supplementBusy,attachmentTagBusy,resolveAttachmentTag};`)(
+  const state = scope.run(() => new Function('require', 'defineProps', 'setInterval', 'clearInterval', 'window', 'document', 'exports', `${code}\nreturn {workspaceView,visibleWorkspaceTabs,visibleDetailGroups,openCurrentVersionCorrections,kb,tab,data,busy,error,reviewItems,reviewError,reviewBusy,reviewsLoaded,taskQueuesLoaded,taskBusy,taskCleanupItems,taskCleanupPage,taskCleanupError,taskFeedbackItems,taskFeedbackPage,taskFeedbackHasMore,taskFeedbackError,taskRevisionItems,taskRevisionPage,taskRevisionHasMore,taskRevisionError,taskQueues,loadTaskCleanup,loadTaskFeedback,loadTaskRevisions,loadTaskQueues,refreshTasks,retryTaskQueue,moveTaskQueue,openTaskRecord,attachmentTaskList,attachmentTaskError,attachmentTaskDocuments,taskReasonLabel,collapsedTaskSections,isTaskSectionCollapsed,toggleTaskSection,openPendingAttachment,loadOverview,loadReviews,loadAll,loadKnowledgeBases,filter,titleQuery,openDocument,openLinkedDocument,showWorkspace,submitDocument,reloadDocument,applyDateConflictDraft,dateForm,dateConflictDraft,documentConflict,detailError,openParseFailureInNative,cleanupItems,loadCleanup,confirmCleanup,cleanupPage,cleanupTotal,cleanupFilter,cleanupActionCount,cleanupSelected,cleanupSelectionCount,cleanupSelectable,cleanupPageAllSelected,cleanupPageIndeterminate,toggleCleanupSelection,toggleCleanupPageSelection,clearCleanupSelection,batchCleanup,allDocuments,loadMoreDocuments,documentPageError,nextDocumentPage,documentGroups,mainDocumentCount,attachmentCount,isDocumentExpanded,toggleDocument,loadDocumentAttachments,sortDocuments,attachmentMatchesQuery,ruleForm,ruleDirty,ruleOutdated,resetRuleForm,submitRules,navigateReader,detail,governanceSync,detailTab,selectedID,selectedKB,viewLocked,supplementBusy,attachmentTagBusy,resolveAttachmentTag};`)(
     (id: string) => modules[id], () => ({}), () => 0, () => {}, {}, { activeElement: null, querySelector: () => null }, {},
   ))
   return { state, route, captured, pushes, marks, warnings, guards, tagCalls, mount: () => mount?.(), unmount: () => unmount?.(), stop: () => scope.stop() }
@@ -762,6 +763,29 @@ test('date conflict reload uses a fresh revision and reapplies only the edited d
     assert.deepEqual(revisions, [1, 2])
   } finally { view.stop() }
 })
+test('Lite removes both graph panels while the non-Lite tabs retain them', () => {
+  for (const lite of [true, false]) {
+    const app = mountSetup({}, { view: 'lineage' }, [], undefined, lite)
+    try {
+      assert.equal(app.state.workspaceView.value, lite ? '' : 'lineage')
+      assert.equal(app.state.visibleWorkspaceTabs.some((item: { key: string }) => item.key === 'lineage'), !lite)
+      assert.equal(app.state.visibleDetailGroups.some((group: { tabs: { key: string }[] }) => group.tabs.some(item => item.key === 'graph')), !lite)
+    } finally { app.stop() }
+  }
+})
+
+test('Lite document feedback opens existing correction records without a graph request', async () => {
+  const graphReads: unknown[][] = []
+  const app = mountSetup({ loadLineageGraph: async (...args: unknown[]) => { graphReads.push(args); return { nodes: [] } } }, {}, [], undefined, true)
+  try {
+    app.state.selectedKB.value = 'kb'
+    app.state.selectedID.value = 'policy'
+    await app.state.openCurrentVersionCorrections()
+    assert.deepEqual(graphReads, [])
+    assert.deepEqual(app.pushes, [{ name: 'documents', query: { view: 'feedback-materials', kb: 'kb', sourceDocument: 'policy' } }])
+  } finally { app.stop() }
+})
+
 test('every workspace view has a top-level tab entry', () => {
   const source = parse(readFileSync(new URL('./LifecycleView.vue', import.meta.url), 'utf8')).descriptor.scriptSetup!.content
   const views = ['families', 'associations', 'feedback-materials', 'revisions', 'lineage']
@@ -772,7 +796,7 @@ test('every workspace view has a top-level tab entry', () => {
   }
   const template = parse(readFileSync(new URL('./LifecycleView.vue', import.meta.url), 'utf8')).descriptor.template?.content ?? ''
   assert.ok(
-    template.includes('v-for="item in workspaceTabs.filter'),
+    template.includes('v-for="item in visibleWorkspaceTabs.filter'),
     'the top tab bar must render the workspace tabs',
   )
   assert.ok(

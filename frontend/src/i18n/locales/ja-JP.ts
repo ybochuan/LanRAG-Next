@@ -10485,6 +10485,7 @@ pendingDraft: "リーダーを開く前に、現在の編集を完了するか�
       "dependencySaved": "依存関係を保存しました。状態は再確認済みです。",
     },
     "lineage": {
+      "linkUnavailable": "このグラフリンクから文書の関連関係を開けません。文書ワークベンチに戻りました。",
       "titleDocument": "文書関係グラフ",
       "titleRelations": "関係と来歴",
       "backAssociation": "関連照会に戻る",

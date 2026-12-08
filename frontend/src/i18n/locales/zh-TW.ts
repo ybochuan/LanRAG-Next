@@ -10481,6 +10481,7 @@ pendingDraft: "請先完成或放棄目前編輯，再開啟閱讀中心。",
       "dependencySaved": "依賴已儲存，狀態已重新核驗。",
     },
     "lineage": {
+      "linkUnavailable": "此關係圖連結無法開啟文件的關聯關係，已返回文件工作台。",
       "titleDocument": "文件關係圖",
       "titleRelations": "關係與溯源",
       "backAssociation": "返回關聯查詢",

@@ -10484,6 +10484,7 @@ pendingDraft: "请先完成或放弃当前编辑，再打开阅读中心。",
       "dependencySaved": "依赖已保存，状态已重新核验。",
     },
     "lineage": {
+      "linkUnavailable": "此关系图链接无法打开文档的关联关系，已返回文档工作台。",
       "titleDocument": "文档关系图",
       "titleRelations": "关系与溯源",
       "backAssociation": "返回关联查询",

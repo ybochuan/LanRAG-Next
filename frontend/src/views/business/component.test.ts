@@ -21,6 +21,7 @@ function mountSetup(
   auth = vue.reactive({ effectiveTenantId: 7, isLoggedIn: true, admin: false }),
   routeQuery: Record<string, unknown> = {},
   native: Record<string, unknown> = {},
+  lite = false,
 ) {
   const guards: (() => boolean | void)[] = []
   const events: unknown[][] = []
@@ -37,6 +38,7 @@ function mountSetup(
   const modules: Record<string, unknown> = {
     vue: { ...vue, useId: () => 'test-' + nextID++, onMounted() {}, onBeforeUnmount() {} },
     'vue-router': { useRoute: () => ({ query: routeQuery }), useRouter: () => ({ options: { history: { state: {} } } }), onBeforeRouteLeave: (guard: () => boolean) => guards.push(guard), onBeforeRouteUpdate: (guard: () => boolean) => guards.push(guard) },
+    '@/api/modelSupervisor': { isPackagedDesktop: () => lite },
     '@/stores/auth': { useAuthStore: () => ({ get effectiveTenantId() { return auth.effectiveTenantId }, get isLoggedIn() { return auth.isLoggedIn }, hasRole: () => auth.admin }) },
     'vue-i18n': { useI18n: () => ({ t: (key: string, params?: Record<string, unknown>) => translate(key, params), locale: { value: 'zh-CN' } }) },
     '@/api/knowledge-base': { listKnowledgeBases: async () => ({ success: true, data: [] }), ...native },
@@ -52,11 +54,22 @@ function mountSetup(
   const readerApi = {}
   new Function('require', 'exports', readerApiCode)((id: string) => modules[id], readerApi)
   modules['../document-reader/readerApi'] = readerApi
-  const state = scope.run(() => new Function('require', 'defineProps', 'defineEmits', 'defineExpose', 'setInterval', 'clearInterval', 'window', 'exports', `${code}\nreturn {kb,detail,pending,canWrite,perform,beginWrite,confirmWrite,resetScope,loadTitles,loadRecords,loadAuthority,loadKBs,titles,records,error,authorityError,feedbackTab,queryDocument,queryResult,queryRelated,correctionSource,correctionSourceLoading,correctionSourceError,loadCorrectionSource, recordReaderEntries, readRecord, openRecord, readerState, restoreReaderState, queryError, queryWarning};`)(
+  const state = scope.run(() => new Function('require', 'defineProps', 'defineEmits', 'defineExpose', 'setInterval', 'clearInterval', 'window', 'exports', `${code}\nreturn {isLiteProduct,openAssociationGraph,kb,detail,pending,canWrite,perform,beginWrite,confirmWrite,resetScope,loadTitles,loadRecords,loadAuthority,loadKBs,titles,records,error,authorityError,feedbackTab,queryDocument,queryResult,queryRelated,correctionSource,correctionSourceLoading,correctionSourceError,loadCorrectionSource, recordReaderEntries, readRecord, openRecord, readerState, restoreReaderState, queryError, queryWarning};`)(
     (id: string) => modules[id], () => props, () => (...args: unknown[]) => events.push(args), () => {}, () => 0, () => {}, { addEventListener() {}, removeEventListener() {} }, {},
   ))
   return { state, events, guards, props, overviewCalls: () => overviewCalls, stop: () => scope.stop() }
 }
+
+test('the graph shortcut in associations is restricted to non-Lite products', async () => {
+  const template = parse(readFileSync(new URL('./BusinessView.vue', import.meta.url), 'utf8')).descriptor.template!.content
+  assert.match(template, /<t-button v-if="!isLiteProduct"[^>]*@click="openAssociationGraph"/)
+  const app = mountSetup({}, {}, { section: 'associations', scope: 'kb' }, undefined, {}, {}, true)
+  try {
+    assert.equal(app.state.isLiteProduct, true)
+    app.state.kb.value = 'kb'
+    await app.state.openAssociationGraph()
+  } finally { app.stop() }
+})
 
 const supplement = { id: 'supplement:edge-a', revision: 3, status: 'supplement_declared', edge_type: 'supplements',
   knowledge_base_id: 'kb-a', document_id: 'notice-a', source_version_id: 'notice-v1',

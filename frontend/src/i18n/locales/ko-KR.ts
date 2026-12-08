@@ -10485,6 +10485,7 @@ pendingDraft: "읽기 센터를 열기 전에 현재 편집을 완료하거나 �
       "dependencySaved": "종속성이 저장되었습니다. 상태가 다시 검증되었습니다.",
     },
     "lineage": {
+      "linkUnavailable": "이 그래프 링크로 문서의 연관 관계를 열 수 없습니다. 문서 작업대로 돌아왔습니다.",
       "titleDocument": "문서 관계 그래프",
       "titleRelations": "관계 및 출처",
       "backAssociation": "관계 조회로 돌아가기",

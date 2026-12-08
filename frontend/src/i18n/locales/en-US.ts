@@ -10491,6 +10491,7 @@ pendingDraft: "Finish or discard the current edits before opening the reader.",
       "dependencySaved": "Dependency saved; status has been re-verified.",
     },
     "lineage": {
+      "linkUnavailable": "This graph link cannot open a document’s relations. You are back in the Document Workbench.",
       "titleDocument": "Document relation graph",
       "titleRelations": "Relations and provenance",
       "backAssociation": "Back to relation query",

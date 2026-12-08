@@ -7,7 +7,7 @@
         <t-radio-button value="renditions">{{ $t('workbench.lineage.modeRenditions') }}</t-radio-button>
       </t-radio-group>
     </div>
-    <t-loading v-if="loading" size="small" :text="$t('workbench.lineage.loading')" />
+    <t-loading v-if="loading" size="small" :text="$t(isLiteProduct ? 'workbench.common.loading' : 'workbench.lineage.loading')" />
     <t-alert v-else-if="error" theme="warning">{{ $t(`reader.error.${error}`) }}
       <t-button variant="text" size="small" @click="retry++">{{ $t('workbench.common.retry') }}</t-button>
     </t-alert>
@@ -67,6 +67,7 @@ import { useI18n } from 'vue-i18n'
 import { documentDetail } from '@/api/lifecycle'
 import { replacements, workspace, type BusinessFamily, type FamilyReplacement } from '@/api/families'
 import { loadLineageGraph, type LineageEdge, type LineageGraph, type LineageNode } from '@/api/lineage'
+import { isPackagedDesktop } from '@/api/modelSupervisor'
 import { useDocumentReaderStore } from '@/stores/documentReader'
 import { statusLabel } from '../business/model'
 import { edgeLabelKeys, typeLabelKeys } from '../lineage/model'
@@ -78,6 +79,7 @@ const props = defineProps<{ doc: ReaderDocument; mode: 'history' | 'sources' }>(
 const emit = defineEmits<{ open: [doc: ReaderDocument]; compare: [left: ReaderDocument, right: ReaderDocument] }>()
 const { t, locale } = useI18n()
 const session = useDocumentReaderStore()
+const isLiteProduct = isPackagedDesktop()
 const sourceMode = ref<'provenance' | 'renditions'>('provenance')
 const retry = ref(0)
 const loading = ref(false)
@@ -131,7 +133,7 @@ watch(() => [readerKey(props.doc), props.mode, sourceMode.value, session.scope, 
     await readerMetadata(doc)
     signal.throwIfAborted()
     const [ancestry, governance] = await Promise.allSettled([
-      loadVersionGraph(doc, graphMode, signal),
+      isLiteProduct ? Promise.resolve({ graph: undefined, rootLookupTruncated: false }) : loadVersionGraph(doc, graphMode, signal),
       mode === 'history' ? documentDetail(doc.kb, doc.id, true) : Promise.resolve(undefined),
     ])
     signal.throwIfAborted()

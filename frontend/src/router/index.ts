@@ -9,6 +9,9 @@ import { MessagePlugin } from 'tdesign-vue-next'
 import i18n from '@/i18n'
 import { normalizeSettingsSection } from '@/config/settingsRoute'
 import { isToolboxSection, toolboxLocation } from '@/config/toolbox'
+import { isPackagedDesktop } from '@/api/modelSupervisor'
+import { getKnowledgeDetails } from '@/api/knowledge-base'
+import { resolveLiteLineageLink } from './documentLocations'
 
 /** Lite /桌面 WebView 硬刷新时可能只打开 `/`，用 session 记住上次页面以便恢复 */
 const LITE_LAST_PATH_KEY = 'weknora_lite_last_path'
@@ -388,6 +391,18 @@ router.beforeEach(async (to, from, next) => {
 
   if (to.meta.requiresTenant !== false && !authStore.hasValidTenant) {
     next('/onboarding/workspace')
+    return
+  }
+
+  if (to.name === 'documents' && to.query.view === 'lineage' && isPackagedDesktop()) {
+    const tenant = authStore.effectiveTenantId
+    const target = await resolveLiteLineageLink(to.query, getKnowledgeDetails)
+    if (tenant !== authStore.effectiveTenantId || !authStore.isLoggedIn) {
+      next(false)
+      return
+    }
+    if (!('view' in target.query)) MessagePlugin.warning(i18n.global.t('workbench.lineage.linkUnavailable'))
+    next(target)
     return
   }
 
