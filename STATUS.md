@@ -2,7 +2,7 @@
 
 本文件由 extensions/scripts/status_doc.py 生成，请勿手工编辑。
 任务与验收事实仍以 TASK_BACKLOG.md 和 docs/evidence/ 为准；本文件只汇总当前条目状态。
-生成来源：TASK_BACKLOG.md（共 165 个去重条目）。校验命令：python extensions/scripts/status_doc.py --check。
+生成来源：TASK_BACKLOG.md（共 171 个去重条目）。校验命令：python extensions/scripts/status_doc.py --check。
 
 ## 原生标签治理专项（2026-12-02）
 
@@ -12,11 +12,11 @@
 | TG-01 | 配置和批量错配已验证 | SQLite 分类写入默认关闭。已有原生保护入口增加逐库白名单和多文档批量编辑版本校验 | 2026-12-03 | [native-tag-governance-round1-2026-12-03.md](docs/evidence/native-tag-governance-round1-2026-12-03.md) |
 | TG-02 | 对账和恢复已接入 | tag-shadow -reconcile 已按文档和类别比较集合。分类写入和治理健康接口核验目录身份，来源未知、已改名和一 ID 多码的绑定进入阻塞 |  |  |
 | TG-03 | 只读入口已验收 | 三入口只读标识：知识库筛选、编辑、FAQ 与上传保留既有治理标签并锁定治理项，治理标签只读、不可切换也不提供创建；工作台健康面板先显示确认范围与阻塞数，阅读器显示状态来源并可跳转对应库文档的工作台详情，深链在所属库打开、跨库链接先切库、不劫持已打开视图。抽屉新增治理同步条带（关联状态、最近同步、受影响类别、未核验依据… |  |  |
-| TG-04 | 隔离候选通过，发布验收待验 | 按源账本推导拆库断言，保留版本和校验和、数据、FTS 与向量检查 | 2026-12-03 | [native-tag-governance-round1-2026-12-03.md](docs/evidence/native-tag-governance-round1-2026-12-03.md) |
+| TG-04 | 隔离候选与同机安装通过，干净 Windows 待验 | 按源账本推导拆库断言，保留版本和校验和、数据、FTS 与向量检查 | 2026-12-03 | [native-tag-governance-round1-2026-12-03.md](docs/evidence/native-tag-governance-round1-2026-12-03.md) |
 | TG-04A | 功能验收通过，候选经用户授权放行 | Windows Lite 按配置和原生文档库类型确定分类写入范围。Host 核验七项目录，仅恢复缺目录且有已核验事实的投影任务，支持停写 | 2026-12-03 | [native-tag-governance-round1-2026-12-03.md](docs/evidence/native-tag-governance-round1-2026-12-03.md)<br>[windows-nsis-install-2026-12-03.md](docs/evidence/windows-nsis-install-2026-12-03.md) |
-| TG-05 | 工作台范围已收口 | 普通和生命周期标签组内 OR、组间 AND，先筛选再计数、排序和分页。知识库原生列表保留旧 OR，RAG／Agent 扩展暂缓 | 2026-12-04 | [tg05-workbench-regression-2026-12-04.md](docs/evidence/tg05-workbench-regression-2026-12-04.md)<br>[tg05-workbench-tag-filters-2026-12-04.md](docs/evidence/tg05-workbench-tag-filters-2026-12-04.md) |
-| TG-06 | 跨库读权限隔离与继承附件通过，业务族写入验收进行中 | Core 在两处获准文件内逐请求透传现有权限范围，范围解析放在授权与校验之后。Host 在关系清单、业务族关系与历史、当前关联、跨库图、独立补充声明、文档详情和附件列表的分页或遍历前过滤；补充声明写入在含不可读父项时以 409 拒绝 | 2026-12-04 | [tg06-cross-library-authorization-2026-12-04.md](docs/evidence/tg06-cross-library-authorization-2026-12-04.md) |
-| TG-07 | 待实施 | 对账、逐库发布和旧全量写入收尾 |  |  |
+| TG-05 | 工作台范围通过，安装版已部分验收 | 普通和生命周期标签组内 OR、组间 AND，先筛选再计数、排序和分页。知识库原生列表保留旧 OR，RAG／Agent 扩展暂缓 | 2026-12-04 | [document-workbench-installed-2026-12-06.md](docs/evidence/document-workbench-installed-2026-12-06.md)<br>[tg05-workbench-regression-2026-12-04.md](docs/evidence/tg05-workbench-regression-2026-12-04.md)<br>[tg05-workbench-tag-filters-2026-12-04.md](docs/evidence/tg05-workbench-tag-filters-2026-12-04.md) |
+| TG-06 | 跨库读隔离通过，其余逐项待验 | Core 在两处获准文件内逐请求透传现有权限范围，范围解析放在授权与校验之后。Host 在关系清单、业务族关系与历史、当前关联、跨库图、独立补充声明、文档详情和附件列表的分页或遍历前过滤；补充声明写入在含不可读父项时以 409 拒绝 | 2026-12-04 | [tg06-cross-library-authorization-2026-12-04.md](docs/evidence/tg06-cross-library-authorization-2026-12-04.md) |
+| TG-07 | 冻结，不计入本轮欠账 | 对账、逐库发布和旧全量写入收尾（按用户指令冻结） |  |  |
 
 ## 联合路线图：工作台 v1.1 与架构治理 v3.1（2026-11-30）
 
@@ -197,6 +197,7 @@
 | M4 | 进行中：后台关联已接线，跨库关系与补充首刀完成 | 同库amends/interprets声明、related_to候选/确认/撤销、双向active/当前版本过滤并联合T3 supplements；schema 30 新增跨库规范性关系（amends/interprets、经二次确认的related_to），跨库关键边独立表，管理API和前端支持目标知识库。关系声明… |  |  |
 | M5 | 进行中：后台反馈与manual发布已接线 | 管理反馈→审批/冷静期→指导→修订提案→原生Markdown创建/索引→supersedes/旧文档停用；Saga先对账、治理+audit同事务。真实问答事件、guidance预算注入、抽样复核、binary正式文件、family投影和UI待做。 |  |  |
 | M6 | 可视化提前进行中 | 单库血缘图首版已接通，opaque mDNS、认证能力查询、静态节点回退及其余运维／评估 UI 继续按规划推进。 |  |  |
+| WIN-UNINSTALL-PURGE | 进行中（源码、合成脚本与卸载器变体验证通过，交互流程与独立环境待验） | 卸载器新增默认不勾选的可选数据清理：勾选并二次确认后只清理当前用户 %LOCALAPPDATA%\LanRAG Lite，目录内备份与程序文件保留；静默卸载、覆盖升级和未勾选一律不清理；路径异常、目录联接、程序运行或文件占用时停止并提示原因，不强杀进程。 | 2026-12-06 | [windows-uninstall-data-purge-2026-12-06.md](docs/evidence/windows-uninstall-data-purge-2026-12-06.md) |
 
 ## 细分实施任务：文件、验证与依赖
 
@@ -268,3 +269,13 @@
 | ID | 状态 | 能力／期望结果 | 验证日期 | 证据 |
 |---|---|---|---|---|
 | BUG-KB-CHAT-EMPTY | 已修复并生产验证 | 整库聊天在 before_retrieve 前枚举原生授权文档；guardPromptResults 把空 KnowledgeIDs 视为无文档级限制。文件：internal/application/service/chat_pipeline/{search_parallel,governance}.go。 | 2026-11-16 | [knowledge-chat-search-nothing-2026-11-16.md](docs/evidence/knowledge-chat-search-nothing-2026-11-16.md) |
+
+## 全库纳管与接管窗口（2026-12-06）
+
+| ID | 状态 | 能力／期望结果 | 验证日期 | 证据 |
+|---|---|---|---|---|
+| ALL-KB-TAKEOVER | 已实现并实机通过 | cmd/desktop/agentrag/host.go、core.go、scope_test.go：AGENTRAG_NATIVE_TAG_ALL_DOCUMENT_KBS=1 时纳管本租户全部可治理（创建者或租户 owner/admin）文档库，默认关闭时沿用原白名单行为；AGENTRAG_HOST_POLL_I… |  |  |
+| TAKEOVER-WINDOW | 已实机通过（时序相关） | extensions/host/native_tags.go、extensions/host/application.go、extensions/taggov/attachment_backfill.go、extensions/weknora/attachment_ownership.go、extensions/pa… |  |  |
+| TAKEOVER-TIMING | 受控时序已通过（2026-12-06） | extensions/taggov/attachment_backfill.go：补标成功后把纳管前遗留的 ext_attachment_tag_tasks(pending) 置 applied，任务中心不再残留待办。 | 2026-12-06 |  |
+| DEAUTH-SCOPE | 夹具已覆盖（2026-12-06，失败即停） | cmd/desktop/agentrag/host.go（narrowed／resumeNarrowed）、scope_test.go：TestDeauthorizedLibraryLeavesGovernedScope、TestDeauthorizationRebindFailureSuspendsOldHost。… | 2026-12-06 |  |
+| KEY-REVOKE-RETRY | 已实现并夹具通过（2026-12-06） | cmd/desktop/agentrag/state.go、core.go、host.go、scope_test.go：旧密钥撤销失败时把 {tenant_id, api_key_id} 持久化到 agentrag-desktop.json 的 pending_revoke_keys（不存密钥明文），按轮询间隔指数退… | 2026-12-06 | [desktop-key-revoke-retry-2026-12-06.md](docs/evidence/desktop-key-revoke-retry-2026-12-06.md) |
