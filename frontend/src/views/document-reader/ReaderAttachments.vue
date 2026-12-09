@@ -2,7 +2,7 @@
   <section class="reader-attachments" aria-labelledby="reader-attachments-heading" :aria-busy="loading">
     <h3 id="reader-attachments-heading"><span v-if="side">{{ side }} · </span>{{ $t('reader.groups.attachments') }}</h3>
     <t-alert v-if="doc.version || doc.kind" theme="info">{{ $t('reader.attachmentsVersionUnavailable') }}</t-alert>
-    <t-loading v-else-if="loading" size="small" :text="$t('reader.loadingRelations')" />
+    <t-loading v-else-if="loading" size="small" :text="$t('reader.loadingAttachments')" />
     <t-alert v-else-if="error" theme="warning">{{ $t(error === 'unsupported' ? 'reader.attachmentsVersionUnavailable' : `reader.error.${error}`) }}
       <t-button variant="text" size="small" @click="reload++">{{ $t('workbench.common.retry') }}</t-button>
     </t-alert>
@@ -23,11 +23,11 @@
           </div>
           <div class="attachment-item__actions">
             <t-button class="reader-open-button" size="medium" variant="text" theme="primary" shape="square"
-              :disabled="busy" :aria-label="$t('reader.open')" :title="$t('reader.open')" @click="select(item, false)">
+              :disabled="busy" :aria-label="$t('reader.openAttachment', { title: item.title || item.file_name || item.id })" :title="$t('reader.openAttachment', { title: item.title || item.file_name || item.id })" @click="select(item, false)">
               <t-icon name="browse" />
             </t-button>
             <t-button v-if="canCompare" size="small" variant="text" shape="square" :disabled="busy"
-              :aria-label="$t('reader.compare')" :title="$t('reader.compare')" @click="select(item, true)">
+              :aria-label="$t('reader.compareAttachment', { title: item.title || item.file_name || item.id })" :title="$t('reader.compareAttachment', { title: item.title || item.file_name || item.id })" @click="select(item, true)">
               <t-icon name="swap" />
             </t-button>
           </div>
