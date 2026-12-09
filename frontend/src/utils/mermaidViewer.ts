@@ -65,7 +65,7 @@ const showBtnFeedback = (btn: HTMLElement, success: boolean, text?: string): voi
 /**
  * 打开 Mermaid 全屏查看器
  */
-export const openMermaidFullscreen = (svgHtml: string): void => {
+export const openMermaidFullscreen = (svgHtml: string, trigger?: HTMLElement): void => {
   let scale = 1
   let translateX = 0
   let translateY = 0
@@ -153,6 +153,7 @@ export const openMermaidFullscreen = (svgHtml: string): void => {
     window.removeEventListener('mouseup', onMouseUp)
     document.removeEventListener('keydown', onEsc)
     overlay.remove()
+    if (trigger?.isConnected) trigger.focus({ preventScroll: true })
   }
 
   closeBtn.onclick = (e) => { e.stopPropagation(); close() }

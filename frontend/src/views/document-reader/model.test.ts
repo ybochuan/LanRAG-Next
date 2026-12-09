@@ -14,6 +14,24 @@ test('keeps both comparison scopes and pinned version identities', () => {
   assert.notEqual(readerKey(left), readerKey({ kb: left.kb, id: left.id }))
 })
 
+test('a duplicate current-document route keeps only the primary pane', () => {
+  const primary = { kb: 'kb-a', doc: 'doc-a', compare: 'doc-a' }
+  for (const query of [primary, { ...primary, compareKB: primary.kb }]) {
+    const result = readerIntent(query)
+    assert.equal(result?.left && readerKey(result.left), readerKey({ kb: primary.kb, id: primary.doc }))
+    assert.equal(result?.right, undefined)
+  }
+})
+
+test('the same document ID can compare different versions or knowledge bases', () => {
+  const primary = { kb: 'kb-a', doc: 'doc-a', compare: 'doc-a' }
+  for (const query of [{ ...primary, version: 'old' }, { ...primary, compareVersion: 'old' }, { ...primary, compareKB: 'kb-b' }]) {
+    const result = readerIntent(query)
+    assert.ok(result?.left && result.right)
+    assert.notEqual(readerKey(result.left), readerKey(result.right))
+  }
+})
+
 test('fails closed on incomplete comparison and repeated or invalid version selectors', () => {
   const primary = { kb: 'kb-a', doc: 'doc-a' }
   assert.equal(readerIntent({ ...primary, compareKB: 'kb-b' }), undefined)

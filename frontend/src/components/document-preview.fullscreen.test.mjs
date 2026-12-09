@@ -130,20 +130,26 @@ test('a late native request cannot leave a disposed preview fullscreen', async t
   assert.equal(ctx.isFullscreen.value, false)
 })
 
-test('diagram zoom exits native fullscreen before opening its body-mounted viewer', async () => {
+test('diagram zoom exits native fullscreen and retains the original opening button', async () => {
   const code = source.slice(source.indexOf('async function openMermaid()'), source.indexOf('async function loadPreview()'))
   const calls = []
+  const trigger = { isConnected: true }
+  const previewContent = { value: trigger }
   let finishExit
   const open = vm.runInNewContext(`${code}; openMermaid`, {
     mermaidSvg: { value: '<svg />' }, props: { active: true }, previewRoot: { value: { isConnected: true } },
+    previewContent,
     exitPreviewFullscreen: () => new Promise(resolve => { finishExit = resolve }),
-    openMermaidFullscreen: svg => calls.push(svg),
+    openMermaidFullscreen: (svg, opener) => calls.push([svg, opener]),
   })
   const pending = open()
   assert.deepEqual(calls, [])
+  previewContent.value = { isConnected: true }
   finishExit()
   await pending
-  assert.deepEqual(calls, ['<svg />'])
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0][0], '<svg />')
+  assert.equal(calls[0][1], trigger)
 })
 
 test('toolbar reserves layout space in normal and fullscreen modes and keeps exit visible on errors', async () => {

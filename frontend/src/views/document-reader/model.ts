@@ -33,11 +33,12 @@ export function readerIntent(query: LocationQuery): ReaderIntent | undefined {
   if ((query.version !== undefined && !version) || (query.compareVersion !== undefined && !compareVersion)) return
   if ((query.compare !== undefined || query.compareKB !== undefined || query.compareVersion !== undefined || query.compareKind !== undefined) && (!kb || !id || !compare || !compareKB)) return
   if (query.compareKind !== undefined && (!correction || !version || compareVersion !== version || compare !== id || compareKB !== kb)) return
-  return {
-    left: kb && id ? { kb, id, version } : undefined,
-    right: compareKB && compare ? { kb: compareKB, id: compare, version: compareVersion, kind: correction ? 'correction' : undefined } : undefined,
-    view,
-  }
+  const left = kb && id ? { kb, id, version } : undefined
+  const right: ReaderDocument | undefined = compareKB && compare
+    ? { kb: compareKB, id: compare, version: compareVersion, kind: correction ? 'correction' : undefined }
+    : undefined
+  const duplicateCurrent = left && right && !left.version && readerKey(left) === readerKey(right)
+  return { left, right: duplicateCurrent ? undefined : right, view }
 }
 
 export function readerQuery(intent: ReaderIntent): LocationQueryRaw {

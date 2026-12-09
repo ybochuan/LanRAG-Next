@@ -460,9 +460,10 @@ async function renderMermaid(blob: Blob) {
 async function openMermaid() {
   const svg = mermaidSvg.value;
   if (!svg) return;
+  const trigger = previewContent.value;
   // The diagram viewer mounts on body, outside the native fullscreen element.
   await exitPreviewFullscreen();
-  if (props.active && previewRoot.value?.isConnected) openMermaidFullscreen(svg);
+  if (props.active && previewRoot.value?.isConnected) openMermaidFullscreen(svg, trigger ?? undefined);
 }
 
 async function loadPreview() {
