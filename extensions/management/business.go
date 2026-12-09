@@ -166,7 +166,17 @@ func (s *Server) executeBusiness(ctx context.Context, r Request) (any, error) {
 			out = append(out, relatedResult{Related: row, RelationID: row.RelationID})
 		}
 		return out, nil
-	case "feedback_list", "guidance_list", "revision_list":
+	case "revision_list":
+		if c.ID == "" && r.State == business.WorkbenchActionable {
+			c.ListStatus = r.State
+			items, err := b.List(ctx, c)
+			return struct {
+				State string           `json:"state"`
+				Items []map[string]any `json:"items"`
+			}{r.State, items}, err
+		}
+		return b.List(ctx, c)
+	case "feedback_list", "guidance_list":
 		if c.Action == "feedback_list" {
 			c.ListStatus = r.State
 			c.IncludeFeedbackContext = r.CanWrite

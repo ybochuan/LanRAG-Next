@@ -275,20 +275,21 @@
                <small>{{ $t('workbench.revisionImpact.reason') }}</small>
               </template>
               <template v-else>
+               <small v-if="item.reasonKey">{{ $t(item.reasonKey) }}</small>
                <small>{{ $t('workbench.tasks.id') }}: {{ item.id }}<template v-if="item.time"> · {{ $t('workbench.tasks.time') }}: {{ item.time }}</template></small>
                <small>{{ $t('workbench.tasks.actions') }}: <template v-if="item.actions.length">{{ item.actions.join(' · ') }}</template><template v-else>{{ $t('workbench.tasks.noActions') }}</template></small>
               </template>
              </div>
-             <t-button variant="outline" size="small" @click="openTaskRecord(queue.key,item)">{{ $t(item.impact ? 'workbench.revisionImpact.open' : 'workbench.tasks.open') }}</t-button>
+             <t-button variant="outline" size="small" @click="openTaskRecord(queue.key,item)">{{ $t(item.impact ? 'workbench.revisionImpact.open' : queue.key==='feedback' ? 'workbench.tasks.openFeedback' : queue.key==='revisions' ? 'workbench.tasks.openRevision' : 'workbench.tasks.open') }}</t-button>
             </article>
-           </div>
-           <div class="task-pager">
-            <t-button variant="text" size="small" :disabled="queue.page<=1" @click="moveTaskQueue(queue.key,-1)">{{ $t('workbench.tasks.prev') }}</t-button>
-            <span class="task-section-count">{{ $t('workbench.tasks.page', { page: queue.page }) }}</span>
-            <t-button variant="text" size="small" :disabled="!queue.hasMore" @click="moveTaskQueue(queue.key,1)">{{ $t('workbench.tasks.next') }}</t-button>
            </div>
           </template>
           <p v-else class="empty">{{ $t('workbench.tasks.empty', { source: $t(queue.titleKey) }) }}</p>
+          <div v-if="!queue.error && !queue.loading && (queue.items.length || queue.page>1)" class="task-pager">
+           <t-button variant="text" size="small" :disabled="queue.page<=1" @click="moveTaskQueue(queue.key,-1)">{{ $t('workbench.tasks.prev') }}</t-button>
+           <span class="task-section-count">{{ $t('workbench.tasks.page', { page: queue.page }) }}</span>
+           <t-button variant="text" size="small" :disabled="!queue.hasMore" @click="moveTaskQueue(queue.key,1)">{{ $t('workbench.tasks.next') }}</t-button>
+          </div>
          </div>
         </div>
        </section>
@@ -431,6 +432,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useDocumentReaderStore, workbenchTarget, type BusinessReaderState, type CorrectionReaderState, type FamilyReaderState, type WorkbenchReaderRequest, type WorkbenchReturn } from '@/stores/documentReader'
 import { readerRoute } from '../document-reader/model'
 import { annotationsForSave, errorMessage, moveTabFocus, requestFence, reviewDeliveryLabel, ruleSourceLabel, stateLabel, states, toLocalInput, validRules } from './model'
+import { taskQueueReasonKey } from './taskQueueReasons'
 // TDesign select options; the workbench renders WeKnora-native selects, so the
 // option arrays live here instead of hand-written <option> children.
 const kbOptions=computed(()=>knowledgeBases.value.map(item=>({label:item.name,value:item.id})))
@@ -682,7 +684,7 @@ const sortedReviewItems=computed(()=>[...reviewItems.value].sort((a,b)=>{
   return reviewSort.value==='asc'?cmp:-cmp
 }))
 type TaskQueueKey='cleanup'|'feedback'|'revisions'|'revision-impact'
-interface TaskQueueCard{key:string;title:string;status:string;statusTheme:string;id:string;time:string;actions:string[];recordId:string;impact?:RevisionImpact}
+interface TaskQueueCard{key:string;title:string;status:string;statusTheme:string;id:string;time:string;actions:string[];recordId:string;reasonKey?:string;impact?:RevisionImpact}
 interface TaskQueueView{key:TaskQueueKey;titleKey:string;descKey:string;icon:string;page:number;loading:boolean;error:string;hasMore:boolean;total:number;items:TaskQueueCard[]}
 const taskPageSize=20
 const taskCleanupItems=ref<api.CleanupTask[]>([]),taskCleanupTotal=ref(0),taskCleanupPage=ref(1),taskCleanupLoading=ref(false),taskCleanupError=ref('')
@@ -704,8 +706,8 @@ function cleanupTaskActions(task:api.CleanupTask){
 }
 const taskQueues=computed<TaskQueueView[]>(()=>[
  {key:'cleanup',titleKey:'workbench.tasks.groups.cleanup',descKey:'workbench.tasks.cleanupDesc',icon:'delete',page:taskCleanupPage.value,loading:taskCleanupLoading.value,error:taskCleanupError.value,hasMore:taskCleanupPage.value*taskPageSize<taskCleanupTotal.value,total:taskCleanupTotal.value,items:taskCleanupItems.value.map(task=>({key:task.document_id,title:task.title||task.document_id,status:cleanupStatusLabel(task.effective_status),statusTheme:cleanupStatusTheme(task.effective_status),id:shortID(task.document_id),time:task.cleanup_due_at?date(task.cleanup_due_at):'',actions:cleanupTaskActions(task),recordId:task.document_id}))},
- {key:'feedback',titleKey:'workbench.tasks.groups.feedback',descKey:'workbench.tasks.feedbackDesc',icon:'chat',page:taskFeedbackPage.value,loading:taskFeedbackLoading.value,error:taskFeedbackError.value,hasMore:taskFeedbackHasMore.value,total:0,items:taskFeedbackItems.value.map(row=>({key:row.id,title:row.topic||taskExcerpt(row.text)||shortID(row.id),status:statusLabel(row.status,t),statusTheme:taskStatusTheme(row.status),id:shortID(row.id),time:row.submitted_at||row.ready_at?date(row.submitted_at||row.ready_at):'',actions:actionsFor('feedback',row,!!data.value?.can_write).map(action=>actionLabel(action,t)),recordId:row.id}))},
- {key:'revisions',titleKey:'workbench.tasks.groups.revisions',descKey:'workbench.tasks.revisionsDesc',icon:'file-copy',page:taskRevisionPage.value,loading:taskRevisionLoading.value,error:taskRevisionError.value,hasMore:taskRevisionHasMore.value,total:0,items:taskRevisionItems.value.map(row=>({key:row.id,title:row.split_title||taskExcerpt(row.proposed_patch)||shortID(row.id),status:statusLabel(row.status,t),statusTheme:taskStatusTheme(row.status),id:shortID(row.id),time:row.effective_at||row.ready_at?date(row.effective_at||row.ready_at):'',actions:actionsFor('revision',row,!!data.value?.can_write).map(action=>actionLabel(action,t)),recordId:row.id}))},
+ {key:'feedback',titleKey:'workbench.tasks.groups.feedback',descKey:'workbench.tasks.feedbackDesc',icon:'chat',page:taskFeedbackPage.value,loading:taskFeedbackLoading.value,error:taskFeedbackError.value,hasMore:taskFeedbackHasMore.value,total:0,items:taskFeedbackItems.value.map(row=>({key:row.id,title:row.topic||taskExcerpt(row.text)||shortID(row.id),status:statusLabel(row.status,t),statusTheme:taskStatusTheme(row.status),id:shortID(row.id),time:row.submitted_at||row.ready_at?date(row.submitted_at||row.ready_at):'',actions:actionsFor('feedback',row,!!data.value?.can_write).map(action=>actionLabel(action,t)),recordId:row.id,reasonKey:taskQueueReasonKey(row.workbench_reason)}))},
+ {key:'revisions',titleKey:'workbench.tasks.groups.revisions',descKey:'workbench.tasks.revisionsDesc',icon:'file-copy',page:taskRevisionPage.value,loading:taskRevisionLoading.value,error:taskRevisionError.value,hasMore:taskRevisionHasMore.value,total:0,items:taskRevisionItems.value.map(row=>({key:row.id,title:row.split_title||taskExcerpt(row.proposed_patch)||shortID(row.id),status:statusLabel(row.status,t),statusTheme:taskStatusTheme(row.status),id:shortID(row.id),time:row.effective_at||row.ready_at?date(row.effective_at||row.ready_at):'',actions:actionsFor('revision',row,!!data.value?.can_write).map(action=>actionLabel(action,t)),recordId:row.id,reasonKey:taskQueueReasonKey(row.workbench_reason)}))},
  {key:'revision-impact',titleKey:'workbench.revisionImpact.title',descKey:'workbench.revisionImpact.description',icon:'file-copy',
   page:revisionImpactPage.value,loading:revisionImpactLoading.value,error:revisionImpactError.value,
   hasMore:revisionImpactPage.value*taskPageSize<revisionImpactTotal.value,total:revisionImpactTotal.value,
@@ -1011,7 +1013,7 @@ async function loadTaskFeedback(page=1){
  if(!scope)return
  taskFeedbackLoading.value=true;taskFeedbackError.value=''
  try{
-  const rows=await listBusiness(scope,'feedback',page)
+  const rows=await listBusiness(scope,'feedback',page,'','workbench-actionable')
   if(!taskFeedbackFence.current(token))return
   taskFeedbackItems.value=rows||[];taskFeedbackPage.value=page;taskFeedbackHasMore.value=(rows||[]).length>=taskPageSize
  }catch{if(taskFeedbackFence.current(token))taskFeedbackError.value=t('workbench.tasks.feedbackError')}
@@ -1022,7 +1024,7 @@ async function loadTaskRevisions(page=1){
  if(!scope)return
  taskRevisionLoading.value=true;taskRevisionError.value=''
  try{
-  const rows=await listBusiness(scope,'revision',page)
+  const rows=await listBusiness(scope,'revision',page,'','workbench-actionable')
   if(!taskRevisionFence.current(token))return
   taskRevisionItems.value=rows||[];taskRevisionPage.value=page;taskRevisionHasMore.value=(rows||[]).length>=taskPageSize
  }catch{if(taskRevisionFence.current(token))taskRevisionError.value=t('workbench.tasks.revisionsError')}

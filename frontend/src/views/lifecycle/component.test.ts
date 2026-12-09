@@ -6,6 +6,7 @@ import ts from 'typescript'
 import * as vue from 'vue'
 import { translate } from '../../test-utils/i18n'
 import * as model from './model'
+import { taskQueueReasonKey } from './taskQueueReasons'
 import * as businessModel from '../business/model'
 import { readerRoute } from '../document-reader/model'
 import { nativeKnowledgeLocation } from '../../router/documentLocations'
@@ -39,6 +40,7 @@ function mountSetup(api: Record<string, unknown>, routeQuery: Record<string, str
     '@/api/modelSupervisor': { isPackagedDesktop: () => lite },
     '../feedback/model': {},
     '../business/model': businessModel,
+    './taskQueueReasons': { taskQueueReasonKey },
     '@/api/knowledge-base': { listKnowledgeBases: async () => ({ success: true, data: knowledgeBases }), getKnowledgeDetails: api.getKnowledgeDetails },
     '@/api/lifecycle': {
       overview: async () => ({

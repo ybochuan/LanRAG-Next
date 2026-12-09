@@ -49,7 +49,12 @@ func (s *Service) listFeedback(ctx context.Context, c Command) ([]map[string]any
 	if c.Page < 1 || c.Page > maxPage || c.PageSize < 1 || c.PageSize > maxSize {
 		return nil, ErrInvalid
 	}
+	actionable := c.ListStatus == "workbench-actionable"
 	switch c.ListStatus {
+	case "workbench-actionable":
+		if inbox {
+			return nil, ErrInvalid
+		}
 	case "", "received", "pending_review", "needs_evidence", "record_only", "approved", "active", "rejected", "quarantined", "withdrawn":
 	default:
 		return nil, ErrInvalid
@@ -57,10 +62,34 @@ func (s *Service) listFeedback(ctx context.Context, c Command) ([]map[string]any
 	out := []map[string]any{}
 	detailed := c.ID != "" && c.IncludeFeedbackContext
 	params := append([]any{detailed}, args(c.Scope)...)
-	params = append(params, args(c.Scope, c.ListStatus, c.ListStatus, c.ID, c.ID, c.PageSize, (c.Page-1)*c.PageSize)...)
+	params = append(params, args(c.Scope)...)
+	// Scope remains fixed by both arms of feedbackRecords. Do not widen this
+	// workbench projection into the tenant-level QA inbox or fetch full detail.
+	filter := "(?='' OR status=?)"
+	if actionable {
+		// Cooling low/medium risk is handled by SweepFeedbackActivations. An
+		// ordinary active item is history unless selected for a pending sample.
+		// Both writers persist ready_at as UTC RFC3339Nano. Comparing the
+		// canonical strings without Z preserves nanoseconds (SQLite date
+		// functions round to milliseconds) and orders whole seconds first.
+		filter = `(status IN ('pending_review','needs_evidence')
+		 OR (status='active' AND EXISTS (SELECT 1 FROM ext_feedback_sample_reviews r
+		   WHERE r.tenant_id=? AND r.knowledge_base_id=? AND r.feedback_id=records.feedback_id AND r.decision='pending'))
+		 OR (status='approved' AND risk='high' AND substr(ready_at,-1)='Z' AND rtrim(ready_at,'Z')<=rtrim(?,'Z') AND EXISTS (
+		    SELECT 1 FROM ext_feedback_staging f WHERE f.tenant_id=? AND f.knowledge_base_id=?
+		    AND f.feedback_id=records.feedback_id AND (SELECT count(*) FROM ext_feedback_events e
+		      WHERE e.tenant_id=f.tenant_id AND e.knowledge_base_id=f.knowledge_base_id AND e.topic=f.topic AND e.negative=1
+		      AND e.occurred_at>COALESCE((SELECT max(tr.recovered_at) FROM ext_feedback_topic_recoveries tr
+		        WHERE tr.tenant_id=f.tenant_id AND tr.knowledge_base_id=f.knowledge_base_id AND tr.topic=f.topic),''))<2)))`
+		params = append(params, args(c.Scope, s.now().UTC().Format(time.RFC3339Nano))...)
+		params = append(params, args(c.Scope)...)
+	} else {
+		params = append(params, c.ListStatus, c.ListStatus)
+	}
+	params = append(params, c.ID, c.ID, c.PageSize, (c.Page-1)*c.PageSize)
 	err := s.db.View(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, feedbackRecords+` SELECT feedback_id,status,revision,submitted_at,source,rating,risk,ready_at,detail,legacy,evidence_required
-   FROM records WHERE (?='' OR status=?) AND (?='' OR feedback_id=?)
+   FROM records WHERE `+filter+` AND (?='' OR feedback_id=?)
    ORDER BY substr(submitted_at,1,19) DESC,
     substr(CASE WHEN substr(submitted_at,20,1)='.' THEN substr(submitted_at,21,length(submitted_at)-21) ELSE '' END || '000000000',1,9) DESC,
     feedback_id DESC LIMIT ? OFFSET ?`, params...)
@@ -113,6 +142,18 @@ func (s *Service) listFeedback(ctx context.Context, c Command) ([]map[string]any
 			}
 			row["id"], row["status"], row["revision"] = id, status, revision
 			row["source"], row["submitted_at"] = source, submitted
+			if actionable {
+				switch status {
+				case "pending_review":
+					row["workbench_reason"] = "review"
+				case "needs_evidence":
+					row["workbench_reason"] = "needs_evidence"
+				case "approved":
+					row["workbench_reason"] = "confirm_activation"
+				case "active":
+					row["workbench_reason"] = "sample_review"
+				}
+			}
 			out = append(out, row)
 		}
 		if err = rows.Err(); err != nil {

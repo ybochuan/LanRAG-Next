@@ -336,6 +336,10 @@ func (s *Service) List(ctx context.Context, scopeScope Command) ([]map[string]an
 			params = append(params, c.ID)
 		} else if c.Action == "revision_list" {
 			where += " AND json_extract(details,'$.record_kind') <> 'split_part'"
+			if c.ListStatus == WorkbenchActionable {
+				where += actionableRevisionPredicate
+				params = append(params, c.Scope.TenantID, c.Scope.KnowledgeBaseID, strings.TrimSuffix(s.now().UTC().Format(time.RFC3339Nano), "Z"))
+			}
 		}
 		if c.Payload.DocumentID != "" {
 			switch c.Action {
@@ -370,6 +374,9 @@ OR (json_extract(details,'$.record_kind')='split_batch' AND EXISTS (
 			}
 			row["id"] = id
 			row["status"] = status
+			if c.Action == "revision_list" && c.ID == "" && c.ListStatus == WorkbenchActionable {
+				row["workbench_reason"] = actionableRevisionReason(row["record_kind"], status)
+			}
 			row["revision"] = rev
 			out = append(out, row)
 		}

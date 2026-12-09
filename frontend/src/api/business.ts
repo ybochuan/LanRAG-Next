@@ -66,6 +66,7 @@ export interface BusinessRecord {
   feedback_context?: AnswerFeedbackContext
   rating?: AnswerFeedbackContext['rating']; reason?: string; submitted_at?: string
   reviewed_guidance?: string
+  workbench_reason?: string
   citation_document_ids?: string[]
   citation_chunks?: FeedbackCitationChunk[]
   feedback_anchor?: FeedbackCitationChunk
@@ -83,8 +84,16 @@ async function unwrap<T>(request: Promise<unknown>): Promise<T> {
   if (!response.success || response.data === null || response.data === undefined) throw new Error(response.error?.code || 'business_unavailable')
   return response.data
 }
-export const list = (kb: string, kind: BusinessKind, page = 1, id = '', state = '') =>
-  unwrap<BusinessRecord[]>(get(`${base(kb)}${kind}_list?${new URLSearchParams({page:String(page),page_size:'20',id,...(state?{state}:{})})}`))
+export const list = async (kb: string, kind: BusinessKind, page = 1, id = '', state = '') => {
+  const request = get(`${base(kb)}${kind}_list?${new URLSearchParams({page:String(page),page_size:'20',id,...(state?{state}:{})})}`)
+  if (kind === 'revision' && !id && state === 'workbench-actionable') {
+    const result = await unwrap<{state: string; items: BusinessRecord[]}>(request)
+    // Old hosts ignore this selector and return the complete history as an array.
+    if (result.state !== state || !Array.isArray(result.items)) throw new Error('business_actionable_unavailable')
+    return result.items
+  }
+  return unwrap<BusinessRecord[]>(request)
+}
 export interface RevisionImpact {
   relation_id: string
   document_id: string
