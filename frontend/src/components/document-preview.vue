@@ -1041,9 +1041,9 @@ onUnmounted(() => {
     </div>
 
     <!-- Mermaid -->
-    <div v-else-if="previewType === 'mermaid' && mermaidSvg" ref="previewContent" tabindex="0" :aria-label="fileName" class="preview-mermaid" @click="openMermaid">
-      <div class="mermaid-body" v-html="mermaidSvg" />
-    </div>
+    <button type="button" v-else-if="previewType === 'mermaid' && mermaidSvg" ref="previewContent" tabindex="0" :aria-label="[$t('preview.fullscreen'), fileName].join(' · ')" class="preview-mermaid" @click="openMermaid">
+      <span class="mermaid-body" v-html="mermaidSvg" />
+    </button>
 
     <!-- Audio -->
     <div v-else-if="previewType === 'audio' && blobUrl" class="preview-audio">
@@ -1355,6 +1355,14 @@ onUnmounted(() => {
   justify-content: center;
   padding: 24px 16px;
   cursor: zoom-in;
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  color: inherit;
+  &:focus-visible {
+    outline: 2px solid var(--td-brand-color);
+    outline-offset: -2px;
+  }
   .mermaid-body {
     max-width: 100%;
     :deep(svg) {

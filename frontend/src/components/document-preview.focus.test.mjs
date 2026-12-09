@@ -193,3 +193,13 @@ test('every document scroll target is tabbable and key events keep native behavi
   assert.match(template, /sandbox="allow-scripts"/)
   assert.deepEqual(compileTemplate({ source: template, filename: 'document-preview.vue', id: 'preview' }).errors, [])
 })
+
+test('Mermaid diagram zoom uses a named native button without submitting forms', () => {
+  const template = parse(source).descriptor.template.content
+  const trigger = template.match(/<[^>]+class="preview-mermaid"[^>]*>/)?.[0]
+  assert.ok(trigger)
+  assert.match(trigger, /^<button\s/)
+  assert.match(trigger, /type="button"/)
+  assert.match(trigger, /:aria-label="[^"]*preview\.fullscreen[^"]*fileName[^"]*"/)
+  assert.match(trigger, /@click="openMermaid"/)
+})
