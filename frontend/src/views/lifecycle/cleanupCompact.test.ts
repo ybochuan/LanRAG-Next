@@ -14,3 +14,10 @@ test('compact cleanup reason becomes visible when the wide status column is hidd
   assert.match(narrow, /\.cleanup-compact-meta \.cleanup-compact-reason \{ display:block;/)
   assert.match(source, /\.cleanup-compact-reason \{ display:none; \}/)
 })
+
+test('responsive display overrides follow the equally specific hidden defaults', () => {
+  const hidden = source.match(/^\.cleanup-compact-meta \{\s*display:none;/m)
+  const shown = source.match(/^\s+\.cleanup-compact-meta \{ display:flex; \}/m)
+  assert.ok(hidden && shown)
+  assert.ok(hidden.index! < shown.index!, 'wide-screen default must precede the responsive override')
+})

@@ -1577,6 +1577,19 @@ onBeforeUnmount(()=>{clearTimeout(searchTimer);attachmentQueryVersion++;kbFence.
 .lifecycle-page--documents > #panel-documents .document-list-scroll { flex:1; min-height:0; }
 .lifecycle-page--documents > #panel-documents .source-note { flex:none; margin:8px 0 0; }
 .document-compact-meta { display:none; }
+.cleanup-compact-meta {
+ display:none;
+ align-items:center;
+ flex-wrap:wrap;
+ gap:4px 10px;
+ margin-top:4px;
+ color:var(--td-text-color-secondary);
+ font-size:var(--td-font-size-body-small);
+}
+.cleanup-compact-meta .compact-retained,
+.cleanup-compact-meta .compact-status {
+ display:none;
+}
 @container (max-width:720px) {
   .document-table thead tr,
   .document-table tbody tr.document-row { grid-template-columns:minmax(0,1fr) 100px; }
@@ -1889,19 +1902,6 @@ p {
  white-space:nowrap;
  font-weight:500;
  line-height:1.5;
-}
-.cleanup-compact-meta {
- display:none;
- align-items:center;
- flex-wrap:wrap;
- gap:4px 10px;
- margin-top:4px;
- color:var(--td-text-color-secondary);
- font-size:var(--td-font-size-body-small);
-}
-.cleanup-compact-meta .compact-retained,
-.cleanup-compact-meta .compact-status {
- display:none;
 }
 .cleanup-table .cleanup-deleted,
 .cleanup-table .cleanup-retained {
