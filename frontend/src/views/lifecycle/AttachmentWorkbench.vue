@@ -10,8 +10,8 @@
         <t-button variant="text" size="small" :disabled="busy" @click="load">{{ $t('workbench.attachmentWorkbench.actions.refresh') }}</t-button>
       </t-space>
     </header>
-    <t-alert v-if="error" theme="error" role="alert">{{ error }}</t-alert>
-    <t-alert v-if="message" :theme="messageTheme" role="status">{{ message }}</t-alert>
+    <t-alert v-if="!activeDialog && error" theme="error" role="alert">{{ error }}</t-alert>
+    <t-alert v-if="!activeDialog && message" :theme="messageTheme" role="status">{{ message }}</t-alert>
     <t-loading :loading="busy && !view">
       <t-empty v-if="view && !view.items.length" :description="$t('workbench.attachmentWorkbench.empty')" />
       <div v-for="item in view?.items || []" :key="item.relation_id || item.id" class="attachment-item" role="listitem">
@@ -49,6 +49,7 @@
     </t-loading>
 
     <t-dialog v-model:visible="showPreview" :header="$t('workbench.attachmentWorkbench.dialogs.extractTitle')" width="560px" attach="body" :confirm-btn="{ content: selected.some(id => importResults[id]?.error) ? $t('workbench.attachmentWorkbench.dialogs.retrySelected') : $t('workbench.attachmentWorkbench.dialogs.importSelected'), disabled: !selected.length, loading: busy }" @confirm="importSelected">
+      <t-alert v-if="activeDialog === 'preview' && (error || message)" :theme="error ? 'error' : messageTheme" :role="error || messageTheme === 'warning' ? 'alert' : 'status'">{{ error || message }}</t-alert>
       <t-form label-align="top">
         <t-form-item :label="$t('workbench.attachmentWorkbench.dialogs.selectAttachment')">
           <t-alert v-if="previewIssues.length" theme="warning" role="status" :message="$t('workbench.attachmentWorkbench.dialogs.partialExtract')">
@@ -71,6 +72,7 @@
 
     <t-dialog v-model:visible="showUpload" :header="$t('workbench.attachmentWorkbench.dialogs.uploadTitle')" width="480px" attach="body"
       :confirm-btn="{ content: $t('workbench.attachmentWorkbench.dialogs.upload'), disabled: !uploadFile, loading: busy }" @confirm="upload">
+      <t-alert v-if="activeDialog === 'upload' && (error || message)" :theme="error ? 'error' : messageTheme" :role="error || messageTheme === 'warning' ? 'alert' : 'status'">{{ error || message }}</t-alert>
       <t-form label-align="top">
         <t-form-item :label="$t('workbench.attachmentWorkbench.dialogs.selectFile')">
           <t-upload :auto-upload="false" :multiple="false" accept=".docx,.xlsx,.pptx,.pdf" @change="selectUpload" />
@@ -81,6 +83,7 @@
 
     <t-dialog v-model:visible="showPicker" :header="$t('workbench.attachmentWorkbench.dialogs.linkTitle')" width="560px" attach="body"
       :confirm-btn="{ content: $t('workbench.attachmentWorkbench.dialogs.linkAction'), disabled: !picked, loading: busy }" @confirm="linkPicked">
+      <t-alert v-if="activeDialog === 'picker' && (error || message)" :theme="error ? 'error' : messageTheme" :role="error || messageTheme === 'warning' ? 'alert' : 'status'">{{ error || message }}</t-alert>
       <t-form label-align="top">
         <t-form-item :label="$t('workbench.attachmentWorkbench.dialogs.searchFiles')">
           <t-space>
@@ -100,6 +103,7 @@
 
     <t-dialog v-model:visible="showArchive" :header="$t('workbench.attachmentWorkbench.dialogs.archiveTitle')" width="480px" attach="body"
       :confirm-btn="{ content: $t('workbench.attachmentWorkbench.dialogs.moveToFolder'), disabled: !archiveIDs.length, loading: busy }" @confirm="archive">
+      <t-alert v-if="activeDialog === 'archive' && (error || message)" :theme="error ? 'error' : messageTheme" :role="error || messageTheme === 'warning' ? 'alert' : 'status'">{{ error || message }}</t-alert>
       <t-form label-align="top">
         <t-form-item :label="$t('workbench.attachmentWorkbench.dialogs.selectAttachment')">
           <t-checkbox-group v-model="archiveIDs">
@@ -113,6 +117,7 @@
 
     <t-dialog v-model:visible="showEdit" :header="$t('workbench.attachmentWorkbench.dialogs.editTitle')" attach="body"
       :confirm-btn="{ content: $t('workbench.attachmentWorkbench.dialogs.save'), disabled: referenceID === undefined, loading: busy }" @confirm="save">
+      <t-alert v-if="activeDialog === 'edit' && (error || message)" :theme="error ? 'error' : messageTheme" :role="error || messageTheme === 'warning' ? 'alert' : 'status'">{{ error || message }}</t-alert>
       <t-form label-align="top">
 		<t-alert v-if="editing?.relation_type === 'template_for'" theme="info" :message="$t('workbench.attachmentWorkbench.dialogs.templateRefNote')" />
         <t-form-item :label="$t('workbench.attachmentWorkbench.labels.originalFileField')">{{ editing?.file_name }}</t-form-item>
@@ -127,6 +132,7 @@
     <t-dialog :visible="!!pendingAction" :header="pendingAction?.action === 'delete' ? $t('workbench.attachmentWorkbench.dialogs.deleteTitle') : $t('workbench.attachmentWorkbench.dialogs.detachTitle')" attach="body"
       :confirm-btn="{ content: pendingAction?.action === 'delete' ? $t('workbench.attachmentWorkbench.dialogs.deleteFile') : $t('workbench.attachmentWorkbench.actions.detach'), theme: 'danger', loading: busy }"
       @close="pendingAction = null" @cancel="pendingAction = null" @confirm="executeAction">
+      <t-alert v-if="activeDialog === 'action' && (error || message)" :theme="error ? 'error' : messageTheme" :role="error || messageTheme === 'warning' ? 'alert' : 'status'">{{ error || message }}</t-alert>
       <p>{{ pendingAction?.item.title }}</p>
       <p v-if="pendingAction?.action === 'delete'">{{ $t('workbench.attachmentWorkbench.dialogs.deleteNote') }}</p>
       <p v-else>{{ $t('workbench.attachmentWorkbench.dialogs.detachNote') }}</p>
@@ -178,6 +184,16 @@ const editTitle = ref('')
 const referenceID = ref<string>()
 const references = ref<NonNullable<AttachmentWorkbench['references']>>([])
 const pendingAction = ref<{ item: AttachmentItem; action: 'delete' | 'detach' } | null>(null)
+const activeDialog = computed(() => showPreview.value ? 'preview' : showUpload.value ? 'upload'
+  : showPicker.value ? 'picker' : showArchive.value ? 'archive' : showEdit.value ? 'edit'
+    : pendingAction.value ? 'action' : '')
+let dialogEpoch = 0
+watch(activeDialog, () => {
+  dialogEpoch++
+  error.value = ''
+  message.value = ''
+  searching.value = false
+}, { flush: 'sync' })
 const deletingIDs = new Set<string>()
 const deletionDeadlines = new Map<string, number>()
 let refreshTimer: ReturnType<typeof setTimeout> | undefined
@@ -279,6 +295,9 @@ const archiveCandidates = computed(() => (view.value?.items || []).filter(item =
 let revisionToken = 0
 watch(busy, value => emit('locked', value))
 watch(() => [props.kb, props.documentId], () => {
+  showPreview.value = showUpload.value = showPicker.value = showArchive.value = showEdit.value = false
+  pendingAction.value = null
+  message.value = ''
   view.value = undefined
   deletingIDs.clear()
   deletionDeadlines.clear()
@@ -341,18 +360,34 @@ async function load() {
   finally { if (token === revisionToken) { busy.value = false; scheduleRefresh() } }
 }
 
-async function run(action: () => Promise<void>) {
+async function run(action: (isCurrent: () => boolean) => Promise<void>) {
   if (busy.value) return
   busy.value = true
   error.value = ''
   message.value = ''
-  try { await action() } catch (err) { fail(err) }
-  finally { busy.value = false; scheduleRefresh() }
+  const epoch = dialogEpoch
+  const token = revisionToken
+  const isCurrent = () => token === revisionToken && !disposed
+  try { await action(isCurrent) } catch (err) {
+    if (epoch === dialogEpoch && token === revisionToken && !disposed) fail(err)
+  }
+  finally { if (token === revisionToken && !disposed) { busy.value = false; scheduleRefresh() } }
 }
 
 async function reload() {
-  view.value = await attachmentWorkbench(props.kb, props.documentId)
-  emit('changed')
+  const token = revisionToken
+  const epoch = dialogEpoch
+  try {
+    const result = await attachmentWorkbench(props.kb, props.documentId)
+    if (token !== revisionToken || disposed) throw new Error('attachment_scope_changed')
+    view.value = result
+    emit('changed')
+  } catch (err) {
+    // A committed write can already have closed its dialog. Report the read failure
+    // in its current context, without reopening or resubmitting the write.
+    if (token === revisionToken && epoch === dialogEpoch && !disposed) fail(err)
+    throw err
+  }
 }
 
 function notice(text: string, theme: 'success' | 'warning' | 'info' = 'success') {
@@ -361,8 +396,9 @@ function notice(text: string, theme: 'success' | 'warning' | 'info' = 'success')
 }
 
 function previewImport() {
-  return run(async () => {
+  return run(async isCurrent => {
     const result = await attachmentWorkbench(props.kb, props.documentId, true)
+    if (!isCurrent()) return
     view.value = result
     preview.value = result.preview || []
     previewIssues.value = result.preview_issues || []
@@ -373,15 +409,17 @@ function previewImport() {
 }
 
 function importSelected() {
-  return run(async () => {
+  return run(async isCurrent => {
     if (!view.value || !selected.value.length) return
     const { parent_id, parent_version } = view.value
     const result = await updateAttachment(props.kb, parent_id, 'import', 0, { parent_id, parent_version, fingerprints: selected.value }, operationID())
+    if (!isCurrent()) return
     if (!result.items) throw new Error('attachment_import_result_unavailable')
     const outcomes = result.items
     importResults.value = { ...importResults.value, ...Object.fromEntries(outcomes.map(item => [item.fingerprint, item])) }
     selected.value = outcomes.filter(item => item.error).map(item => item.fingerprint)
     await reload()
+    if (!isCurrent()) return
     notice(selected.value.length ? t('workbench.attachmentWorkbench.messages.importPartial') : t('workbench.attachmentWorkbench.messages.importDone'), selected.value.length ? 'warning' : 'success')
   })
 }
@@ -391,28 +429,35 @@ function selectUpload(files: UploadFile[]) {
 }
 
 function upload() {
-  return run(async () => {
+  return run(async isCurrent => {
     if (!view.value || !uploadFile.value) return
     if (uploadFile.value.size >= 20 * 1024 * 1024) { notice(t('workbench.attachmentWorkbench.messages.uploadTooBig'), 'warning'); return }
     await uploadWorkbenchAttachment(props.kb, view.value.parent_id, view.value.parent_version, uploadFile.value)
+    if (!isCurrent()) return
     showUpload.value = false
     uploadFile.value = undefined
     await reload()
+    if (!isCurrent()) return
     notice(t('workbench.attachmentWorkbench.messages.uploadDone'))
   })
 }
 
 async function searchFiles() {
   if (searching.value || !view.value) return
+  const token = revisionToken
+  const epoch = dialogEpoch
+  const current = () => !disposed && epoch === dialogEpoch && token === revisionToken
   searching.value = true
+  error.value = ''
   try {
     const response = await listKnowledgeFiles(props.kb, { page: 1, page_size: 50, keyword: pickerQuery.value.trim(), parse_status: 'completed' })
+    if (!current()) return
     const rows = (response.data || []) as { id: string; title?: string; file_name?: string; metadata?: { is_attachment?: string } }[]
     const excluded = new Set([view.value.parent_id, ...view.value.items.map(item => item.id)])
     pickerOptions.value = rows.filter(row => !excluded.has(row.id) && row.metadata?.is_attachment !== 'true')
       .map(row => ({ value: row.id, label: row.title || row.file_name || row.id }))
-  } catch (err) { fail(err) }
-  finally { searching.value = false }
+  } catch (err) { if (current()) fail(err) }
+  finally { if (current()) searching.value = false }
 }
 
 function openPicker() {
@@ -423,40 +468,47 @@ function openPicker() {
 }
 
 function archive() {
-  return run(async () => {
+  return run(async isCurrent => {
     const candidates = new Set(archiveCandidates.value.map(item => item.id))
     const ids = archiveIDs.value.filter(id => candidates.has(id))
     if (!ids.length) return
     await moveKnowledgeToFolder(props.kb, ids, '附件')
+    if (!isCurrent()) return
     archiveIDs.value = []
     showArchive.value = false
     await reload()
+    if (!isCurrent()) return
     notice(t('workbench.attachmentWorkbench.messages.movedToAttachments'))
   })
 }
 
 function linkPicked() {
-  return run(async () => {
+  return run(async isCurrent => {
     if (!view.value || !picked.value) return
+    const kb = props.kb, pickedID = picked.value, move = movePicked.value
     const template = relationType.value === 'template_for'
     await writeRelation(props.kb, 'relation_declare', { operation_id: operationID(), expected_revision: 0, business: { payload: {
       document_id: template ? picked.value : view.value.parent_id,
       target_document_id: template ? view.value.parent_id : picked.value,
       edge_type: relationType.value,
     } } })
+    if (!isCurrent()) return
     showPicker.value = false
-    if (template && movePicked.value) {
-      try { await moveKnowledgeToFolder(props.kb, [picked.value], '附件') }
-      catch { await reload(); notice(t('workbench.attachmentWorkbench.messages.linkedArchiveFailed'), 'warning'); return }
+    if (template && move) {
+      try { await moveKnowledgeToFolder(kb, [pickedID], '附件') }
+      catch { if (isCurrent()) { await reload(); if (isCurrent()) notice(t('workbench.attachmentWorkbench.messages.linkedArchiveFailed'), 'warning') }; return }
+      if (!isCurrent()) return
     }
     await reload()
+    if (!isCurrent()) return
     notice(t('workbench.attachmentWorkbench.messages.linked'))
   })
 }
 
 function edit(item: AttachmentItem) {
-  return run(async () => {
+  return run(async isCurrent => {
     const result = await attachmentWorkbench(props.kb, props.documentId, true)
+    if (!isCurrent()) return
     view.value = result
     const latest = result.items.find(value => value.id === item.id && value.relation_id === item.relation_id)
     if (!latest || latest.state !== 'current') throw new Error('attachment changed')
@@ -479,11 +531,13 @@ async function mutate(item: AttachmentItem, action: 'confirm' | 'detach' | 'rest
 }
 
 function save() {
-  return run(async () => {
+  return run(async isCurrent => {
     if (!editing.value || referenceID.value === undefined) return
     const result = await mutate(editing.value, 'confirm')
+    if (!isCurrent()) return
     showEdit.value = false
     await reload()
+    if (!isCurrent()) return
     if (result?.title_state === 'pending') notice(t('workbench.attachmentWorkbench.messages.mappingPending'), 'info')
     else if (result?.title_state === 'conflict') notice(t('workbench.attachmentWorkbench.messages.mappingConflict'), 'warning')
     else notice(t('workbench.attachmentWorkbench.messages.mappingConfirmed'))
@@ -491,12 +545,14 @@ function save() {
 }
 
 function change(item: AttachmentItem, action: 'detach' | 'restore') {
-  return run(async () => {
+  return run(async isCurrent => {
     if (item.relation_id) {
       await writeRelation(props.kb, 'relation_revoke', { operation_id: operationID(), expected_revision: item.revision, business: { id: item.relation_id, payload: {} } })
     } else await mutate(item, action)
+    if (!isCurrent()) return
     pendingAction.value = null
     await reload()
+    if (!isCurrent()) return
     notice(action === 'detach' ? t('workbench.attachmentWorkbench.messages.detachDone') : t('workbench.attachmentWorkbench.messages.restoreDone'))
   })
 }
@@ -505,14 +561,16 @@ function executeAction() {
   const pending = pendingAction.value
   if (!pending) return
   if (pending.action === 'detach') return change(pending.item, 'detach')
-  return run(async () => {
+  return run(async isCurrent => {
     await delKnowledgeDetails(pending.item.id)
+    if (!isCurrent()) return
     if (pending.item.relation_type === 'attachment_of') {
       deletingIDs.add(pending.item.id)
       deletionDeadlines.set(pending.item.id, Date.now() + 60_000)
     }
     pendingAction.value = null
     await reload()
+    if (!isCurrent()) return
     notice(t('workbench.attachmentWorkbench.messages.deleteSubmitted'), 'info')
   })
 }
