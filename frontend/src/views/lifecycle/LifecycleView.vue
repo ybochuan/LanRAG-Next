@@ -315,14 +315,14 @@
     <t-button variant="text" shape="square" :aria-label="$t('workbench.lifecycle.closeDocumentDetails')" :disabled="detailLocked" @click="closeDocument"><t-icon name="close" /></t-button>
    </template>
    <template #header-extra>
-    <nav class="detail-tabs" role="tablist" :aria-label="$t('workbench.lifecycle.detailTabs')">
+    <nav class="detail-tabs" role="tablist" @keydown="moveTabFocus" :aria-label="$t('workbench.lifecycle.detailTabs')">
      <template v-for="(group, groupIndex) in visibleDetailGroups" :key="group.labelKey">
       <span v-if="groupIndex" class="detail-tab-divider" aria-hidden="true"></span>
-      <t-button v-for="item in group.tabs" :key="item.key" class="detail-tab" :class="{ 'is-active': detailTab===item.key }" size="small" variant="text" :disabled="detailLocked" role="tab" :aria-selected="detailTab===item.key" @click="detailTab=item.key">{{ $t(item.labelKey) }}</t-button>
+      <t-button v-for="item in group.tabs" :key="item.key" class="detail-tab" :class="{ 'is-active': detailTab===item.key }" size="small" variant="text" :disabled="detailLocked" role="tab" :id="'detail-tab-'+item.key" aria-controls="panel-document-detail" :tabindex="detailTab===item.key ? 0 : -1" :aria-selected="detailTab===item.key" @click="detailTab=item.key">{{ $t(item.labelKey) }}</t-button>
      </template>
     </nav>
    </template>
-   <div ref="drawerBody" class="detail-drawer-body">
+   <div ref="drawerBody" class="detail-drawer-body" id="panel-document-detail" role="tabpanel" :aria-labelledby="'detail-tab-'+detailTab" tabindex="0">
      <div v-if="detailBusy && !detail" role="status" class="wb-loading"><t-loading size="small" :loading="true" /> <span>{{ $t('workbench.lifecycle.loadingDocument') }}</span></div>
      <t-alert v-if="detailError" theme="error" role="alert">
       {{ detailError }}
@@ -1502,6 +1502,7 @@ onBeforeUnmount(()=>{clearTimeout(searchTimer);attachmentQueryVersion++;kbFence.
 .drawer-meta { display:flex; align-items:center; flex-wrap:wrap; gap:8px; color:var(--td-text-color-secondary); font-size:var(--td-font-size-body-small); }
 .detail-tabs { display:flex; align-items:center; gap:2px; overflow-x:auto; white-space:nowrap; border-bottom:1px solid var(--td-component-stroke); padding:0; margin:0; }
 .detail-tab { height:40px; padding:0 12px; border-radius:0; border-bottom:2px solid transparent; color:var(--td-text-color-secondary); flex:none; }
+.detail-tab:focus-visible { outline:2px solid var(--td-brand-color); outline-offset:-2px; }
 .detail-tab.is-active { color:var(--td-brand-color); border-bottom-color:var(--td-brand-color); font-weight:600; }
 .detail-tab-divider { width:1px; height:16px; background:var(--td-component-stroke); margin:0 4px; flex:none; }
 .detail-drawer-body { padding-top:16px; }
