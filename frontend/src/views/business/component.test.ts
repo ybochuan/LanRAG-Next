@@ -54,7 +54,7 @@ function mountSetup(
   const readerApi = {}
   new Function('require', 'exports', readerApiCode)((id: string) => modules[id], readerApi)
   modules['../document-reader/readerApi'] = readerApi
-  const state = scope.run(() => new Function('require', 'defineProps', 'defineEmits', 'defineExpose', 'setInterval', 'clearInterval', 'window', 'exports', `${code}\nreturn {isLiteProduct,openAssociationGraph,kb,detail,pending,canWrite,perform,beginWrite,confirmWrite,resetScope,loadTitles,loadRecords,loadAuthority,loadKBs,titles,records,error,authorityError,feedbackTab,queryDocument,queryResult,queryRelated,correctionSource,correctionSourceLoading,correctionSourceError,loadCorrectionSource, recordReaderEntries, readRecord, openRecord, readerState, restoreReaderState, queryError, queryWarning};`)(
+  const state = scope.run(() => new Function('require', 'defineProps', 'defineEmits', 'defineExpose', 'setInterval', 'clearInterval', 'window', 'exports', `${code}\nreturn {isLiteProduct,openAssociationGraph,familyEndpoints,openEndpointFamily,kb,detail,pending,canWrite,perform,beginWrite,confirmWrite,resetScope,loadTitles,loadRecords,loadAuthority,loadKBs,titles,records,error,authorityError,feedbackTab,queryDocument,queryResult,queryRelated,correctionSource,correctionSourceLoading,correctionSourceError,loadCorrectionSource, recordReaderEntries, readRecord, openRecord, readerState, restoreReaderState, queryError, queryWarning};`)(
     (id: string) => modules[id], () => props, () => (...args: unknown[]) => events.push(args), () => {}, () => 0, () => {}, { addEventListener() {}, removeEventListener() {} }, {},
   ))
   return { state, events, guards, props, overviewCalls: () => overviewCalls, stop: () => scope.stop() }
@@ -486,4 +486,49 @@ test('business records use the native workbench list skeleton', () => {
   assert.ok(template.includes('workspace-cell workspace-cell-main'), 'records keep a flexible primary cell')
   assert.ok(!template.includes('class="record-card"'), 'the old card-like button list must be gone')
   assert.ok(template.includes('class="workspace-compact-meta"'), 'narrow layouts need the compact metadata fallback')
+})
+
+test('relation detail opens the named endpoint family without following its new published head', async () => {
+  const view=mountRelation('notice-a')
+  try {
+    view.state.kb.value='kb-a';await vue.nextTick()
+    await view.state.openRecord(supplement)
+    const ends=view.state.familyEndpoints.value
+    assert.deepEqual(ends.map((x:{id:string})=>x.id),['notice-a','policy-b'])
+    view.state.openEndpointFamily(ends[1])
+    assert.deepEqual(view.events.at(-1),['family','policy-b','kb-a'])
+    view.state.openEndpointFamily(ends[1])
+    assert.equal(view.events.filter(e=>e[0]==='family').length,1)
+    view.state.detail.value={...supplement,target_knowledge_base_id:'kb-b'}
+    assert.deepEqual(view.state.familyEndpoints.value.map((x:{id:string})=>x.id),['notice-a'])
+    view.state.pending.value={intent:{action:'relation_confirm'}}
+    view.state.openEndpointFamily(view.state.familyEndpoints.value[0])
+    assert.equal(view.events.filter(e=>e[0]==='family').length,1)
+  } finally {view.stop()}
+})
+
+test('a document revision drawer reads only its document, never the outer deep-linked record', async () => {
+  const calls:unknown[][]=[]
+  const doc={id:'doc-a',title:'A'}
+  const view=mountSetup({documentRecords:async(...args:unknown[])=>{calls.push(args);return []}},
+    {},{section:'revisions',scope:'kb-a',document:doc},undefined,{kb:'kb-a',view:'revisions',record:'outer-record'})
+  try {
+    view.state.kb.value='kb-a';await vue.nextTick();await new Promise(resolve=>setTimeout(resolve,0))
+    assert.ok(calls.length>0)
+    assert.ok(calls.every(args=>args[0]==='kb-a' && args[1]==='doc-a' && args[2]==='revision' && !args[4]))
+  } finally {view.stop()}
+})
+
+test('a revision bookmark can use its resolved default library but not a mismatched explicit library', async () => {
+  for (const explicitScope of [undefined, 'other-kb']) {
+    const opened: string[]=[]
+    const view=mountSetup({list:async(_kb:string,_kind:string,_page:number,id:string)=>{
+      if(id)opened.push(id)
+      return id?[{id,revision:1,status:'draft'}]:[]
+    }},{},{section:'revisions',scope:'kb-a'},undefined,{kb:explicitScope,view:'revisions',record:'legacy-revision'})
+    try {
+      view.state.kb.value='kb-a';await vue.nextTick();await new Promise(resolve=>setTimeout(resolve,0))
+      assert.deepEqual(opened,explicitScope?[]:['legacy-revision'])
+    } finally {view.stop()}
+  }
 })

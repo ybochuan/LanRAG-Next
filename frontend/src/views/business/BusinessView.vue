@@ -155,6 +155,9 @@
           <div v-if="modernFeedback" @input.capture="feedbackDraftEdited = true" @change.capture="feedbackDraftEdited = true">
             <FeedbackDetail :key="detail.id+':'+detail.revision" :record="detail" :kb="inbox?'':kb" :can-write="canReview" :locked="writeLocked" :document-name="docName" @approve="beginWrite('feedback_approve',$event,detail)" />
           </div>
+          <div v-if="familyEndpoints.length" class="actions">
+            <t-button v-for="endpoint in familyEndpoints" :key="endpoint.id" variant="text" size="small" :disabled="writeLocked || checkingRelationEvidence" @click="openEndpointFamily(endpoint)">{{ $t('workbench.detail.family') }} · {{ docName(endpoint.id, endpoint.kb) }}</t-button>
+          </div>
           <div v-if="recordReaderEntries.length" class="actions">
             <t-button v-for="entry in recordReaderEntries" :key="entry.key" :data-reader-evidence="entry.key" variant="outline" size="small" :disabled="writeLocked || checkingRelationEvidence" @click="readRecord(entry)">
               {{ $t(entry.relationEvidence ? 'reader.viewRelationEvidence' : entry.right ? 'reader.compare' : 'reader.readOriginal') }}<template v-if="recordReaderEntries.length > 1"> · {{ docName(entry.left.id, entry.left.kb) }}</template>
@@ -313,7 +316,7 @@ import { actionLabel, actionsFor, associationQueryKeys, buildIntent, businessErr
 const props=defineProps<{section:api.BusinessSection;scope?:string;document?:{id:string;title:string};canWrite?:boolean;inboxOnly?:boolean;readerReturn?:BusinessReaderState;readerSource?:ReaderSource}>(),route=useRoute(),router=useRouter(),auth=useAuthStore()
 const { t, locale }=useI18n()
 const isLiteProduct=isPackagedDesktop()
-const emit=defineEmits<{locked:[value:boolean];changed:[];open:[id:string,title:string,knowledgeBaseID?:string];read:[request:WorkbenchReaderRequest]}>()
+const emit=defineEmits<{locked:[value:boolean];changed:[];open:[id:string,title:string,knowledgeBaseID?:string];family:[id:string,scope:string];read:[request:WorkbenchReaderRequest]}>()
 const sections=[{key:'associations',labelKey:'workbench.business.associations'},{key:'feedback-governance',labelKey:'workbench.business.feedback'},{key:'revisions',labelKey:'workbench.business.revisions'}]
 const riskLabels=computed<Record<string,string>>(()=>({low:t('workbench.businessView.riskLow'),medium:t('workbench.businessView.riskMedium'),high:t('workbench.businessView.riskHigh')}))
 const heading=computed(()=>{const hit=sections.find(v=>v.key===props.section);return hit?t(hit.labelKey):t('workbench.business.fallback')})
@@ -400,6 +403,17 @@ function relationEndpoints(record:api.BusinessRecord, scope:string) {
 }
 function isRelationEvidenceRecord(record:api.BusinessRecord) {
   return kind.value==='relation' && record.edge_type!=='attachment_of'
+}
+const familyEndpoints=computed(() => {
+  if (kind.value!=='relation' || !detail.value || !kb.value) return []
+  const ends=relationEndpoints(detail.value,kb.value)
+  if (!ends) return []
+  return [ends.left,ends.right].filter((end,index) => end.kb===kb.value && (!index || end.kb!==ends.left.kb || end.id!==ends.left.id))
+})
+function openEndpointFamily(endpoint:ReaderDocument) {
+  if (writeLocked.value || checkingRelationEvidence.value || !familyEndpoints.value.some(end=>end===endpoint)) return
+  clearRecordDetail()
+  emit('family',endpoint.id,endpoint.kb)
 }
 async function verifyRelationRecord(record:api.BusinessRecord, scope:string) {
   const endpoints=relationEndpoints(record,scope)
@@ -734,7 +748,8 @@ async function openRecord(row:Pick<api.BusinessRecord,'id'>,event?:MouseEvent){
 let routedRecord=''
 function openRouteRecord(){
   const id=typeof route.query.record==='string'?route.query.record:''
-  if(!id||id===routedRecord||!kb.value||inbox.value||props.inboxOnly)return
+  if(!id||id===routedRecord||!kb.value||props.document||inbox.value||props.inboxOnly)return
+  if(route.query.kb!==undefined && route.query.kb!==kb.value)return
   routedRecord=id
   void openRecord({id})
 }

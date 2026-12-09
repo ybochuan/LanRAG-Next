@@ -73,6 +73,7 @@ import { tagDisplayName, tagDisplayTitle } from '@/utils/tagDisplay'
 import { errorMessage } from './model'
 
 const props = defineProps<{ scope: string; canWrite?: boolean }>()
+const emit = defineEmits<{ snapshot: [scope: string, health?: api.GovernanceHealth] }>()
 const { t, locale } = useI18n()
 const titleId = 'governance-health-title'
 const health = ref<api.GovernanceHealth>()
@@ -101,13 +102,22 @@ const lastOccurred = computed(() => {
 
 async function load() {
   const token = ++fence
+  const scope = props.scope
+  emit('snapshot', scope)
+  if (!scope) { health.value = undefined; error.value = ''; loading.value = false; return }
   loading.value = true
   error.value = ''
   try {
-    const value = await api.governanceHealth(props.scope)
-    if (token === fence) health.value = value
+    const value = await api.governanceHealth(scope)
+    if (token !== fence) return
+    if (!scope || value.knowledge_base_id !== scope) throw new Error(t('workbench.lifecycle.scopeUnavailable'))
+    health.value = value
+    emit('snapshot', scope, value)
   } catch (cause) {
-    if (token === fence) error.value = errorMessage(cause, t)
+    if (token === fence) {
+      health.value = undefined
+      error.value = errorMessage(cause, t)
+    }
   } finally {
     if (token === fence) loading.value = false
   }

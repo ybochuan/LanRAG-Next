@@ -140,6 +140,7 @@
                       </div>
                       <div class="workspace-cell workspace-cell-status" role="cell"><t-tag variant="light" size="small" :theme="row.status==='active'?'success':'default'">{{ relationStatus(row) }}</t-tag></div>
                       <div class="workspace-cell workspace-cell-actions" role="cell">
+                        <t-button v-if="localRelationEndpoint(row)" size="small" variant="text" :disabled="locked" @click="openRelationRecord(row)">{{ $t('workbench.revisionImpact.open') }}</t-button>
                         <t-button v-if="row.document_id && row.target_document_id" :data-reader-family="row.id" variant="text" size="small" :disabled="locked" @click="readRelation(row)">{{ $t('reader.compare') }}</t-button>
                         <t-button v-for="action in relationActions(row)" :key="action" variant="outline" size="small" :disabled="locked"
                           @click="changeRelation(row,action)">{{ actionLabel(action, t) }}</t-button>
@@ -411,6 +412,16 @@ function compareReplacement(row:api.FamilyReplacement, historyPreview=false) {
     right:{kb:kb.value,id:row.new_document_id},
     source:{kind:'family',family:row.business_family_id,record:row.id,historyPreview},
   })
+}
+function localRelationEndpoint(row:api.FamilyRelation) {
+  if (!kb.value || !row.id) return
+  if (row.knowledge_base_id===kb.value) return row.document_id
+  if (row.target_knowledge_base_id===kb.value) return row.target_document_id
+}
+function openRelationRecord(row:api.FamilyRelation) {
+  const endpoint=localRelationEndpoint(row)
+  if (locked.value || !endpoint || !relations.value.includes(row)) return
+  void router.push({name:'documents',query:{kb:kb.value,view:'associations',relationEndpoint:endpoint,record:row.id}})
 }
 function readRelation(row:api.FamilyRelation) {
   if (locked.value || !row.document_id || !row.target_document_id) return

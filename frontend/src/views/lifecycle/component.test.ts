@@ -73,7 +73,7 @@ function mountSetup(api: Record<string, unknown>, routeQuery: Record<string, str
     'vue-i18n': { useI18n: () => ({ t: (key: string, params?: Record<string, unknown>) => translate(key, params), locale: { value: 'zh-CN' } }) },
     './model': model,
   }
-  const state = scope.run(() => new Function('require', 'defineProps', 'setInterval', 'clearInterval', 'window', 'document', 'exports', `${code}\nreturn {workspaceView,visibleWorkspaceTabs,visibleDetailGroups,openCurrentVersionCorrections,kb,tab,data,busy,error,reviewItems,reviewError,reviewBusy,reviewsLoaded,taskQueuesLoaded,taskBusy,taskCleanupItems,taskCleanupPage,taskCleanupError,taskFeedbackItems,taskFeedbackPage,taskFeedbackHasMore,taskFeedbackError,taskRevisionItems,taskRevisionPage,taskRevisionHasMore,taskRevisionError,taskQueues,loadTaskCleanup,loadTaskFeedback,loadTaskRevisions,loadTaskQueues,refreshTasks,retryTaskQueue,moveTaskQueue,openTaskRecord,attachmentTaskList,attachmentTaskError,attachmentTaskDocuments,taskReasonLabel,collapsedTaskSections,isTaskSectionCollapsed,toggleTaskSection,openPendingAttachment,loadOverview,loadReviews,loadAll,loadKnowledgeBases,filter,titleQuery,openDocument,openLinkedDocument,showWorkspace,submitDocument,reloadDocument,applyDateConflictDraft,dateForm,dateConflictDraft,documentConflict,detailError,openParseFailureInNative,cleanupItems,cleanupFocusId,cleanupLocateMiss,isCleanupTarget,vFocusCleanupRecord,loadCleanup,confirmCleanup,cleanupPage,cleanupTotal,cleanupFilter,cleanupActionCount,cleanupSelected,cleanupSelectionCount,cleanupSelectable,cleanupPageAllSelected,cleanupPageIndeterminate,toggleCleanupSelection,toggleCleanupPageSelection,clearCleanupSelection,batchCleanup,allDocuments,loadMoreDocuments,documentPageError,nextDocumentPage,documentGroups,mainDocumentCount,attachmentCount,isDocumentExpanded,toggleDocument,loadDocumentAttachments,sortDocuments,attachmentMatchesQuery,ruleForm,ruleDirty,ruleOutdated,resetRuleForm,submitRules,navigateReader,detail,governanceSync,detailTab,selectedID,selectedKB,viewLocked,supplementBusy,attachmentTagBusy,resolveAttachmentTag};`)(
+  const state = scope.run(() => new Function('require', 'defineProps', 'setInterval', 'clearInterval', 'window', 'document', 'exports', `${code}\nreturn {canReadGovernanceHealth,governanceHeaderIssue,acceptHealthSnapshot,governanceSection,showGovernanceSection,workspaceView,primaryWorkspace,feedbackSection,openWorkspaceTab,showFeedbackSection,visibleWorkspaceTabs,visibleDetailGroups,openCurrentVersionCorrections,kb,tab,data,busy,error,reviewItems,reviewError,reviewBusy,reviewsLoaded,taskQueuesLoaded,taskBusy,taskCleanupItems,taskCleanupPage,taskCleanupError,taskFeedbackItems,taskFeedbackPage,taskFeedbackHasMore,taskFeedbackError,taskRevisionItems,taskRevisionPage,taskRevisionHasMore,taskRevisionError,taskQueues,loadTaskCleanup,loadTaskFeedback,loadTaskRevisions,loadTaskQueues,refreshTasks,retryTaskQueue,moveTaskQueue,openTaskRecord,attachmentTaskList,attachmentTaskError,attachmentTaskDocuments,taskReasonLabel,collapsedTaskSections,isTaskSectionCollapsed,toggleTaskSection,openPendingAttachment,loadOverview,loadReviews,loadAll,loadKnowledgeBases,filter,titleQuery,openDocument,openLinkedDocument,showWorkspace,submitDocument,reloadDocument,applyDateConflictDraft,dateForm,dateConflictDraft,documentConflict,detailError,openParseFailureInNative,cleanupItems,cleanupFocusId,cleanupLocateMiss,isCleanupTarget,vFocusCleanupRecord,loadCleanup,confirmCleanup,cleanupPage,cleanupTotal,cleanupFilter,cleanupActionCount,cleanupSelected,cleanupSelectionCount,cleanupSelectable,cleanupPageAllSelected,cleanupPageIndeterminate,toggleCleanupSelection,toggleCleanupPageSelection,clearCleanupSelection,batchCleanup,allDocuments,loadMoreDocuments,documentPageError,nextDocumentPage,documentGroups,mainDocumentCount,attachmentCount,isDocumentExpanded,toggleDocument,loadDocumentAttachments,sortDocuments,attachmentMatchesQuery,ruleForm,ruleDirty,ruleOutdated,resetRuleForm,submitRules,navigateReader,detail,governanceSync,detailTab,selectedID,selectedKB,viewLocked,supplementBusy,attachmentTagBusy,resolveAttachmentTag};`)(
     (id: string) => modules[id], () => ({}), () => 0, () => {}, {}, { activeElement: null, querySelector: () => null }, {},
   ))
   return { state, route, captured, pushes, marks, warnings, guards, tagCalls, mount: () => mount?.(), unmount: () => unmount?.(), stop: () => scope.stop() }
@@ -788,9 +788,9 @@ test('Lite document feedback opens existing correction records without a graph r
   } finally { app.stop() }
 })
 
-test('every workspace view has a top-level tab entry', () => {
+test('primary workspace views each have one navigation entry', () => {
   const source = parse(readFileSync(new URL('./LifecycleView.vue', import.meta.url), 'utf8')).descriptor.scriptSetup!.content
-  const views = ['families', 'associations', 'feedback-materials', 'revisions', 'lineage']
+  const views = ['families', 'associations', 'feedback-materials', 'lineage']
   const tabs = source.match(/const workspaceTabs=\[([\s\S]*?)\] as const/)?.[1] ?? ''
   assert.ok(tabs.length > 0, 'workspaceTabs must be declared')
   for (const view of views) {
@@ -805,6 +805,83 @@ test('every workspace view has a top-level tab entry', () => {
     template.includes('panel-correction-documents') && template.includes('panel-feedback-review'),
     'the unified workspace must expose corrections and review as distinct panels',
   )
+})
+
+test('governance replaces three primary entries and keeps old same-library links', async () => {
+  const page = parse(readFileSync(new URL('./LifecycleView.vue', import.meta.url), 'utf8')).descriptor
+  const listTabs = page.scriptSetup!.content.match(/const tabs=\[(.*?)\] as const/)?.[1] ?? ''
+  assert.ok(!listTabs.includes("key:'cleanup'") && !listTabs.includes("key:'rules'"))
+  const header = page.template!.content.split('</header>')[0]
+  assert.match(header, /id="governance-settings-entry"[^>]+aria-controls="panel-governance"/)
+  assert.doesNotMatch(header, /role="tab"|tabindex="-1"|cleanupActionCount/)
+  assert.doesNotMatch(page.template!.content.slice(header.length), /id="governance-settings-entry"/)
+  let cleanupReads = 0
+  let writes = 0
+  const app = mountSetup({
+    cleanupList: async () => { cleanupReads++; return { tasks: [], total: 0 } },
+    confirmCleanup: async () => { writes++ },
+    holdCleanup: async () => { writes++ },
+  }, { kb: 'kb', view: 'governance-health' }, undefined, undefined, true)
+  try {
+    await app.mount()
+    await vue.nextTick()
+    assert.equal(app.state.governanceSection.value, 'governance-health')
+    assert.ok(!app.state.visibleWorkspaceTabs.some((item: { key: string }) => item.key === 'governance-health'))
+    assert.equal(cleanupReads, 0)
+    app.state.showGovernanceSection('rules')
+    assert.deepEqual(app.pushes.at(-1), { name: 'documents', query: { kb: 'kb', tab: 'rules' } })
+    app.route.query = { kb: 'kb', tab: 'rules' }
+    await vue.nextTick()
+    assert.equal(app.state.governanceSection.value, 'rules')
+    assert.equal(cleanupReads, 0)
+    app.route.query = { kb: 'kb', tab: 'cleanup' }
+    await vue.nextTick()
+    assert.equal(app.state.governanceSection.value, 'cleanup')
+    assert.equal(cleanupReads, 1)
+    assert.equal(app.state.cleanupSelectionCount.value, 0)
+    assert.equal(writes, 0)
+    app.route.query = { kb: 'kb', view: 'families', tab: 'cleanup' }
+    await vue.nextTick()
+    assert.equal(app.state.governanceSection.value, '')
+    assert.equal(cleanupReads, 1)
+    app.route.query = { kb: 'kb' }
+    await vue.nextTick()
+    assert.equal(app.state.governanceSection.value, '')
+  } finally { app.stop() }
+})
+
+test('feedback and revisions retain their scoped bookmarks under one primary entry', async () => {
+  const app = mountSetup({})
+  try {
+    assert.equal(app.state.visibleWorkspaceTabs.filter((t: {key:string}) => t.key === 'feedback-materials').length, 1)
+    assert.ok(!app.state.visibleWorkspaceTabs.some((t: {key:string}) => t.key === 'revisions'))
+    for (const [extra, section] of [
+      [{view:'revisions', record:'revision-1'}, 'revisions'],
+      [{view:'feedback-materials', sourceDocument:'policy', sourceVersion:'old'}, 'materials'],
+      [{view:'feedback-materials', feedbackTab:'review', record:'feedback-1'}, 'review'],
+      [{view:'feedback-governance', inbox:'1'}, 'review'],
+    ] as const) {
+      const query = {kb:'kb', ...extra} as Record<string,string>
+      app.route.query = query
+      await vue.nextTick()
+      assert.equal(app.state.primaryWorkspace.value, 'feedback-materials')
+      assert.equal(app.state.feedbackSection.value, section)
+      app.state.openWorkspaceTab('feedback-materials')
+      app.state.showFeedbackSection(section)
+      assert.deepEqual(app.route.query, query)
+      assert.deepEqual(app.pushes, [], 'choosing the active item must not lose the bookmark')
+    }
+    app.state.kb.value = 'kb'
+    app.state.showFeedbackSection('revisions')
+    assert.deepEqual(app.pushes.at(-1), {name:'documents', query:{kb:'kb', view:'revisions'}})
+    app.state.showFeedbackSection('materials')
+    assert.deepEqual(app.pushes.at(-1), {name:'documents', query:{kb:'kb', view:'feedback-materials'}})
+    const count = app.pushes.length
+    app.state.kb.value = ''
+    app.state.showFeedbackSection('revisions')
+    app.state.showFeedbackSection('materials')
+    assert.equal(app.pushes.length, count, 'no scope means no navigation into a KB workflow')
+  } finally { app.stop() }
 })
 
 test('the workbench no longer hosts a message centre; the native bell owns reminders', () => {
@@ -831,7 +908,7 @@ test('the review panel shows the notification delivery state', () => {
 test('the workspace tab label set matches the router view contract', () => {
   const source = parse(readFileSync(new URL('./LifecycleView.vue', import.meta.url), 'utf8')).descriptor.scriptSetup!.content
   const tabs = source.match(/const workspaceTabs=\[([\s\S]*?)\] as const/)?.[1] ?? ''
-  for (const view of ['families', 'lineage', 'associations', 'feedback-materials', 'revisions']) {
+  for (const view of ['families', 'lineage', 'associations', 'feedback-materials']) {
     assert.ok(source.includes(`view==='${view}'`), `router must accept ${view}`)
     assert.ok(tabs.includes(`key:'${view}'`), `workspaceTabs must expose ${view}`)
   }
@@ -1221,4 +1298,57 @@ test('a stale, missing or wrong-library cleanup task never focuses a replacement
       assert.equal(app.state.cleanupSelectionCount.value, 0)
     } finally { app.stop() }
   }
+})
+
+test('governance header uses scoped current anomalies, not actionable counts or historical failures', async () => {
+  const app = mountSetup({})
+  try {
+    await app.mount()
+    await vue.nextTick()
+    const state = app.state
+    const overview = state.data.value
+    const setQueue = (blocked: number, dead: number) => ({
+      knowledge_base_id: 'kb', tags: { ready: true, missing: [] },
+      outbox: { pending: 4, processing: 2, blocked, dead }, tag_failures: { total: 9 },
+    })
+    state.data.value = { ...overview, cleanup: { actionable: 8, pending: 5, awaiting: 3, failed: 0 } }
+    assert.equal(state.governanceHeaderIssue.value, false)
+    state.acceptHealthSnapshot('kb', setQueue(0, 0))
+    assert.equal(state.governanceHeaderIssue.value, false)
+    state.acceptHealthSnapshot('kb', setQueue(1, 0))
+    assert.equal(state.governanceHeaderIssue.value, true)
+    state.acceptHealthSnapshot('kb', undefined) // data unavailable is not a confirmed anomaly
+    assert.equal(state.governanceHeaderIssue.value, false)
+    state.acceptHealthSnapshot('kb', { ...setQueue(1, 1), knowledge_base_id: 'other' })
+    state.acceptHealthSnapshot('other', { ...setQueue(1, 1), knowledge_base_id: 'other' })
+    assert.equal(state.governanceHeaderIssue.value, false)
+    state.acceptHealthSnapshot('kb', setQueue(0, 2))
+    assert.equal(state.governanceHeaderIssue.value, true)
+    state.acceptHealthSnapshot('kb', undefined)
+    state.data.value.cleanup.failed = 1
+    assert.equal(state.governanceHeaderIssue.value, true)
+    state.error.value = 'forbidden'
+    assert.equal(state.governanceHeaderIssue.value, false)
+    state.error.value = ''
+    state.data.value = { ...overview, degraded: true, degraded_reason: 'lifecycle_inconsistent' }
+    assert.equal(state.governanceHeaderIssue.value, true)
+    state.data.value.degraded_reason = 'native_database_unavailable'
+    assert.equal(state.governanceHeaderIssue.value, false)
+  } finally { app.stop() }
+})
+
+test('diagnostics remain available on a Host error, not after this library rejects access', async () => {
+  let status=503
+  const app=mountSetup({overview:async()=>{throw {$httpStatus:status}}},{kb:'kb',view:'governance-health'})
+  try {
+    await app.mount()
+    await vue.nextTick()
+    assert.equal(app.state.canReadGovernanceHealth.value,true)
+    assert.equal(app.state.governanceHeaderIssue.value,false)
+    for (status of [401,403,404]) {
+      await app.state.loadOverview()
+      assert.equal(app.state.canReadGovernanceHealth.value,false)
+      assert.equal(app.state.governanceHeaderIssue.value,false)
+    }
+  } finally { app.stop() }
 })

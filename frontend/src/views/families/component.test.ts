@@ -39,7 +39,7 @@ function setup(workspace: (kb:string,id:string) => Promise<unknown>, loseFirstRe
   }
   const window = {confirm(message:string){prompts.push(message);return approved}}
   const state = scope.run(()=>new Function('require','exports','window','defineProps','defineEmits','defineExpose',`${code}
-    return {isLiteProduct,kb,familyId,family,canWrite,members,recoverDocument,recoverReason,loadFamilies,loadView,recoverHead,approve,confirmSuggestions,perform,pending,compareReplacement,readHistory,openVersionHistory,readerState,restoreReaderFocus,workspace,tab};
+    return {isLiteProduct,kb,familyId,family,canWrite,members,recoverDocument,recoverReason,loadFamilies,loadView,recoverHead,approve,confirmSuggestions,perform,pending,compareReplacement,readHistory,openVersionHistory,relations,openRelationRecord,readerState,restoreReaderFocus,workspace,tab};
   `)((id:string)=>modules[id],{},window,()=>props,()=>(...args:unknown[])=>events.push(args),()=>{}))
   return {state,calls,prompts,events,routes,allow:()=>{approved=true},overviewCalls:()=>overviewCalls,stop:()=>scope.stop()}
 }
@@ -236,4 +236,23 @@ test('family tabs render through the native workbench list skeleton', () => {
   assert.ok(template.includes('class="workspace-list-row family-row"'), 'family members, relations, plans and activity use grid rows')
   assert.ok(template.includes('class="workspace-list-scroll family-list-scroll"'), 'only the family list should scroll')
   assert.ok(!template.includes('<ul v-if="members.length" class="family-items">'), 'members must not use the old plain list')
+})
+
+test('family relation entries reopen the original record through the local endpoint, including incoming edges', async () => {
+  const view = setup(async (_, id) => snapshot(id), false, {scope:'kb-a'})
+  try {
+    view.state.kb.value='kb-a'; await vue.nextTick()
+    const row={id:'e-17',document_id:'original-old',target_document_id:'b-old',knowledge_base_id:'kb-a',target_knowledge_base_id:'kb-b'}
+    view.state.relations.value=[row]
+    view.state.openRelationRecord(view.state.relations.value[0])
+    assert.deepEqual(view.routes.at(-1),{name:'documents',query:{kb:'kb-a',view:'associations',relationEndpoint:'original-old',record:'e-17'}})
+    view.state.relations.value=[{...row,knowledge_base_id:'kb-b',target_knowledge_base_id:'kb-a'}]
+    view.state.openRelationRecord(view.state.relations.value[0])
+    assert.equal(view.routes.at(-1)?.query?.relationEndpoint,'b-old')
+    const stale=view.state.relations.value[0]
+    view.state.relations.value=[{...row,knowledge_base_id:'kb-b',target_knowledge_base_id:'kb-c'}]
+    view.state.openRelationRecord(stale);view.state.openRelationRecord(view.state.relations.value[0])
+    assert.equal(view.routes.length,2)
+    assert.equal(view.calls.length,0)
+  } finally {view.stop()}
 })

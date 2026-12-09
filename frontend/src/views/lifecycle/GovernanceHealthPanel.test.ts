@@ -40,13 +40,15 @@ const all = (el: Host, predicate: (node: Host) => boolean): Host[] => [
   ...(predicate(el) ? [el] : []), ...el.children.flatMap(child => all(child, predicate)),
 ]
 
-async function fixture(options: { ready?: boolean; blocked?: number } = {}) {
+async function fixture(options: { ready?: boolean; blocked?: number; returnedKB?: string; scope?: string } = {}) {
   const health = vue.reactive({
-    knowledge_base_id: 'kb-1',
+    knowledge_base_id: options.returnedKB ?? 'kb-1',
     tags: { ready: options.ready ?? true, missing: [] as string[], error: '' },
     outbox: { pending: 1, processing: 0, blocked: options.blocked ?? 2, blocked_documents: 2, dead: 0, oldest_pending_seconds: 90 },
     tag_failures: { total: 0, last_reason: '', last_occurred_at: '' },
   })
+  const reads: string[] = []
+  const snapshots: Array<[string, unknown]> = []
   const retried: string[] = []
   let confirms = 0
   const exports: { default?: vue.Component } = {}
@@ -54,7 +56,7 @@ async function fixture(options: { ready?: boolean; blocked?: number } = {}) {
     if (name === 'vue') return vue
     if (name === 'vue-i18n') return { useI18n: () => ({ t: translate, locale: vue.ref('zh-CN') }) }
     if (name === '@/api/lifecycle') return {
-      governanceHealth: async () => health,
+      governanceHealth: async (scope: string) => { reads.push(scope); return health },
       retryBlocked: async (scope: string) => { retried.push(scope); return { retried: 3 } },
     }
     if (name === '@/utils/confirm') return { confirmAction: async () => { confirms++; return true } }
@@ -63,7 +65,7 @@ async function fixture(options: { ready?: boolean; blocked?: number } = {}) {
     throw new Error(name)
   } })
   const root = node('root')
-  const app = renderer.createApp({ setup: () => () => vue.h(exports.default!, { scope: 'kb-1', canWrite: true }) })
+  const app = renderer.createApp({ setup: () => () => vue.h(exports.default!, { scope: options.scope ?? 'kb-1', canWrite: true, onSnapshot: (scope: string, result?: unknown) => snapshots.push([scope, result]) }) })
   app.config.globalProperties.$t = translate as typeof app.config.globalProperties.$t
   app.component('t-card', vue.defineComponent({ props: ['bordered', 'title'], setup: (props, { slots }) => () => vue.h('card', { title: props.title }, slots.default?.()) }))
   app.component('t-tag', vue.defineComponent({ props: ['theme', 'variant', 'title'], setup: (props, { slots }) => () => vue.h('tag', { theme: props.theme, title: props.title }, slots.default?.()) }))
@@ -76,7 +78,7 @@ async function fixture(options: { ready?: boolean; blocked?: number } = {}) {
   const find = (predicate: (el: Host) => boolean) => { const el = all(root, predicate)[0]; assert.ok(el); return el }
   const fire = async (el: Host, event = 'onClick', value?: unknown) => { await el.props[event](value); await settle() }
   await settle()
-  return { health, root, find, fire, settle, confirms: () => confirms, retried, close: () => app.unmount() }
+  return { health, reads, snapshots, root, find, fire, settle, confirms: () => confirms, retried, close: () => app.unmount() }
 }
 
 test('the health panel states the confirmed scope and blocked count before the detail cards', async t => {
@@ -108,4 +110,18 @@ test('blocked retries stay disabled until the catalog is ready, then confirm the
   assert.equal(f.confirms(), 1, 'the retry must be confirmed before it runs')
   assert.deepEqual(f.retried, ['kb-1'], 'the retry must target the confirmed scope only')
   assert.match(textOf(f.root), /workbench\.workspace\.retryBlockedDone/)
+})
+
+test('health signals report only this library and never fetch an empty scope', async t => {
+  const wrong = await fixture({ returnedKB: 'other' }); t.after(wrong.close)
+  assert.deepEqual(wrong.reads, ['kb-1'])
+  assert.deepEqual(wrong.snapshots, [['kb-1', undefined]])
+  assert.doesNotMatch(textOf(wrong.root), /other/)
+  const empty = await fixture({ scope: '' }); t.after(empty.close)
+  assert.deepEqual(empty.reads, [])
+  const valid = await fixture(); t.after(valid.close)
+  assert.deepEqual(valid.reads, ['kb-1'])
+  assert.equal(valid.snapshots.length, 2)
+  assert.equal(valid.snapshots[1][0], 'kb-1')
+  assert.equal(valid.snapshots[1][1], valid.health)
 })

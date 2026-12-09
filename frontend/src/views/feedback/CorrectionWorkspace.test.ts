@@ -44,7 +44,7 @@ function mountSetup({
     '../lifecycle/model': { requestFence },
     './model': model,
   }
-  const setup = new Function('require', 'defineProps', 'defineEmits', 'defineExpose', 'exports', code + '\nreturn { scopeMode, draft, applyFilters, detail, detailError, download, selectedItem, detailHeading, itemHeading, compare, readerState };')
+  const setup = new Function('require', 'defineProps', 'defineEmits', 'defineExpose', 'exports', code + '\nreturn { scopeMode, draft, applyFilters, detail, detailError, download, selectedItem, detailHeading, itemHeading, compare, readerState, revisionRoute };')
   const state = scope.run(() => setup((id: string) => modules[id], () => props, () => (...args: unknown[]) => events.push(args), () => {}, {}))
   state.detailHeading.value = { focus: () => focused.push('document') }
   state.itemHeading.value = { focus: () => focused.push('item') }
@@ -182,4 +182,16 @@ test('correction documents use the native workbench list skeleton', () => {
   assert.ok(template.includes('class="workspace-list-row correction-row"'), 'correction documents render as grid rows')
   assert.ok(!template.includes('<t-table'), 'the old fixed-width TDesign table must be gone')
   assert.ok(file.includes('.correction-list-panel'), 'the scoped shell must expose the native list panel')
+})
+
+test('formal revision handoff pins guidance ID and revision, source KB, document and version without publishing', async () => {
+  const view=mountSetup({query,canWrite:kb=>kb==='kb-b',correctionDocument:async()=>projectedDocument()})
+  try {
+    await settle()
+    const item=view.state.detail.value.items[0]
+    assert.deepEqual(view.state.revisionRoute(item),{name:'documents',query:{
+      kb:'kb-b',view:'revisions',guidance:'item',correctionDocument:'doc',correctionVersion:'v1',correctionRevision:'2',
+    }})
+    assert.deepEqual(view.events,[])
+  } finally {view.stop()}
 })

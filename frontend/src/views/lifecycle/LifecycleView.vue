@@ -1,5 +1,5 @@
 <template>
- <section ref="workspaceScroller" class="section lifecycle-page" :class="{'lifecycle-page--documents':tab==='documents'&&!workspaceView, 'lifecycle-page--cleanup':tab==='cleanup'&&!workspaceView, 'lifecycle-page--workspace':!!workspaceView}" aria-labelledby="lifecycle-title">
+ <section ref="workspaceScroller" class="section lifecycle-page" :class="{'lifecycle-page--documents':tab==='documents'&&!workspaceView, 'lifecycle-page--cleanup':governanceSection==='cleanup', 'lifecycle-page--workspace':!!workspaceView&&!governanceSection}" aria-labelledby="lifecycle-title">
   <header class="section-header">
    <div class="section-header__top">
     <h2 id="lifecycle-title"><ResourceIcon type="document" :size="20" class="page-icon" />{{ $t('workbench.title') }}</h2>
@@ -10,6 +10,10 @@
     </div>
     <t-tag v-if="data" :theme="data.can_write?'primary':'default'" variant="light" size="small">{{ data.can_write ? $t('workbench.lifecycle.managed') : $t('workbench.lifecycle.readOnly') }}</t-tag>
     <t-button v-if="kb" variant="outline" :disabled="!allowNavigation()" @click="router.push(nativeKnowledgeLocation(kb))">{{ $t('workbench.lifecycle.openNativeLibrary') }}</t-button>
+    <t-button v-if="kb" id="governance-settings-entry" class="governance-entry" variant="outline" aria-controls="panel-governance" :aria-current="governanceSection ? 'page' : undefined" :disabled="!allowNavigation()" @click="openGovernanceSettings">
+     {{ $t('workbench.workspace.governanceSettings') }}
+     <t-tag v-if="governanceHeaderIssue" :title="$t('workbench.workspace.governanceLastRead')" theme="warning" size="small" variant="light" class="tab-count">{{ $t('workbench.workspace.governanceNeedsAttention') }}</t-tag>
+    </t-button>
     </div>
    </div>
    <p class="section-description">{{ $t('workbench.lifecycle.description') }}</p>
@@ -22,42 +26,22 @@
   <t-empty v-else-if="!kb && !standaloneFeedback && knowledgeBases.length" class="empty" :description="$t('workbench.lifecycle.selectKnowledgeBasePrompt')" />
   <template v-if="kb || standaloneFeedback">
    <div class="tabs" role="tablist" :aria-label="$t('workbench.lifecycle.workbenchView')" @keydown="moveTabFocus">
-    <t-button v-for="item in kb ? tabs : []" variant="text" :tabindex="!workspaceView && tab===item.key ? 0 : -1" :id="`tab-${item.key}`" :key="item.key" role="tab" :aria-selected="!workspaceView && tab===item.key" :aria-controls="`panel-${item.key}`" :class="{selected:!workspaceView && tab===item.key}" :disabled="viewLocked" @click="showList(item.key)">
-     {{ $t(item.labelKey) }}<t-tag v-if="item.key==='cleanup' && cleanupActionCount" theme="warning" size="small" variant="light" class="tab-count" :aria-label="$t('workbench.lifecycle.cleanupPending',{n:cleanupActionCount})">{{ cleanupActionCount }}</t-tag>
+    <t-button v-for="item in kb ? tabs : []" variant="text" :tabindex="(governanceSection ? item.key==='documents' : !workspaceView && tab===item.key) ? 0 : -1" :id="`tab-${item.key}`" :key="item.key" role="tab" :aria-selected="!workspaceView && !governanceSection && tab===item.key" :aria-controls="`panel-${item.key}`" :class="{selected:!workspaceView && !governanceSection && tab===item.key}" :disabled="viewLocked" @click="showList(item.key)">
+     {{ $t(item.labelKey) }}
     </t-button>
-    <t-button v-for="item in visibleWorkspaceTabs.filter(tab => kb || tab.key==='feedback-materials')" variant="text" aria-controls="panel-workspace" :tabindex="workspaceView===item.key ? 0 : -1" :id="`tab-workspace-${item.key}`" :key="item.key" role="tab" :aria-selected="workspaceView===item.key" :class="{selected:workspaceView===item.key}" :disabled="viewLocked" @click="showWorkspace(item.key)">{{ $t(item.labelKey) }}</t-button>
+    <t-button v-for="item in visibleWorkspaceTabs.filter(tab => kb || tab.key==='feedback-materials')" variant="text" aria-controls="panel-workspace" :tabindex="primaryWorkspace===item.key ? 0 : -1" :id="`tab-workspace-${item.key}`" :key="item.key" role="tab" :aria-selected="primaryWorkspace===item.key" :class="{selected:primaryWorkspace===item.key}" :disabled="viewLocked" @click="openWorkspaceTab(item.key)">{{ $t(item.labelKey) }}</t-button>
    </div>
-   <section v-if="workspaceView" id="panel-workspace" role="tabpanel" :aria-labelledby="'tab-workspace-'+workspaceView">
-    <FamilyWorkspace v-if="workspaceView==='families'" ref="mainFamily" :key="kb" :scope="kb" :can-write="data?.can_write" :reader-return="mainReturn?.mainFamily" :reader-source="mainSource" @changed="loadAll" @locked="viewLocked=$event" @read="navigateReader($event,'main')" />
-    <LineageView v-else-if="!isLiteProduct && workspaceView==='lineage'" :key="kb+String(route.query.mode)+String(route.query.node||route.query.id)" :scope="kb" @open="openWorkspaceDocument" @correction="openVersionCorrections" />
-    <GovernanceHealthPanel v-else-if="workspaceView==='governance-health'" :key="kb" :scope="kb" :can-write="data?.can_write" />
-    <template v-else-if="workspaceView==='feedback-materials'">
-     <div class="feedback-tabs" role="tablist" :aria-label="$t('workbench.workspace.feedbackMaterials')" @keydown="moveTabFocus">
-      <t-button id="tab-correction-documents" role="tab" aria-controls="panel-correction-documents" variant="text" :aria-selected="!feedbackReview" :tabindex="feedbackReview ? -1 : 0" :class="{selected:!feedbackReview}" :disabled="viewLocked" @click="showFeedbackMaterials">{{ $t('workbench.workspace.correctionDocuments') }}</t-button>
-      <t-button id="tab-feedback-review" role="tab" aria-controls="panel-feedback-review" variant="text" :aria-selected="feedbackReview" :tabindex="feedbackReview ? 0 : -1" :class="{selected:feedbackReview}" :disabled="viewLocked" @click="showFeedbackReview">{{ $t('workbench.workspace.feedbackGovernance') }}</t-button>
-     </div>
-     <section v-if="feedbackReview" id="panel-feedback-review" role="tabpanel" aria-labelledby="tab-feedback-review">
-      <BusinessView ref="mainBusiness" :key="kb+String(feedbackInboxOnly)" section="feedback-governance" :scope="kb || undefined" :can-write="data?.can_write" :inbox-only="feedbackInboxOnly" :reader-return="mainReturn?.mainBusiness" :reader-source="mainSource" @locked="viewLocked=$event" @open="openBusinessDocument" @read="navigateReader($event,'main')" />
-     </section>
-     <section v-else id="panel-correction-documents" role="tabpanel" aria-labelledby="tab-correction-documents">
-      <CorrectionWorkspace v-if="kb" ref="correctionWorkspace" :scope="kb" :knowledge-bases="knowledgeBases" :reader-return="mainReturn?.correction" @open="openWorkspaceDocument" @read="navigateReader($event,'main')" />
-      <t-empty v-else :description="$t('workbench.lifecycle.noAccessibleKB')" />
-     </section>
-    </template>
-    <BusinessView v-else-if="workspaceView==='associations'||workspaceView==='revisions'" ref="mainBusiness" :key="kb+workspaceView" :section="workspaceView" :scope="kb" :can-write="data?.can_write" :reader-return="mainReturn?.mainBusiness" :reader-source="mainSource" @locked="viewLocked=$event" @open="openBusinessDocument" @read="navigateReader($event,'main')" />
-   </section>
-   <template v-else>
-   <div v-if="tab==='documents'" class="document-filters">
-     <t-input id="lifecycle-title-search" v-model="titleQuery" class="filter-title" :maxlength="160" :aria-label="$t('workbench.list.filterTitle')" :placeholder="$t('workbench.list.searchPlaceholder')" clearable @update:model-value="syncListQuery" />
-     <t-select id="lifecycle-state-filter" v-model="filter" class="filter-state" :options="stateOptions" :aria-label="$t('workbench.list.filterState')" @update:model-value="syncListQuery" />
-     <t-button variant="outline" :loading="busy" :disabled="!kb" @click="loadAll">{{ $t('workbench.common.refresh') }}</t-button>
-   </div>
-   <WorkbenchTagFilters v-if="tab==='documents' && canFilterTags" :key="kb"
-     :scope="kb" :value="tagGroups" :busy="busy" @apply="applyTagGroups" />
-   <t-loading v-if="busy && tab==='documents'" class="loading" role="status" :text="$t('workbench.list.loading')" />
-   <template v-else-if="data || tab==='reviews'">
-    <template v-if="data">
-    <section v-if="tab==='cleanup'" id="panel-cleanup" class="document-panel cleanup-panel" role="tabpanel" aria-labelledby="tab-cleanup">
+   <section v-if="governanceSection" id="panel-governance" role="region" aria-labelledby="governance-settings-entry">
+    <div class="governance-tabs" role="tablist" :aria-label="$t('workbench.workspace.governanceSettings')" @keydown="moveTabFocus">
+     <t-button v-for="item in governanceSections" :id="`tab-${item.key}`" :key="item.key" role="tab" :aria-controls="`panel-${item.key}`" variant="text" :tabindex="governanceSection===item.key ? 0 : -1" :aria-selected="governanceSection===item.key" :class="{selected:governanceSection===item.key}" :disabled="cleanupChanging || savingRules" @click="showGovernanceSection(item.key)">{{ $t(item.labelKey) }}
+      <t-tag v-if="item.key==='cleanup' && cleanupActionCount" theme="default" size="small" variant="light" class="tab-count" :aria-label="$t('workbench.lifecycle.cleanupPending',{n:cleanupActionCount})">{{ cleanupActionCount }}</t-tag>
+     </t-button>
+    </div>
+    <section v-if="governanceSection==='governance-health'" id="panel-governance-health" role="tabpanel" aria-labelledby="tab-governance-health">
+     <GovernanceHealthPanel v-if="canReadGovernanceHealth" :key="kb" :scope="kb" :can-write="overviewAccess?.ready && data?.can_write" @snapshot="acceptHealthSnapshot" />
+     <t-loading v-else-if="busy" role="status" :text="$t('workbench.workspace.governanceHealthLoading')" />
+    </section>
+    <section v-else-if="governanceSection==='cleanup' && data" id="panel-cleanup" class="document-panel cleanup-panel" role="tabpanel" aria-labelledby="tab-cleanup">
        <div class="section-heading panel-toolbar">
         <h2>{{ $t('workbench.cleanup.title') }}</h2>
         <div class="toolbar-actions">
@@ -117,6 +101,42 @@
        <t-button variant="outline" size="small" :disabled="cleanupPage >= cleanupLastPage || cleanupChanging || cleanupBusy" @click="loadCleanup(cleanupPage + 1)">{{ $t('workbench.cleanup.next') }}</t-button>
       </nav>
      </section>
+    <section v-else-if="governanceSection==='rules' && data" id="panel-rules" class="panel rules-panel" role="tabpanel" aria-labelledby="tab-rules"><div class="section-heading panel-toolbar"><h2>{{ $t('workbench.rules.title') }}</h2><t-button variant="outline" :loading="busy" :disabled="savingRules" @click="loadAll">{{ $t('workbench.common.refresh') }}</t-button></div><p>{{ $t('workbench.rules.desc') }}</p><p class="source-note">{{ $t('workbench.rules.source', { source: ruleSourceLabel(data.rules, t), revision: data.rule_revision }) }}</p><form @submit.prevent="submitRules"><label>{{ $t('workbench.rules.delay') }}<t-input-number v-model="ruleForm.effective_delay_days" :min="0" :max="36500" :step="1" :disabled="!data.can_write || savingRules" /></label><label>{{ $t('workbench.rules.valid') }}<t-input-number v-model="ruleForm.valid_days" :min="0" :max="36500" :step="1" :disabled="!data.can_write || savingRules" /></label><label>{{ $t('workbench.rules.review') }}<t-input-number v-model="ruleForm.review_days" :min="0" :max="36500" :step="1" :disabled="!data.can_write || savingRules" /></label><t-alert v-if="ruleError" theme="error" role="alert">{{ ruleError }}</t-alert><p v-if="ruleDirty" class="source-note" role="status">{{ ruleOutdated ? $t('workbench.lifecycle.ruleOutdatedDraft') : $t('workbench.lifecycle.ruleDirtyDraft') }} <t-button variant="text" size="small" :disabled="savingRules" @click="resetRuleForm">{{ ruleOutdated ? $t('workbench.lifecycle.discardAndReloadRules') : $t('workbench.lifecycle.discardRules') }}</t-button></p><t-alert v-if="ruleSuccess" theme="success" role="status">{{ $t('workbench.rules.saved') }}</t-alert><t-button v-if="data.can_write" theme="primary" type="submit" :loading="savingRules" :disabled="!validRules(ruleForm) || ruleOutdated">{{ savingRules ? $t('workbench.rules.saving') : $t('workbench.rules.save') }}</t-button><p v-else class="source-note">{{ $t('workbench.rules.readonly') }}</p></form></section>
+    <t-loading v-else-if="busy" role="status" />
+   </section>
+   <section v-else-if="workspaceView" id="panel-workspace" role="tabpanel" :aria-labelledby="'tab-workspace-'+primaryWorkspace">
+    <FamilyWorkspace v-if="workspaceView==='families'" ref="mainFamily" :key="kb" :scope="kb" :can-write="data?.can_write" :reader-return="mainReturn?.mainFamily" :reader-source="mainSource" @changed="loadAll" @locked="viewLocked=$event" @read="navigateReader($event,'main')" />
+    <LineageView v-else-if="!isLiteProduct && workspaceView==='lineage'" :key="kb+String(route.query.mode)+String(route.query.node||route.query.id)" :scope="kb" @open="openWorkspaceDocument" @correction="openVersionCorrections" />
+    <template v-else-if="feedbackSection">
+     <div class="feedback-tabs" role="tablist" :aria-label="$t('workbench.workspace.feedbackAndRevisions')" @keydown="moveTabFocus">
+      <t-button id="tab-feedback-review" role="tab" aria-controls="panel-feedback-review" variant="text" :aria-selected="feedbackSection==='review'" :tabindex="feedbackSection==='review' ? 0 : -1" :class="{selected:feedbackSection==='review'}" :disabled="viewLocked" @click="showFeedbackSection('review')">{{ $t('workbench.workspace.feedbackReviewTab') }}</t-button>
+      <t-button id="tab-correction-documents" role="tab" aria-controls="panel-correction-documents" variant="text" :aria-selected="feedbackSection==='materials'" :tabindex="feedbackSection==='materials' ? 0 : -1" :class="{selected:feedbackSection==='materials'}" :disabled="viewLocked || (!kb && feedbackSection!=='materials')" @click="showFeedbackSection('materials')">{{ $t('workbench.workspace.revisionMaterialsTab') }}</t-button>
+      <t-button v-if="kb" id="tab-revision-publishing" role="tab" aria-controls="panel-revision-publishing" variant="text" :aria-selected="feedbackSection==='revisions'" :tabindex="feedbackSection==='revisions' ? 0 : -1" :class="{selected:feedbackSection==='revisions'}" :disabled="viewLocked" @click="showFeedbackSection('revisions')">{{ $t('workbench.workspace.revisionPublishingTab') }}</t-button>
+     </div>
+     <section v-if="feedbackSection==='review'" id="panel-feedback-review" role="tabpanel" aria-labelledby="tab-feedback-review">
+      <BusinessView ref="mainBusiness" :key="kb+String(feedbackInboxOnly)" section="feedback-governance" :scope="kb || undefined" :can-write="data?.can_write" :inbox-only="feedbackInboxOnly" :reader-return="mainReturn?.mainBusiness" :reader-source="mainSource" @locked="viewLocked=$event" @open="openBusinessDocument" @read="navigateReader($event,'main')" />
+     </section>
+     <section v-else-if="feedbackSection==='materials'" id="panel-correction-documents" role="tabpanel" aria-labelledby="tab-correction-documents">
+      <CorrectionWorkspace v-if="kb" ref="correctionWorkspace" :scope="kb" :knowledge-bases="knowledgeBases" :reader-return="mainReturn?.correction" @open="openWorkspaceDocument" @read="navigateReader($event,'main')" />
+      <t-empty v-else :description="$t('workbench.lifecycle.noAccessibleKB')" />
+     </section>
+     <section v-else id="panel-revision-publishing" role="tabpanel" aria-labelledby="tab-revision-publishing">
+      <BusinessView ref="mainBusiness" :key="kb+workspaceView" section="revisions" :scope="kb" :can-write="data?.can_write" :reader-return="mainReturn?.mainBusiness" :reader-source="mainSource" @locked="viewLocked=$event" @open="openBusinessDocument" @read="navigateReader($event,'main')" />
+     </section>
+    </template>
+    <BusinessView v-else-if="workspaceView==='associations'" ref="mainBusiness" :key="kb+workspaceView" :section="workspaceView" :scope="kb" :can-write="data?.can_write" :reader-return="mainReturn?.mainBusiness" :reader-source="mainSource" @locked="viewLocked=$event" @family="openFamilyDocument" @open="openBusinessDocument" @read="navigateReader($event,'main')" />
+   </section>
+   <template v-else>
+   <div v-if="tab==='documents'" class="document-filters">
+     <t-input id="lifecycle-title-search" v-model="titleQuery" class="filter-title" :maxlength="160" :aria-label="$t('workbench.list.filterTitle')" :placeholder="$t('workbench.list.searchPlaceholder')" clearable @update:model-value="syncListQuery" />
+     <t-select id="lifecycle-state-filter" v-model="filter" class="filter-state" :options="stateOptions" :aria-label="$t('workbench.list.filterState')" @update:model-value="syncListQuery" />
+     <t-button variant="outline" :loading="busy" :disabled="!kb" @click="loadAll">{{ $t('workbench.common.refresh') }}</t-button>
+   </div>
+   <WorkbenchTagFilters v-if="tab==='documents' && canFilterTags" :key="kb"
+     :scope="kb" :value="tagGroups" :busy="busy" @apply="applyTagGroups" />
+   <t-loading v-if="busy && tab==='documents'" class="loading" role="status" :text="$t('workbench.list.loading')" />
+   <template v-else-if="data || tab==='reviews'">
+    <template v-if="data">
      <section v-if="tab==='documents'" id="panel-documents" class="document-panel" role="tabpanel" aria-labelledby="tab-documents">
      <div ref="documentScroller" class="document-list-scroll" tabindex="0" role="region" :aria-label="$t('workbench.tabs.documents')" @scroll.passive="onDocumentScroll">
       <table class="document-table">
@@ -296,7 +316,6 @@
        </section>
       </template>
      </section>
-    <template v-if="data"><section v-if="tab==='rules'" id="panel-rules" class="panel rules-panel" role="tabpanel" aria-labelledby="tab-rules"><div class="section-heading panel-toolbar"><h2>{{ $t('workbench.rules.title') }}</h2><t-button variant="outline" :loading="busy" :disabled="savingRules" @click="loadAll">{{ $t('workbench.common.refresh') }}</t-button></div><p>{{ $t('workbench.rules.desc') }}</p><p class="source-note">{{ $t('workbench.rules.source', { source: ruleSourceLabel(data.rules, t), revision: data.rule_revision }) }}</p><form @submit.prevent="submitRules"><label>{{ $t('workbench.rules.delay') }}<t-input-number v-model="ruleForm.effective_delay_days" :min="0" :max="36500" :step="1" :disabled="!data.can_write || savingRules" /></label><label>{{ $t('workbench.rules.valid') }}<t-input-number v-model="ruleForm.valid_days" :min="0" :max="36500" :step="1" :disabled="!data.can_write || savingRules" /></label><label>{{ $t('workbench.rules.review') }}<t-input-number v-model="ruleForm.review_days" :min="0" :max="36500" :step="1" :disabled="!data.can_write || savingRules" /></label><t-alert v-if="ruleError" theme="error" role="alert">{{ ruleError }}</t-alert><p v-if="ruleDirty" class="source-note" role="status">{{ ruleOutdated ? $t('workbench.lifecycle.ruleOutdatedDraft') : $t('workbench.lifecycle.ruleDirtyDraft') }} <t-button variant="text" size="small" :disabled="savingRules" @click="resetRuleForm">{{ ruleOutdated ? $t('workbench.lifecycle.discardAndReloadRules') : $t('workbench.lifecycle.discardRules') }}</t-button></p><t-alert v-if="ruleSuccess" theme="success" role="status">{{ $t('workbench.rules.saved') }}</t-alert><t-button v-if="data.can_write" theme="primary" type="submit" :loading="savingRules" :disabled="!validRules(ruleForm) || ruleOutdated">{{ savingRules ? $t('workbench.rules.saving') : $t('workbench.rules.save') }}</t-button><p v-else class="source-note">{{ $t('workbench.rules.readonly') }}</p></form></section></template>
    </template>
   </template>
   </template>
@@ -376,7 +395,7 @@
        @open="openWorkspaceDocument" @changed="refreshDocumentMembership" @locked="childLocked=$event" @read="navigateReader($event,'drawer')" />
       <AttachmentWorkbench v-else-if="detailTab==='attachments'" ref="attachmentWorkspace" :key="selectedKB+':'+selectedID" :kb="selectedKB" :document-id="selectedID" :can-write="detailCanWrite" :parent-state="detail.snapshot.effective_state || detail.snapshot.current.state" :reader-source="drawerSource" @locked="childLocked=$event" @changed="loadOverview" @read="navigateReader($event,'drawer')" />
       <template v-else-if="detailTab==='relations'">
-       <BusinessView ref="drawerBusiness" :key="selectedKB+':'+selectedID+':'+supplementRevision" :scope="selectedKB" :document="{id:selectedID,title:selectedTitle||selectedID}" :can-write="detailCanWrite" section="associations" :reader-return="drawerReturn?.drawerBusiness" :reader-source="drawerSource" @open="openRelatedDocument" @locked="childLocked=$event" @read="navigateReader($event,'drawer')" />
+       <BusinessView ref="drawerBusiness" :key="selectedKB+':'+selectedID+':'+supplementRevision" :scope="selectedKB" :document="{id:selectedID,title:selectedTitle||selectedID}" :can-write="detailCanWrite" section="associations" :reader-return="drawerReturn?.drawerBusiness" :reader-source="drawerSource" @family="openFamilyDocument" @open="openRelatedDocument" @locked="childLocked=$event" @read="navigateReader($event,'drawer')" />
        <SupplementEditor ref="supplementEditor" :kb="selectedKB" :document-id="selectedID" :can-write="detailCanWrite" :parent-busy="childLocked" :knowledge-bases="knowledgeBases" @busy="supplementBusy=$event" @saved="supplementSaved" />
       </template>
       <LineageView v-else-if="!isLiteProduct && detailTab==='graph'" :key="selectedKB+':'+selectedID" :scope="selectedKB" :document-id="selectedID" @open="openGraphDocument" @correction="openVersionCorrections" />
@@ -397,7 +416,7 @@
        <t-button variant="outline" size="small" :disabled="activityBusy || activityPage<=1" @click="activityPage--">{{ $t('workbench.cleanup.prev') }}</t-button>
        <t-button variant="outline" size="small" :disabled="activityBusy || activity.length<20" @click="activityPage++">{{ $t('workbench.cleanup.next') }}</t-button>
       </div>
-       <t-button variant="outline" @click="closeDocument(); showFeedbackReview()">{{ $t('workbench.lifecycle.viewFeedbackReview') }}</t-button>
+       <t-button variant="outline" @click="closeDocument(); showFeedbackSection('review')">{{ $t('workbench.lifecycle.viewFeedbackReview') }}</t-button>
       </template>
       <BusinessView v-else-if="detailTab==='revisions'" ref="drawerBusiness" :key="selectedKB+':'+selectedID" :scope="selectedKB" :document="{id:selectedID,title:selectedTitle||selectedID}" :can-write="detailCanWrite" section="revisions" :reader-return="drawerReturn?.drawerBusiness" :reader-source="drawerSource" @locked="childLocked=$event" @read="navigateReader($event,'drawer')" />
      </template>
@@ -443,14 +462,18 @@ const BusinessView = defineAsyncComponent(() => import('../business/BusinessView
 const CorrectionWorkspace = defineAsyncComponent(() => import('../feedback/CorrectionWorkspace.vue'))
 const LineageView = defineAsyncComponent(() => import('../lineage/LineageView.vue'))
 const GovernanceHealthPanel = defineAsyncComponent(() => import('./GovernanceHealthPanel.vue'))
-const tabs=[{key:'documents',labelKey:'workbench.tabs.documents'},{key:'cleanup',labelKey:'workbench.tabs.cleanup'},{key:'reviews',labelKey:'workbench.tabs.reviews'},{key:'rules',labelKey:'workbench.tabs.rules'}] as const
+const tabs=[{key:'documents',labelKey:'workbench.tabs.documents'},{key:'reviews',labelKey:'workbench.tabs.reviews'}] as const
+const governanceSections=[
+ {key:'rules',labelKey:'workbench.tabs.rules'},
+ {key:'governance-health',labelKey:'workbench.workspace.governanceHealth'},
+ {key:'cleanup',labelKey:'workbench.workspace.governanceCleanup'},
+] as const
+type GovernanceSection=(typeof governanceSections)[number]['key']
 const workspaceTabs=[
   {key:'families',labelKey:'workbench.workspace.families'},
  {key:'associations',labelKey:'workbench.workspace.associations'},
- {key:'feedback-materials',labelKey:'workbench.workspace.feedbackMaterials'},
- {key:'revisions',labelKey:'workbench.workspace.revisions'},
+ {key:'feedback-materials',labelKey:'workbench.workspace.feedbackAndRevisions'},
  {key:'lineage',labelKey:'workbench.workspace.lineage'},
- {key:'governance-health',labelKey:'workbench.workspace.governanceHealth'},
 ] as const
 const detailGroups=[
  {labelKey:'workbench.lifecycle.groupGovernance',tabs:[{key:'life',labelKey:'workbench.detail.life'},{key:'revisions',labelKey:'workbench.detail.revisions'}]},
@@ -470,17 +493,27 @@ const workspaceView=computed(()=>{
  if(view==='feedback-governance')return 'feedback-materials'
  return view==='families'||view==='lineage'||view==='associations'||view==='feedback-materials'||view==='revisions'||view==='governance-health' ? view : ''
 })
+// Group only the navigation; bookmarks and reader return retain their original views.
+const primaryWorkspace=computed(()=>workspaceView.value==='revisions'?'feedback-materials':workspaceView.value)
 const auth=useAuthStore()
 const kbFence=requestFence()
-type ListTab=(typeof tabs)[number]['key']
+type ListTab=(typeof tabs)[number]['key'] | 'rules' | 'cleanup'
 const listTab=(value:unknown):ListTab=>value==='reviews'||value==='rules'||value==='cleanup'?value:'documents'
 const listState=(value:unknown):api.LifecycleState|''=>states.find(state=>state===value)||''
 const listTitle=(value:unknown)=>typeof value==='string'?value:''
 const tab=ref(listTab(route.query.tab))
+// Keep the existing URLs for bookmarks, notifications and precise task navigation.
+const governanceSection=computed<GovernanceSection|''>(()=>{
+ if(workspaceView.value==='governance-health')return 'governance-health'
+ if(workspaceView.value)return ''
+ return tab.value==='cleanup'||tab.value==='rules'?tab.value:''
+})
 const kb=ref(''),knowledgeBases=ref<{id:string;name:string;type?:string}[]>([]),loadingKB=ref(true)
 const scopeUnavailable=computed(()=>!loadingKB.value&&!error.value&&route.query.kb!==undefined&&!kb.value)
 const canOpenStandaloneFeedback=computed(()=>!loadingKB.value&&!kb.value&&auth.isLoggedIn&&auth.hasRole('admin'))
 const feedbackReview=computed(()=>route.query.view==='feedback-governance'||route.query.feedbackTab==='review')
+type FeedbackSection='review'|'materials'|'revisions'
+const feedbackSection=computed<FeedbackSection|''>(()=>workspaceView.value==='revisions'?'revisions':workspaceView.value==='feedback-materials'?(feedbackReview.value?'review':'materials'):'')
 const feedbackInboxOnly=computed(()=>!kb.value||route.query.inbox==='1')
 const standaloneFeedback=computed(()=>canOpenStandaloneFeedback.value&&workspaceView.value==='feedback-materials')
 const filter=ref(listState(route.query.state))
@@ -663,6 +696,27 @@ function cleanupFailureReason(task:api.CleanupTask){
 }
 const cleanupStatusLabel=(status:string)=>{const key=({pending_cleanup:'workbench.cleanup.statusPending',awaiting_confirmation:'workbench.cleanup.statusAwaiting',held:'workbench.cleanup.statusHeld',failed:'workbench.cleanup.statusFailed',cleaned:'workbench.cleanup.statusCleaned',cancelled:'workbench.cleanup.statusCancelled'} as Record<string,string>)[status];return key?t(key):status}
 const cleanupStatusTheme=(status:string)=>({pending_cleanup:'warning',awaiting_confirmation:'danger',held:'default',failed:'danger',cleaned:'success',cancelled:'default'} as Record<string,string>)[status]||'default'
+// Only the explicitly opened health panel reads the outbox. Never promote
+// normal queue depth or a cumulative failure history to a current incident.
+// A failed overview is not necessarily failed authorization: keep the scoped
+// diagnostic available read-only after ordinary fetch errors, but never after denial.
+const overviewAccess=ref<{scope:string;ready:boolean}>()
+const deniedScope=(code:number|undefined)=>code===401 || code===403 || code===404
+const canReadGovernanceHealth=computed(()=>Boolean(kb.value && overviewAccess.value?.scope===kb.value))
+const healthSignal=ref<{scope:string;queueIssue:boolean}>()
+function acceptHealthSnapshot(scope:string,health?:api.GovernanceHealth){
+ if(!scope || kb.value!==scope)return
+ healthSignal.value=health?.knowledge_base_id===scope
+  ? {scope,queueIssue:health.outbox.blocked>0 || health.outbox.dead>0}
+  : undefined
+}
+const governanceHeaderIssue=computed(()=>{
+ const current=data.value
+ if(!kb.value || overviewAccess.value?.scope!==kb.value || !overviewAccess.value.ready || !current || error.value)return false
+ return (current.cleanup?.failed ?? 0)>0 ||
+  (current.degraded===true && (current.degraded_reason ?? '').split(',').includes('lifecycle_inconsistent')) ||
+  (healthSignal.value?.scope===kb.value && healthSignal.value.queueIssue)
+})
 const cleanupActionCount=computed(()=>{
  if(tab.value==='cleanup' && cleanupListActionable.value!==undefined)return cleanupListActionable.value
  return data.value?.cleanup?.actionable ?? 0
@@ -880,6 +934,7 @@ async function loadOverview(){
  try{
   const first=await api.overview(scope,1,filter.value,titleQuery.value.trim(),documentPageSize,sort,groups,signal)
   if(!listFence.current(token))return
+  overviewAccess.value={scope,ready:true}
   const rows=first.documents||[]
   const savedRules=ruleVersion!==ruleSnapshotVersion ? data.value : undefined
   data.value=savedRules ? {...first,rules:savedRules.rules,rule_revision:savedRules.rule_revision} : first
@@ -891,9 +946,12 @@ async function loadOverview(){
   if(!ruleDirty.value && !savingRules.value)resetRuleForm()
  }catch(e){
   if(listFence.current(token)){
+   healthSignal.value=undefined
    if(!ruleDirty.value && !savingRules.value)data.value=undefined
    allDocuments.value=[];documentTotal.value=0
    const status=httpStatus(e)
+   overviewAccess.value=!deniedScope(status) && knowledgeBases.value.some(row=>row.id===scope)
+    ? {scope,ready:false} : undefined
    if(status===403)error.value=t('workbench.lifecycle.scopeUnavailable')
    else if(status===503)error.value=t('workbench.lifecycle.hostUnavailable')
    else if(groups&&(status===400||e instanceof Error&&e.message==='tag_filter_unavailable'))error.value=t('workbench.list.tagFilterFailed')
@@ -915,8 +973,11 @@ async function loadMoreDocuments(){
   documentTotal.value=more.total
   nextDocumentPage.value=rows.length && page*(more.page_size||documentPageSize)<more.total ? page+1 : 0
   restoreExpandedAttachments(rows)
- }catch{
-  if(listFence.current(token))documentPageError.value=t('workbench.lifecycle.loadMoreError')
+ }catch(cause){
+  if(listFence.current(token)){
+   if(deniedScope(httpStatus(cause))){overviewAccess.value=undefined;healthSignal.value=undefined}
+   documentPageError.value=t('workbench.lifecycle.loadMoreError')
+  }
  }finally{if(listFence.current(token)){listController=undefined;documentPageBusy.value=false}}
 }
 function readerReturnListKey(){
@@ -1180,7 +1241,7 @@ async function batchCleanup(mode:'hold'|'cleanup'){
   if(cleanupMutationFence.current(operation))cleanupBatchMessage.value=summary
  }finally{if(cleanupMutationFence.current(operation))cleanupChanging.value=false}
 }
-function loadAll(){if(!kb.value){void loadKnowledgeBases();return}ruleError.value='';ruleSuccess.value=false;void loadOverview();if(tab.value==='reviews')refreshTasks();if(tab.value==='cleanup')void loadCleanup()}
+function loadAll(){if(!kb.value){void loadKnowledgeBases();return}ruleError.value='';ruleSuccess.value=false;void loadOverview();if(tab.value==='reviews')refreshTasks();if(governanceSection.value==='cleanup')void loadCleanup()}
 function listQuery(nextTab=tab.value){
  const query:Record<string,string>={}
  if(kb.value)query.kb=kb.value
@@ -1201,10 +1262,29 @@ function syncScopeQuery(){
  else syncListQuery()
 }
 function showList(value:ListTab){void router.push({name:'documents',query:listQuery(value)})}
-function showWorkspace(value:(typeof workspaceTabs)[number]['key']){void router.push({name:'documents',query:{kb:kb.value,view:value}})}
-function showFeedbackMaterials(){showWorkspace('feedback-materials')}
-function showFeedbackReview(){
- void router.push({name:'documents',query:{kb:kb.value,view:'feedback-materials',feedbackTab:'review'}})
+function openWorkspaceTab(value:(typeof workspaceTabs)[number]['key']){
+ if(value===primaryWorkspace.value)return
+ if(value==='feedback-materials')showFeedbackSection('review')
+ else showWorkspace(value)
+}
+function showWorkspace(value:(typeof workspaceTabs)[number]['key'] | 'revisions' | 'governance-health'){void router.push({name:'documents',query:{kb:kb.value,view:value}})}
+function showGovernanceSection(section:GovernanceSection){
+ if(section===governanceSection.value)return
+ if(section==='governance-health')showWorkspace(section)
+ else showList(section)
+}
+async function openGovernanceSettings(){
+ const scope=kb.value
+ if(!scope || !allowNavigation())return
+ if(!governanceSection.value)await router.push({name:'documents',query:{kb:scope,view:'governance-health'}})
+ await nextTick()
+ if(kb.value===scope && governanceSection.value)
+  document.querySelector<HTMLElement>('#panel-governance [role="tab"][aria-selected="true"]')?.focus()
+}
+function showFeedbackSection(section:FeedbackSection){
+ if(section===feedbackSection.value || (!kb.value && section!=='review'))return
+ if(section==='review')void router.push({name:'documents',query:{...(kb.value?{kb:kb.value}:{}),view:'feedback-materials',feedbackTab:'review'}})
+ else showWorkspace(section==='materials'?'feedback-materials':'revisions')
 }
 const openingCorrections=ref(false)
 async function openCurrentVersionCorrections(){
@@ -1261,6 +1341,7 @@ async function navigateReader(request:WorkbenchReaderRequest,area:WorkbenchRetur
  }finally{readerOpening=false}
 }
 function openGraphDocument(id:string,title:string,kbOverride?:string){void openDocument(id,title,'graph',kbOverride)}
+function openFamilyDocument(id:string,scope:string){void openDocument(id,undefined,'family',scope)}
 function openRelatedDocument(id:string,title:string,kbOverride?:string){void openDocument(id,title,'relations',kbOverride)}
 function openBusinessDocument(id:string,title:string,kbOverride?:string){
  if(workspaceView.value==='associations')openRelatedDocument(id,title,kbOverride)
@@ -1370,6 +1451,8 @@ async function submitRules(){
 }
 watch([titleQuery,filter,kb],([,state,scope],[,previousState,previousScope])=>{if(!scope||scope!==previousScope)return;clearTimeout(searchTimer);cancelListRequest();if(state!==previousState){void loadOverview();return}busy.value=true;searchTimer=setTimeout(loadOverview,250)})
 watch(kb,()=>{
+ overviewAccess.value=undefined
+ healthSignal.value=undefined
  clearTimeout(searchTimer)
  cancelListRequest();reviewFence.invalidate();cleanupFence.invalidate();cleanupMutationFence.invalidate();detailFence.invalidate();ruleFence.invalidate();taskCleanupFence.invalidate();taskFeedbackFence.invalidate();taskRevisionFence.invalidate();revisionImpactFence.invalidate()
  savingDocument.value=false;supplementBusy.value=false;childLocked.value=false;viewLocked.value=false;savingRules.value=false;ruleBase.value=undefined
@@ -1404,7 +1487,10 @@ watch([tab,kb],([value,scope],[,previousScope])=>{
   if(taskQueuesLoaded.value)void loadTaskRevisionImpact()
   else loadTaskQueues()
  }
- if(value==='cleanup')void enterCleanup()
+})
+watch([governanceSection,kb],([section,scope],[,previousScope])=>{
+ if(!scope||scope!==previousScope)return
+ if(section==='cleanup')void enterCleanup()
  else{cleanupFence.invalidate();cleanupBusy.value=false;cleanupFocusId.value='';cleanupLocateMiss.value=false}
 })
 
@@ -1474,10 +1560,12 @@ onBeforeUnmount(()=>{clearTimeout(searchTimer);attachmentQueryVersion++;kbFence.
 </script>
 
 <style scoped>
-.feedback-tabs { display:flex; align-items:stretch; gap:0; overflow-x:auto; margin:0 0 12px; border-bottom:1px solid var(--td-component-stroke); }
-.feedback-tabs button { align-self:stretch; height:auto; padding:8px 16px; border:0; border-bottom:2px solid transparent; border-radius:0; background:transparent; color:var(--td-text-color-secondary); font-size:var(--td-font-size-body-medium); }
-.feedback-tabs button:first-child { padding-left:0; }
-.feedback-tabs button.selected { color:var(--td-brand-color); border-bottom-color:var(--td-brand-color); font-weight:600; }
+.feedback-tabs, .governance-tabs { display:flex; align-items:stretch; gap:0; overflow-x:auto; margin:0 0 12px; border-bottom:1px solid var(--td-component-stroke); }
+.feedback-tabs button, .governance-tabs button { align-self:stretch; height:auto; padding:8px 16px; border:0; border-bottom:2px solid transparent; border-radius:0; background:transparent; color:var(--td-text-color-secondary); font-size:var(--td-font-size-body-medium); }
+.feedback-tabs button:first-child, .governance-tabs button:first-child { padding-left:0; }
+.feedback-tabs button.selected, .governance-tabs button.selected { color:var(--td-brand-color); border-bottom-color:var(--td-brand-color); font-weight:600; }
+.governance-tabs { flex-wrap:wrap; flex:none; overflow:visible; }
+.governance-tabs button:focus-visible { outline:2px solid var(--td-brand-color); outline-offset:-2px; }
 .document-title-row { display:flex; align-items:center; flex-wrap:wrap; gap:8px; min-width:0; }
 .document-title-row .document-link { flex:1 1 auto; width:auto; min-width:0; }
 .annex-tag { flex:none; margin-left:0; }
@@ -1571,8 +1659,9 @@ onBeforeUnmount(()=>{clearTimeout(searchTimer);attachmentQueryVersion++;kbFence.
 .lifecycle-page--cleanup > .section-header,
 .lifecycle-page--cleanup > .tabs,
 .lifecycle-page--cleanup > .notice { flex:none; }
-.lifecycle-page--cleanup > #panel-cleanup { flex:1; min-height:0; display:flex; flex-direction:column; }
-.lifecycle-page--cleanup > #panel-cleanup .cleanup-list-scroll { flex:1; min-height:0; }
+.lifecycle-page--cleanup > #panel-governance,
+.lifecycle-page--cleanup #panel-cleanup { flex:1; min-height:0; display:flex; flex-direction:column; }
+.lifecycle-page--cleanup #panel-cleanup .cleanup-list-scroll { flex:1; min-height:0; }
 .lifecycle-page--documents > #panel-documents { flex:1; min-height:0; display:flex; flex-direction:column; }
 .lifecycle-page--documents > #panel-documents .document-list-scroll { flex:1; min-height:0; }
 .lifecycle-page--documents > #panel-documents .source-note { flex:none; margin:8px 0 0; }
@@ -1653,6 +1742,8 @@ onBeforeUnmount(()=>{clearTimeout(searchTimer);attachmentQueryVersion++;kbFence.
   flex-wrap:wrap;
   gap:12px;
 }
+.governance-entry { margin-inline-start:auto; }
+.governance-entry[aria-current="page"] { color:var(--td-brand-color); border-color:var(--td-brand-color); }
 .section-description {
   margin:8px 0 0;
   color:var(--td-text-color-secondary);

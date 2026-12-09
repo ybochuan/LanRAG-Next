@@ -293,6 +293,10 @@ R-01 本轮增量通过 Windows 双进程 WAL 兼容测试及候选的 Shared �
 
 **WLU-2026-12-09／已完成。** 安装版由 `145a93da` 原位升级到 `63750b08902d44a789fb7eaff498bbd476587084` 的正式包（实际为基线 `63750b089` + 当时未提交的窄窗修复；包 SHA-256 `FE830E0FD50E8B049AD7D4CECF47D204C02B5A1B91FE8110E8D6555534E762E0`），升级前安装与 profile 全量备份在 `tmp/prewupgrade-20261209-225922`。升级后从快捷方式启动，四个组件版本一致、Core 动态端口正常、Host `/bridge/healthz` 返回 ok、原两知识库（43/13 文档）与设置保留。三组验收：清理宽窗定位不选中不执行通过；清理窄窗发现并最小修复 grid 覆盖缺陷，720/600/560 无横向溢出；阅读中心重复对照、旧/当前正文、Mermaid Enter/Escape 焦点归还通过；模型进程管理长名/路径布局与探测/日志隔离通过。阅读中心含同族旧版（A 栏“已替代”，版本节点 `e7cfa658…`）对当前版（B 栏“生效中”）两栏两份正文通过，两栏 `/preview` 均 200；显式 version-pinned correction 归档正文无样本，按原件不可读 fail-closed 记录；原生 WebView2 内部 DOM 自动化不可用，三组 UI 为同源正式产物+专用 profile 夹具（Chrome）。证据见[docs/evidence/windows-lite-update-acceptance-2026-12-09.md](docs/evidence/windows-lite-update-acceptance-2026-12-09.md)。
 
+## Windows 工作台治理设置与关联补丁验收（2026-12-10）
+
+**WBG-2026-12-10／已完成（仅留工作区，未提交、未推送、未部署）。** 在 sync/v0.9.1、HEAD 366832c468ba3321b7d761c88089c2789c8032c2 上按顺序应用 Windows 下载目录四份工作台补丁：governance-settings、01-feedback-hub、02-contextual-links、03-governance-header，四份均为「已应用」，无阻塞。补丁 1 与 3 因 locale/BusinessView 工作树 CRLF 触发精确检查失败，已按补丁内容用最小手工改动保留 CRLF/LF 并恢复被 --ignore-whitespace 改写的 locale；未使用 --reject 或整文件替换。最终规范化差异 15 files +471/-74，git diff --check 退出 0。验证：定向 15 文件 169 项全通过；六语审计 16 项通过；前端全量在修正 PATH 后 2801 项（2799 通过、2 跳过、0 失败）；type-check 退出 0；Lite Web 构建退出 0。候选 Chrome（正式前端产物 + 专用夹具 profile）重点：治理设置位于页头右侧且旧 tab=rules/cleanup 链接分别进入库级规则与遗留记录清理；反馈与修订只有一个一级入口，三个子页与旧记录 ID 链接打开正确内容；关联与业务族可双向定位同库原记录（relationEndpoint=98ee2014…、record=89659e1e…，保留固定版本，不跳新版）；固定旧版保持固定版本、原件不可读 fail-closed；清理待办宽窗只定位不勾选不执行，720/600/560 窄窗失败原因可见且无横向溢出。安装版未更新；界面为 Chrome 候选而非原生 WebView2，清理窄窗使用受控 mock，业务族样本仅写专用夹具 profile。证据见[docs/evidence/windows-workbench-governance-patches-2026-12-10.md](docs/evidence/windows-workbench-governance-patches-2026-12-10.md)。
+
 ## 当前里程碑
 
 **M0／已完成（2026-10-30，按用户确认的验收范围）。** 默认Pass-Through校验协议/格式及显式非空文档范围，原样保留原生授权候选；Host不可达时原生HTTP门卫fail-closed，Host运行时真实RAG完成。真实WSL E2E退出0：offline=True、online=True、M0=PASS；通网SSE含answer/references/complete且答案生成1次。完整日志：`docs/evidence/m0-e2e-2026-10-30-pass-through.log`。上一轮503失败日志原样保留。
