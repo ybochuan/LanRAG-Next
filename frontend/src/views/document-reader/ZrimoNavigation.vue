@@ -25,6 +25,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { navigationItemLabel } from './zrimoNavigationLabels'
 import type { DocumentInfo, DocumentViewer, SearchMatch } from '@zrimo/viewer'
 
 const props = defineProps<{
@@ -55,11 +56,7 @@ const visiblePages = computed(() => Array.from({ length: Math.max(0, Math.min(ba
 const visibleResults = computed(() => matchPages.value.slice(offset.value, offset.value + batchSize))
 
 function unitLabel(index: number) {
-  const page = index + 1
-  if (props.info.unit === 'sheet') return props.info.sheetNames?.[index] ?? props.info.sheets?.[index]?.name ?? t('reader.docx.navigationPage', { page })
-  if (props.info.unit === 'slide') return t('reader.docx.navigationSlide', { page })
-  if (props.info.unit === 'image') return t('reader.docx.navigationImage', { page })
-  return t('reader.docx.navigationPage', { page })
+  return navigationItemLabel(props.info, index, t)
 }
 
 function isCurrent(index: number) {

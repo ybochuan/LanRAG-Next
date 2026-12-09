@@ -5,14 +5,14 @@
     <div v-if="ready" class="zrimo-tools">
       <div class="zrimo-tool-group">
         <t-button v-if="ready.pageCount > 1" variant="text" size="small" shape="square"
-          :disabled="!canPrevious" :aria-label="$t('reader.docx.previous')" :title="$t('reader.docx.previous')" @click="previousPage">
+          :disabled="!canPrevious" :aria-label="$t(navKeys.previous)" :title="$t(navKeys.previous)" @click="previousPage">
           <t-icon name="chevron-left" />
         </t-button>
         <span role="status" class="zrimo-page-status">{{ pageStatus }}</span>
         <t-select v-if="sheetOptions.length > 1" v-model="activeSheet" :options="sheetOptions" size="small"
           class="zrimo-sheet" :aria-label="$t('reader.docx.sheet')" @change="onSheetChange" />
         <t-button v-if="ready.pageCount > 1" variant="text" size="small" shape="square"
-          :disabled="!canNext" :aria-label="$t('reader.docx.next')" :title="$t('reader.docx.next')" @click="nextPage">
+          :disabled="!canNext" :aria-label="$t(navKeys.next)" :title="$t(navKeys.next)" @click="nextPage">
           <t-icon name="chevron-right" />
         </t-button>
         <t-button v-if="canSpread" variant="text" size="small" shape="square" :aria-pressed="spread"
@@ -108,6 +108,7 @@ import { useI18n } from 'vue-i18n'
 import type { CellRange, DocumentFormat, DocumentInfo, DocumentViewer, SearchMatch, SearchResult, ViewerClient, ViewerErrorCode, ViewerEventMap, ViewerState } from '@zrimo/viewer'
 import { READER_ZRIMO_MAX_BYTES } from './readerApi'
 import ZrimoNavigation from './ZrimoNavigation.vue'
+import { navigationKeys } from './zrimoNavigationLabels'
 
 const props = defineProps<{ blob: Blob; fileName: string; format?: string; fullscreenOwner: boolean }>()
 const emit = defineEmits<{ issue: [reason: 'fallback' | 'tooLarge' | 'encrypted']; ask: [location: string] }>()
@@ -164,14 +165,13 @@ const selectionLocation = computed(() => {
 const spreadHasSecond = computed(() => !!ready.value && spreadStart.value + 1 < ready.value.pageCount)
 const canPrevious = computed(() => !!ready.value && (spread.value ? spreadStart.value > 0 : ready.value.pageIndex > 0))
 const canNext = computed(() => !!ready.value && (spread.value ? spreadStart.value + 2 < ready.value.pageCount : ready.value.pageIndex + 1 < ready.value.pageCount))
+const navKeys = computed(() => navigationKeys(info.value?.unit))
 const pageStatus = computed(() => {
   if (!ready.value) return ''
-  if (!spread.value) return t('reader.docx.page', { page: ready.value.pageIndex + 1, total: ready.value.pageCount })
-  return t('reader.docx.spreadPage', {
-    start: spreadStart.value + 1,
-    end: Math.min(spreadStart.value + 2, ready.value.pageCount),
-    total: ready.value.pageCount,
-  })
+  const { pageIndex, pageCount: total } = ready.value
+  const page = (spread.value ? spreadStart.value : pageIndex) + 1
+  if (!spread.value || !spreadHasSecond.value) return t(navKeys.value.position, { page, total })
+  return t(navKeys.value.spreadPosition, { start: page, end: page + 1, total })
 })
 const controller = new AbortController()
 let client: ViewerClient | undefined

@@ -377,7 +377,7 @@ test('Zrimo viewer offers a two-page spread rendered from the loaded viewer', ()
   assert.match(source, /spreadViewport/)
   assert.match(source, /spreadHasSecond/)
   assert.match(source, /renderPage\(spreadStart/)
-  assert.match(source, /spreadPage/)
+  assert.match(source, /navKeys.value.spreadPosition/)
 })
 
 test('reader history formats dates without times and omits the current observation label', t => {
