@@ -71,7 +71,7 @@ function mountSetup(api: Record<string, unknown>, routeQuery: Record<string, str
     'vue-i18n': { useI18n: () => ({ t: (key: string, params?: Record<string, unknown>) => translate(key, params), locale: { value: 'zh-CN' } }) },
     './model': model,
   }
-  const state = scope.run(() => new Function('require', 'defineProps', 'setInterval', 'clearInterval', 'window', 'document', 'exports', `${code}\nreturn {workspaceView,visibleWorkspaceTabs,visibleDetailGroups,openCurrentVersionCorrections,kb,tab,data,busy,error,reviewItems,reviewError,reviewBusy,reviewsLoaded,taskQueuesLoaded,taskBusy,taskCleanupItems,taskCleanupPage,taskCleanupError,taskFeedbackItems,taskFeedbackPage,taskFeedbackHasMore,taskFeedbackError,taskRevisionItems,taskRevisionPage,taskRevisionHasMore,taskRevisionError,taskQueues,loadTaskCleanup,loadTaskFeedback,loadTaskRevisions,loadTaskQueues,refreshTasks,retryTaskQueue,moveTaskQueue,openTaskRecord,attachmentTaskList,attachmentTaskError,attachmentTaskDocuments,taskReasonLabel,collapsedTaskSections,isTaskSectionCollapsed,toggleTaskSection,openPendingAttachment,loadOverview,loadReviews,loadAll,loadKnowledgeBases,filter,titleQuery,openDocument,openLinkedDocument,showWorkspace,submitDocument,reloadDocument,applyDateConflictDraft,dateForm,dateConflictDraft,documentConflict,detailError,openParseFailureInNative,cleanupItems,loadCleanup,confirmCleanup,cleanupPage,cleanupTotal,cleanupFilter,cleanupActionCount,cleanupSelected,cleanupSelectionCount,cleanupSelectable,cleanupPageAllSelected,cleanupPageIndeterminate,toggleCleanupSelection,toggleCleanupPageSelection,clearCleanupSelection,batchCleanup,allDocuments,loadMoreDocuments,documentPageError,nextDocumentPage,documentGroups,mainDocumentCount,attachmentCount,isDocumentExpanded,toggleDocument,loadDocumentAttachments,sortDocuments,attachmentMatchesQuery,ruleForm,ruleDirty,ruleOutdated,resetRuleForm,submitRules,navigateReader,detail,governanceSync,detailTab,selectedID,selectedKB,viewLocked,supplementBusy,attachmentTagBusy,resolveAttachmentTag};`)(
+  const state = scope.run(() => new Function('require', 'defineProps', 'setInterval', 'clearInterval', 'window', 'document', 'exports', `${code}\nreturn {workspaceView,visibleWorkspaceTabs,visibleDetailGroups,openCurrentVersionCorrections,kb,tab,data,busy,error,reviewItems,reviewError,reviewBusy,reviewsLoaded,taskQueuesLoaded,taskBusy,taskCleanupItems,taskCleanupPage,taskCleanupError,taskFeedbackItems,taskFeedbackPage,taskFeedbackHasMore,taskFeedbackError,taskRevisionItems,taskRevisionPage,taskRevisionHasMore,taskRevisionError,taskQueues,loadTaskCleanup,loadTaskFeedback,loadTaskRevisions,loadTaskQueues,refreshTasks,retryTaskQueue,moveTaskQueue,openTaskRecord,attachmentTaskList,attachmentTaskError,attachmentTaskDocuments,taskReasonLabel,collapsedTaskSections,isTaskSectionCollapsed,toggleTaskSection,openPendingAttachment,loadOverview,loadReviews,loadAll,loadKnowledgeBases,filter,titleQuery,openDocument,openLinkedDocument,showWorkspace,submitDocument,reloadDocument,applyDateConflictDraft,dateForm,dateConflictDraft,documentConflict,detailError,openParseFailureInNative,cleanupItems,cleanupFocusId,cleanupLocateMiss,isCleanupTarget,vFocusCleanupRecord,loadCleanup,confirmCleanup,cleanupPage,cleanupTotal,cleanupFilter,cleanupActionCount,cleanupSelected,cleanupSelectionCount,cleanupSelectable,cleanupPageAllSelected,cleanupPageIndeterminate,toggleCleanupSelection,toggleCleanupPageSelection,clearCleanupSelection,batchCleanup,allDocuments,loadMoreDocuments,documentPageError,nextDocumentPage,documentGroups,mainDocumentCount,attachmentCount,isDocumentExpanded,toggleDocument,loadDocumentAttachments,sortDocuments,attachmentMatchesQuery,ruleForm,ruleDirty,ruleOutdated,resetRuleForm,submitRules,navigateReader,detail,governanceSync,detailTab,selectedID,selectedKB,viewLocked,supplementBusy,attachmentTagBusy,resolveAttachmentTag};`)(
     (id: string) => modules[id], () => ({}), () => 0, () => {}, {}, { activeElement: null, querySelector: () => null }, {},
   ))
   return { state, route, captured, pushes, marks, warnings, guards, tagCalls, mount: () => mount?.(), unmount: () => unmount?.(), stop: () => scope.stop() }
@@ -1162,4 +1162,61 @@ test('a workbench deep link does not hijack an open workspace view', async () =>
     assert.deepEqual(opened, [])
     assert.equal(view.pushes.length, 0)
   } finally { view.stop() }
+})
+
+test('opening a cleanup task reads its destination page, focuses only its exact row and does not select or write', async () => {
+  const target = { knowledge_base_id: 'kb', document_id: 'exact', effective_status: 'failed', can_confirm: true }
+  const tasks = Array.from({ length: 20 }, (_, i) => i === 12 ? target : { ...target, document_id: 'other-' + i })
+  const requests: unknown[][] = [], mutations: unknown[] = []
+  const app = mountSetup({
+    cleanupList: async (...args: unknown[]) => {
+      requests.push(args)
+      return { total: 100, tasks: args[2] === 20 ? tasks : [tasks[1], target] }
+    },
+    confirmCleanup: (...args: unknown[]) => mutations.push(args),
+    holdCleanup: (...args: unknown[]) => mutations.push(args),
+  }, { kb: 'kb', tab: 'reviews' })
+  try {
+    await app.state.loadKnowledgeBases(); await vue.nextTick()
+    await app.state.loadTaskCleanup(3)
+    app.state.cleanupFilter.value = 'failed'
+    await app.state.openTaskRecord('cleanup', app.state.taskQueues.value[0].items[12])
+    app.route.query = (app.pushes.at(-1) as {query: Record<string,string>}).query
+    await vue.nextTick(); await new Promise(resolve => setTimeout(resolve, 0))
+    assert.deepEqual(requests.filter(row => row[2] === 50), [['kb', 2, 50, '']])
+    assert.equal(app.state.cleanupFocusId.value, 'exact')
+    const focused: string[] = []
+    for (const row of app.state.cleanupItems.value) {
+      app.state.vFocusCleanupRecord({ focus: () => focused.push(row.document_id) }, { value: app.state.isCleanupTarget(row), oldValue: null })
+    }
+    assert.deepEqual(focused, ['exact'])
+    assert.equal(app.state.cleanupSelectionCount.value, 0)
+    assert.deepEqual(mutations, [])
+  } finally { app.stop() }
+})
+
+test('a stale, missing or wrong-library cleanup task never focuses a replacement row', async () => {
+  for (const scenario of ['missing', 'wrong row library', 'leave before resolution', 'invalid card']) {
+    const task = { knowledge_base_id: 'kb', document_id: 'doc', effective_status: 'failed' }
+    let resolve!: (value: unknown) => void
+    const app = mountSetup({
+      cleanupList: async (_scope: string, _page: number, size: number) => size === 20 ? { tasks: [task], total: 1 } : new Promise(done => { resolve = done }),
+    }, { kb: 'kb', tab: 'reviews' }, [{ id: 'kb', name: 'A' }, { id: 'other', name: 'B' }])
+    try {
+      await app.state.loadKnowledgeBases(); await app.state.loadTaskCleanup(1)
+      const card = app.state.taskQueues.value[0].items[0]
+      await app.state.openTaskRecord('cleanup', scenario === 'invalid card' ? { ...card, recordId: '' } : card)
+      if (scenario === 'invalid card') { assert.equal(app.pushes.length, 0); continue }
+      app.route.query = (app.pushes.at(-1) as {query: Record<string,string>}).query
+      await vue.nextTick()
+      if (scenario === 'leave before resolution') {
+        app.route.query = {kb:'other', tab:'documents'}; await vue.nextTick()
+      }
+      resolve({ tasks: scenario === 'missing' ? [] : [{ ...task, knowledge_base_id: scenario === 'wrong row library' ? 'other' : 'kb' }], total: 1 })
+      await new Promise(done => setTimeout(done, 0))
+      assert.equal(app.state.cleanupFocusId.value, '')
+      assert.equal(Boolean(app.state.cleanupLocateMiss.value), scenario !== 'leave before resolution')
+      assert.equal(app.state.cleanupSelectionCount.value, 0)
+    } finally { app.stop() }
+  }
 })

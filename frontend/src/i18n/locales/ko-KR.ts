@@ -10283,6 +10283,7 @@ pendingDraft: "읽기 센터를 열기 전에 현재 편집을 완료하거나 �
       "colRetainedUntil": "보관 기한",
       "colStatus": "상태",
       "colActions": "작업",
+      "recordMoved": "예상 위치에서 정리 기록을 찾지 못했습니다. 작업으로 돌아가 새로 고침하세요.",
       "selectRow": "{title} 선택",
       "deletedAtCompact": "삭제 {date}",
       "retainedUntilCompact": "보관 기한 {date}",

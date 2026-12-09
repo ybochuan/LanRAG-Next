@@ -10283,6 +10283,7 @@ pendingDraft: "Завершите или отмените текущие изм�
       "colRetainedUntil": "Хранить до",
       "colStatus": "Статус",
       "colActions": "Действия",
+      "recordMoved": "Запись об очистке не найдена на прежнем месте. Вернитесь к задачам и обновите список.",
       "selectRow": "Выбрать {title}",
       "deletedAtCompact": "Удалено {date}",
       "retainedUntilCompact": "Хранить до {date}",

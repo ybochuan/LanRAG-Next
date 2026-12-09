@@ -68,6 +68,7 @@
        </div>
        <p class="source-note">{{ $t('workbench.cleanup.description') }}</p>
       <t-alert v-if="cleanupError" theme="error" role="alert">{{ cleanupError }} <t-button v-if="cleanupLoadFailed" variant="text" size="small" @click="loadCleanup()">{{ $t('workbench.common.reload') }}</t-button></t-alert>
+      <p v-if="cleanupLocateMiss" class="source-note" role="status">{{ $t('workbench.cleanup.recordMoved') }}</p>
       <p v-if="cleanupBusy" class="loading" role="status">{{ $t('workbench.cleanup.loading') }}</p>
       <div v-else-if="!cleanupError || cleanupItems.length" class="cleanup-list-scroll" tabindex="0" role="region" :aria-label="$t('workbench.cleanup.region')">
        <table class="cleanup-table">
@@ -80,7 +81,7 @@
            <th class="cleanup-actions" scope="col">{{ $t('workbench.cleanup.colActions') }}</th>
          </tr></thead>
         <tbody>
-         <tr v-for="task in cleanupItems" :key="task.document_id" class="cleanup-row" :class="{ 'is-selected': cleanupSelected.has(task.document_id) }">
+         <tr v-for="task in cleanupItems" :key="task.document_id" class="cleanup-row" v-focus-cleanup-record="isCleanupTarget(task)" :tabindex="isCleanupTarget(task) ? -1 : undefined" :class="{ 'is-target': isCleanupTarget(task), 'is-selected': cleanupSelected.has(task.document_id) }">
           <td class="cleanup-select"><t-checkbox :checked="cleanupSelected.has(task.document_id)" :disabled="!cleanupSelectable(task) || cleanupChanging" :aria-label="$t('workbench.cleanup.selectRow',{title:task.title || task.document_id})" @change="toggleCleanupSelection(task)" /></td>
           <td class="cleanup-document">
            <div class="cleanup-title" :title="task.title || task.document_id">{{ task.title || task.document_id }}</div>
@@ -610,6 +611,13 @@ async function resolveAttachmentTag(group:{parent_id:string},item:{id:string},ac
  }catch(e){attachmentTaskError.value=errorMessage(e,t)}
  finally{attachmentTagBusy.value=''}
 }
+type CleanupTarget={scope:string;id:string;page:number}
+let pendingCleanupTarget:CleanupTarget|undefined
+const cleanupFocusId=ref(''),cleanupLocateMiss=ref(false)
+function isCleanupTarget(task:api.CleanupTask){return !!cleanupFocusId.value && task.document_id===cleanupFocusId.value && task.knowledge_base_id===kb.value}
+function vFocusCleanupRecord(row:HTMLElement,{value,oldValue}:{value:boolean;oldValue:boolean|null}){
+ if(value && !oldValue)row.focus()
+}
 const cleanupPageSize=50
 const cleanupItems=ref<api.CleanupTask[]>([]),cleanupError=ref(''),cleanupBusy=ref(false)
 const cleanupPage=ref(1),cleanupTotal=ref(0),cleanupChanging=ref(false),cleanupLoadFailed=ref(false)
@@ -1067,7 +1075,18 @@ function moveTaskQueue(key:TaskQueueKey,delta:number){
 }
 function openTaskRecord(queue:TaskQueueKey,item:TaskQueueCard){
  if(item.impact){void router.push({name:'documents',query:{kb:kb.value,view:'associations',relationEndpoint:item.impact.document_id,record:item.recordId}});return}
- if(queue==='cleanup'){showList('cleanup');return}
+ if(queue==='cleanup'){
+  const scope=kb.value,id=item.recordId
+  const index=taskCleanupItems.value.findIndex(task=>task.knowledge_base_id===scope && task.document_id===id)
+  if(!scope || !id?.trim() || index<0 || taskCleanupLoading.value){MessagePlugin.warning(t('workbench.cleanup.recordMoved'));return}
+  const offset=(taskCleanupPage.value-1)*taskPageSize+index
+  const target={scope,id,page:Math.floor(offset/cleanupPageSize)+1}
+  pendingCleanupTarget=target
+  void router.push({name:'documents',query:listQuery('cleanup')}).then(failure=>{
+   if(failure && pendingCleanupTarget===target)pendingCleanupTarget=undefined
+  }).catch(()=>{if(pendingCleanupTarget===target)pendingCleanupTarget=undefined})
+  return
+ }
  if(queue==='feedback'){void router.push({name:'documents',query:{kb:kb.value,view:'feedback-materials',feedbackTab:'review',record:item.recordId}});return}
  void router.push({name:'documents',query:{kb:kb.value,view:'revisions',record:item.recordId}})
 }
@@ -1086,17 +1105,32 @@ function openPendingAttachment(){
  void router.replace({name:'documents',query})
  void openDocument(document,undefined,'attachments',kb.value)
 }
-async function loadCleanup(page=cleanupPage.value):Promise<void>{
+function enterCleanup(){
+ const target=pendingCleanupTarget
+ pendingCleanupTarget=undefined
+ if(target && target.scope===kb.value){cleanupFilter.value='';return loadCleanup(target.page,target)}
+ return loadCleanup()
+}
+async function loadCleanup(page=cleanupPage.value,target?:CleanupTarget):Promise<void>{
  const token=cleanupFence.begin(),scope=kb.value
  if(!scope)return
+ cleanupFocusId.value='';cleanupLocateMiss.value=false
  cleanupPage.value=page;cleanupBusy.value=true;cleanupError.value='';cleanupLoadFailed.value=false;cleanupSelected.value=new Set();cleanupBatchMessage.value=''
  try{
   const result=await api.cleanupList(scope,page,cleanupPageSize,cleanupFilter.value)
   if(!cleanupFence.current(token))return
   cleanupTotal.value=result.total||0
-  if(page>cleanupLastPage.value){await loadCleanup(cleanupLastPage.value);return}
+  if(page>cleanupLastPage.value){
+   await loadCleanup(cleanupLastPage.value,target)
+   return
+  }
   cleanupItems.value=result.tasks||[]
   cleanupListActionable.value=result.actionable
+  if(target && scope===kb.value && tab.value==='cleanup'){
+   const found=cleanupItems.value.some(task=>task.knowledge_base_id===scope && task.document_id===target.id)
+   cleanupLocateMiss.value=!found
+   if(found)cleanupFocusId.value=target.id
+  }
  }catch{
   if(cleanupFence.current(token)){cleanupItems.value=[];cleanupLoadFailed.value=true;cleanupError.value=t('workbench.cleanup.loadError')}
  }finally{if(cleanupFence.current(token))cleanupBusy.value=false}
@@ -1349,6 +1383,7 @@ watch(kb,()=>{
  }
  allDocuments.value=[];documentTotal.value=0;nextDocumentPage.value=0;documentPageBusy.value=false;documentPageError.value=''
  reviewItems.value=[];reviewsLoaded.value=false;reviewsTruncated.value=false;reviewBusy.value=false
+ pendingCleanupTarget=undefined;cleanupFocusId.value='';cleanupLocateMiss.value=false
  taskCleanupItems.value=[];taskCleanupTotal.value=0;taskCleanupPage.value=1;taskCleanupLoading.value=false;taskCleanupError.value=''
  taskFeedbackItems.value=[];taskFeedbackPage.value=1;taskFeedbackHasMore.value=false;taskFeedbackLoading.value=false;taskFeedbackError.value=''
  taskRevisionItems.value=[];taskRevisionPage.value=1;taskRevisionHasMore.value=false;taskRevisionLoading.value=false;taskRevisionError.value=''
@@ -1366,7 +1401,8 @@ watch([tab,kb],([value,scope],[,previousScope])=>{
   if(taskQueuesLoaded.value)void loadTaskRevisionImpact()
   else loadTaskQueues()
  }
- if(value==='cleanup'&&!cleanupBusy.value)void loadCleanup()
+ if(value==='cleanup')void enterCleanup()
+ else{cleanupFence.invalidate();cleanupBusy.value=false;cleanupFocusId.value='';cleanupLocateMiss.value=false}
 })
 
 function scopeFromQuery(value:unknown){
@@ -1817,6 +1853,10 @@ p {
 }
 .cleanup-table tbody tr.cleanup-row:hover {
  background:var(--td-bg-color-secondarycontainer);
+}
+.cleanup-table tbody tr.cleanup-row.is-target {
+ outline:2px solid var(--td-brand-color);
+ outline-offset:-2px;
 }
 .cleanup-table tbody tr.cleanup-row.is-selected {
  background:var(--td-brand-color-1);

@@ -10283,6 +10283,7 @@ pendingDraft: "リーダーを開く前に、現在の編集を完了するか�
       "colRetainedUntil": "保持期限",
       "colStatus": "状態",
       "colActions": "操作",
+      "recordMoved": "対象のクリーンアップ記録が元の位置に見つかりません。タスクに戻って更新してください。",
       "selectRow": "{title} を選択",
       "deletedAtCompact": "削除 {date}",
       "retainedUntilCompact": "保持期限 {date}",
