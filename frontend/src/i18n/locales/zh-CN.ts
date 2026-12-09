@@ -3908,6 +3908,7 @@ pendingDraft: "请先完成或放弃当前编辑，再打开阅读中心。",
     description: '管理不同类型的 AI 模型，支持 Ollama 本地模型和远程 API',
     copySuffix: ' 副本',
     builtinTag: '内置',
+    moreActions: '更多操作',
     confirmDelete: '确定删除模型「{name}」吗？',
     usage: {
       title: '模型无法删除',

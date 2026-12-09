@@ -6137,6 +6137,7 @@ pendingDraft: "Finish or discard the current edits before opening the reader.",
     modelSettings: {
       title: 'Model Settings',
       description: 'Manage different types of AI models, including local Ollama and remote APIs',
+      moreActions: 'More actions',
       typeShort: {
         chat: 'Chat',
         embedding: 'Embedding',

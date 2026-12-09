@@ -6137,6 +6137,7 @@ pendingDraft: "リーダーを開く前に、現在の編集を完了するか�
     modelSettings: {
       title: 'モデル設定',
       description: 'ローカルのOllamaやリモートAPIなど、さまざまな種類のAIモデルを管理します',
+      moreActions: 'その他の操作',
       typeShort: {
         chat: 'チャット',
         embedding: '埋め込み',

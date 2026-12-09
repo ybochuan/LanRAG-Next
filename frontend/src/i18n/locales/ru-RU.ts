@@ -3906,6 +3906,7 @@ pendingDraft: "Завершите или отмените текущие изм�
     description: 'Управление типами AI‑моделей: локальные (Ollama) и удалённые API',
     copySuffix: ' копия',
     builtinTag: 'Встроенная',
+    moreActions: 'Дополнительные действия',
     confirmDelete: 'Удалить модель «{name}»?',
     usage: {
       title: 'Модель нельзя удалить',
