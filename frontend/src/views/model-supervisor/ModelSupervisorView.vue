@@ -636,39 +636,41 @@ statusTimer = setInterval(() => void refreshStatuses(), STATUS_POLL_MS)
   width: 100%;
   height: 100%;
   min-height: 0;
+  min-width: 0;
   overflow-y: auto;
   box-sizing: border-box;
   scrollbar-gutter: stable;
-  padding: 24px 32px 48px;
+  padding: 24px clamp(12px, 3vw, 32px) 48px;
 }
 .section-header { display: flex; flex-direction: column; gap: 4px; margin-bottom: 20px; }
-.section-header__top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.section-header__top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 16px; }
 .section-header h2 { margin: 0; font-size: var(--td-font-size-title-large); font-weight: 600; line-height: var(--td-line-height-title-large); display: flex; align-items: center; gap: 8px; color: var(--td-text-color-primary); }
 .section-description { margin: 0; color: var(--td-text-color-placeholder); font-size: var(--td-font-size-body-medium); font-weight: 400; line-height: var(--td-line-height-body-medium); }
 .page-icon { color: var(--td-text-color-primary); }
-.heading-actions { display: flex; gap: 8px; }
+.heading-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
-.token-form { display: flex; gap: 8px; align-items: flex-start; margin: 10px 0; }
-.token-form .t-form-item { margin-bottom: 0; }
-.token-form .token-input { width: 360px; max-width: 100%; }
-.hint { font-size: var(--td-font-size-body-small); color: var(--td-text-color-placeholder); margin: 6px 0 0; }
+.token-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; margin: 10px 0; }
+.token-form .t-form-item { flex: 0 1 360px; min-width: 0; margin-bottom: 0; }
+.token-form .token-input { width: 100%; }
+.hint { overflow-wrap: anywhere; font-size: var(--td-font-size-body-small); color: var(--td-text-color-placeholder); margin: 6px 0 0; }
 .resource-bar { border: 1px solid var(--td-component-stroke); border-radius: var(--td-radius-medium); padding: 16px; margin-bottom: 16px; }
-.resource-head { display: flex; gap: 12px; align-items: baseline; font-size: var(--td-font-size-body-medium); }
+.resource-head { display: flex; flex-wrap: wrap; overflow-wrap: anywhere; gap: 12px; align-items: baseline; font-size: var(--td-font-size-body-medium); }
 .resource-label { color: var(--td-text-color-placeholder); }
 .resource-note { color: var(--td-text-color-placeholder); font-size: var(--td-font-size-body-small); }
 .meter { height: 6px; border-radius: var(--td-radius-round); background: var(--td-bg-color-secondarycontainer); margin: 12px 0 6px; overflow: hidden; }
 .meter span { display: block; height: 100%; background: var(--td-brand-color); }
-.gpu-list { margin: 4px 0 0; padding-left: 16px; font-size: var(--td-font-size-body-small); color: var(--td-text-color-secondary); }
-.cards { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
-.card { display: flex; flex-direction: column; }
+.gpu-list { overflow-wrap: anywhere; margin: 4px 0 0; padding-left: 16px; font-size: var(--td-font-size-body-small); color: var(--td-text-color-secondary); }
+.cards { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); }
+.card { min-width: 0; display: flex; flex-direction: column; }
 .card :deep(.t-card__body) { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; }
 .card.running { border-color: var(--td-success-color-3); }
 .card.failed { border-color: var(--td-error-color-3); }
-.card header { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
-.card h2 { margin: 0; font-size: var(--td-font-size-title-medium); }
-.model-name { margin: 2px 0 0; font-size: var(--td-font-size-body-small); color: var(--td-text-color-placeholder); word-break: break-all; }
+.card header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.card header > div { min-width: 0; }
+.card h2 { margin: 0; overflow-wrap: anywhere; font-size: var(--td-font-size-title-medium); }
+.model-name { margin: 2px 0 0; font-size: var(--td-font-size-body-small); color: var(--td-text-color-placeholder); overflow-wrap: anywhere; }
 
-.facts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 0; }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, max(22%, 104px)), 1fr)); gap: 8px; margin: 0; overflow-wrap: anywhere; }
 .facts dt { font-size: var(--td-font-size-body-small); color: var(--td-text-color-placeholder); }
 .facts dd { margin: 2px 0 0; font-size: var(--td-font-size-body-medium); }
 .reach { font-size: var(--td-font-size-body-small); }
@@ -676,10 +678,10 @@ statusTimer = setInterval(() => void refreshStatuses(), STATUS_POLL_MS)
 .reach.gateway { color: var(--td-warning-color); }
 .reach.unverified { color: var(--td-error-color); }
 .reach.pending { color: var(--td-text-color-secondary); }
-.probe-detail, .probe-note { margin: 0; font-size: var(--td-font-size-body-small); color: var(--td-text-color-secondary); }
+.probe-detail, .probe-note { overflow-wrap: anywhere; margin: 0; font-size: var(--td-font-size-body-small); color: var(--td-text-color-secondary); }
 .probe-note.error { color: var(--td-error-color); }
-.endpoint { display: flex; gap: 8px; align-items: center; justify-content: space-between; background: var(--td-bg-color-secondarycontainer); border-radius: var(--td-radius-medium); padding: 6px 8px; }
-.endpoint code { font-size: var(--td-font-size-body-small); word-break: break-all; }
+.endpoint { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; background: var(--td-bg-color-secondarycontainer); border-radius: var(--td-radius-medium); padding: 6px 8px; }
+.endpoint code { flex: 1 1 140px; min-width: 0; font-size: var(--td-font-size-body-small); overflow-wrap: anywhere; }
 .card-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .log-panel { border-top: 1px dashed var(--td-component-stroke); padding-top: 10px; }
 .log-panel header { display: flex; justify-content: space-between; font-size: var(--td-font-size-body-small); color: var(--td-text-color-placeholder); }
@@ -690,19 +692,18 @@ statusTimer = setInterval(() => void refreshStatuses(), STATUS_POLL_MS)
 .empty { color: var(--td-text-color-placeholder); font-size: var(--td-font-size-body-medium); }
 .add-panel { margin-top: 22px; border-top: 1px solid var(--td-component-stroke); padding-top: 16px; }
 .add-panel h2 { font-size: var(--td-font-size-title-medium); margin: 0 0 4px; }
-.add-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.add-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 12px; }
 .add-head h2 { margin: 0; }
 .warn { color: var(--td-error-color); }
 .add-form { margin-top: 16px; }
 /* Native WeKnora forms: t-form-item supplies the label, the grid only positions fields. */
-.form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px 20px; align-items: start; }
-.form-grid .t-form-item { margin-bottom: 0; }
-.model-picker { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
-.field-gpu { grid-column: span 2; }
+.form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 16px 20px; align-items: start; }
+.form-grid .t-form-item { min-width: 0; margin-bottom: 0; }
+.model-picker { min-width: 0; max-width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.field-gpu { grid-column: 1 / -1; }
 .gpu-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
-.gpu-row .gpu-layers { flex: 1 1 200px; min-width: 180px; }
-.gpu-label { white-space: nowrap; color: var(--td-text-color-secondary); font-size: var(--td-font-size-body-medium); }
+.gpu-row .gpu-layers { flex: 0 1 200px; min-width: min(100%, 180px); max-width: 100%; }
+.gpu-label { overflow-wrap: anywhere; color: var(--td-text-color-secondary); font-size: var(--td-font-size-body-medium); }
 .form-actions { display: flex; justify-content: flex-end; margin-top: 16px; }
-@media (max-width: 700px) { .field-gpu { grid-column: auto; } }
 .add-form .hint { margin: 12px 0 0; }
 </style>
