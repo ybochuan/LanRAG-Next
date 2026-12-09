@@ -15,6 +15,15 @@ test('compact cleanup reason becomes visible when the wide status column is hidd
   assert.match(source, /\.cleanup-compact-reason \{ display:none; \}/)
 })
 
+test('responsive cleanup grid overrides follow the base grid declarations', () => {
+  const base = source.slice(source.indexOf('.cleanup-table thead tr {'), source.lastIndexOf('</style>'))
+  const lastNarrow = source.lastIndexOf('@container (max-width:720px)')
+  assert.ok(lastNarrow > source.lastIndexOf('.cleanup-table .cleanup-actions .t-button'), 'narrow grid override must follow base cleanup css')
+  const tail = source.slice(lastNarrow)
+  assert.match(tail, /\.cleanup-table thead tr,\s*\.cleanup-table tbody tr\.cleanup-row \{ grid-template-columns:40px minmax\(0,1fr\) 200px; \}/)
+  assert.ok(base.length > 0)
+})
+
 test('responsive display overrides follow the equally specific hidden defaults', () => {
   const hidden = source.match(/^\.cleanup-compact-meta \{\s*display:none;/m)
   const shown = source.match(/^\s+\.cleanup-compact-meta \{ display:flex; \}/m)

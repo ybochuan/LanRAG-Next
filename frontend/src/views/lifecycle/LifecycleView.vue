@@ -2357,4 +2357,20 @@ form label {
     padding:20px;
   }
 }
+
+/* Responsive cleanup table overrides. The base grid declarations above are
+   declared later in this stylesheet, so these narrow-container rules must stay
+   at the end to win the cascade (otherwise the 1fr document column collapses
+   to 0 and the compact failure reason renders one character per line). */
+@container (max-width:720px) {
+  .cleanup-table thead tr,
+  .cleanup-table tbody tr.cleanup-row { grid-template-columns:40px minmax(0,1fr) 200px; }
+  .cleanup-table .cleanup-deleted,
+  .cleanup-table .cleanup-retained,
+  .cleanup-table .cleanup-status { display:none; }
+  .cleanup-compact-meta { display:flex; }
+  .cleanup-compact-meta .compact-retained,
+  .cleanup-compact-meta .compact-status { display:inline-flex; }
+  .cleanup-compact-meta .cleanup-compact-reason { display:block; flex-basis:100%; margin-top:0; overflow-wrap:anywhere; }
+}
 </style>
