@@ -116,9 +116,10 @@
               <span>{{ $t('workbench.supervisor.logLines', { n: logLines.length }) }}</span>
               <span v-if="logPaused" class="hint">{{ $t('workbench.supervisor.paused') }}</span>
             </header>
+            <t-alert v-if="logError" theme="error" role="alert">{{ logError }}</t-alert>
             <pre ref="logBox"><code><span v-for="line in logLines" :key="line.seq" class="log-line"><span class="log-time">{{ clock(line.time) }}</span>{{ line.content }}<span v-if="line.count > 1" class="log-repeat"> ×{{ line.count }}</span>
 </span></code></pre>
-            <p v-if="!logLines.length" class="hint">{{ $t('workbench.supervisor.noOutput') }}</p>
+            <p v-if="!logLines.length && !logError" class="hint">{{ $t('workbench.supervisor.noOutput') }}</p>
           </section>
         </t-card>
 
@@ -186,7 +187,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ResourceIcon from '@/components/icons/ResourceIcon.vue'
 import * as api from '@/api/modelSupervisor'
@@ -228,6 +229,9 @@ const copied = ref('')
 const openLogs = ref('')
 const logLines = ref<api.LogLine[]>([])
 const logCursor = ref(0)
+const logError = ref('')
+let logGeneration = 0
+let logLoading = false
 const logPaused = ref(false)
 const formError = ref('')
 const logBox = ref<HTMLElement | HTMLElement[]>()
@@ -358,7 +362,7 @@ function toggleTokenForm() {
  * leaving the page stuck on an error with no way to enter a new token.
  * Returns the text for a plain error slot (empty when the token gate took over).
  */
-function fail(cause: unknown): string {
+function fail(cause: unknown, fallback?: string): string {
   if (!desktop && api.isAuthFailure(cause)) {
     api.setToken('')
     hasToken.value = false
@@ -376,7 +380,7 @@ function fail(cause: unknown): string {
       return t('workbench.supervisor.unreachable', { base: api.baseUrl(), origin: window.location.origin })
     }
   }
-  return message(cause)
+  return fallback ?? message(cause)
 }
 
 async function reload() {
@@ -543,27 +547,38 @@ function toggleLogs(id: string) {
   }
   openLogs.value = id
   logLines.value = []
+  logError.value = ''
   logCursor.value = 0
   void pullLogs()
   logTimer = setInterval(() => void pullLogs(), 2000)
 }
 
 async function pullLogs() {
-  if (!openLogs.value) return
+  const id = openLogs.value
+  const generation = logGeneration
+  if (!id || logLoading) return
+  logLoading = true
   try {
-    const page = await api.logs(openLogs.value, logCursor.value)
+    const page = await api.logs(id, logCursor.value)
+    if (generation !== logGeneration) return
     if (page.lines.length) {
       logLines.value = [...logLines.value, ...page.lines].slice(-500)
       logCursor.value = page.next
-      scrollLogsToEnd()
+      await nextTick()
+      if (generation === logGeneration) scrollLogsToEnd()
     }
   } catch (cause) {
-    error.value = fail(cause)
+    if (generation !== logGeneration) return
+    logError.value = fail(cause, t('common.operationFailed'))
     stopLogPolling()
+  } finally {
+    if (generation === logGeneration) logLoading = false
   }
 }
 
 function stopLogPolling() {
+  ++logGeneration
+  logLoading = false
   if (logTimer) clearInterval(logTimer)
   logTimer = undefined
 }
