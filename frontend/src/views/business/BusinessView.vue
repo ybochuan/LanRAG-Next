@@ -90,7 +90,7 @@
           <div v-if="kind==='relation'" class="relation-filters">
             <t-select v-model="relationFilters.edgeType" class="toolbar-select relation-type-filter" :options="relationTypeOptions" :disabled="writeLocked" :aria-label="$t('workbench.businessView.relationType')" @update:model-value="applyRelationFilters" />
             <t-select v-model="relationFilters.status" class="toolbar-select relation-status-filter" :options="relationStatusOptions" :disabled="writeLocked" :aria-label="$t('workbench.businessView.registrationStatus')" @update:model-value="applyRelationFilters" />
-            <DocumentPicker v-if="!document" v-model="relationFilters.documentId" class="relation-document-filter" :kb="kb" label="" include-inactive :disabled="writeLocked" :selected-title="docName(relationFilters.documentId)" @update:model-value="applyRelationFilters" />
+            <DocumentPicker v-if="!document" v-model="relationFilters.documentId" class="relation-document-filter" :kb="kb" :label="$t('workbench.businessView.queryDocument')" include-inactive :disabled="writeLocked" :selected-title="docName(relationFilters.documentId)" @update:model-value="applyRelationFilters" />
           </div>
           <t-button v-if="kind==='relation' && !document" variant="outline" :disabled="writeLocked" @click="queryOpen=true">{{ $t('workbench.businessView.relationQuery') }}</t-button>
           <div v-if="page>1 || records.length>=20" class="workspace-pager">

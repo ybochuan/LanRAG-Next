@@ -1,6 +1,6 @@
 <template>
   <div class="document-picker">
-    <label v-if="searchable">{{ $t('workbench.picker.searchByTitle') }}{{ label }}
+    <label v-if="searchable || serverMode">{{ $t('workbench.picker.searchByTitle') }}{{ label }}
       <t-input v-model="keyword" :maxlength="160" :disabled="disabled" :placeholder="$t('workbench.picker.titlePlaceholder')" clearable />
     </label>
     <label>{{ label }}
@@ -8,13 +8,13 @@
         :value="modelValue"
         :disabled="disabled || loading"
         :options="options"
-        :filterable="!searchable"
+        :filterable="!searchable && !serverMode"
         :loading="loading"
         :placeholder="loading ? $t('workbench.picker.loading') : (includeInactive?$t('workbench.businessUi.documentPicker.allDocuments'):$t('workbench.picker.selectDocument'))"
         @change="chooseValue"
       />
     </label>
-    <t-alert v-if="error" theme="error">{{ error }} <t-button variant="text" size="small" @click="load">{{ $t('workbench.common.retry') }}</t-button></t-alert>
+    <t-alert v-if="error" theme="error">{{ error }} <t-button variant="text" size="small" @click="searchServer">{{ $t('workbench.common.retry') }}</t-button></t-alert>
     <p v-else-if="!loading && !items.length" class="subtle">{{ includeInactive?$t('workbench.businessUi.documentPicker.noMatching'):$t('workbench.picker.noDocuments') }}</p>
     <div v-if="serverMode && loading && keyword.trim()" class="wb-loading" role="status"><t-loading size="small" :loading="true" /> <span>{{ $t('workbench.picker.searching') }}</span></div>
     <p v-else-if="!loading" class="subtle"><template v-if="includeInactive">{{ serverMode ? $t('workbench.businessUi.documentPicker.searchAllByTitle') : $t('workbench.businessUi.documentPicker.availableCount',{n:items.length}) }}</template><template v-else><template v-if="serverMode">{{ $t('workbench.picker.serverHint', { total, shown: items.length }) }}</template><template v-else>{{ $t('workbench.picker.totalAll', { n: items.length }) }}</template></template></p>
@@ -32,10 +32,7 @@ const props = defineProps<{ kb: string; modelValue: string; label: string; disab
 const emit = defineEmits<{ 'update:modelValue': [id: string]; selected: [document: { id: string; title: string }] }>()
 const { t } = useI18n()
 
-// The picker is a global search over the KB's active documents, not a page of
-// them: pagination hid most candidates behind "next page" and made the title
-// filter look page-scoped. Load every page once, then let the native filterable
-// select narrow the complete set.
+// Small libraries fit in a local select. Larger ones expose explicit server search.
 const documentState = computed(() => props.includeInactive ? '' : 'active')
 const PAGE_SIZE = 100
 const MAX_DOCUMENTS = 2000
@@ -64,7 +61,6 @@ async function load() {
   loading.value = true
   error.value = ''
   truncated.value = false
-  serverMode.value = false
   try {
     // Cache the first page per tenant and KB: reopening the drawer for the same
     // KB must not refetch it, and a tenant switch must not reuse the old list.
@@ -72,10 +68,10 @@ async function load() {
     const first = await cached(cacheKey('document-picker-active', tenant, kb, state, 1), () => overview(kb, 1, state, '', PAGE_SIZE))
     if (!fence.current(token)) return
     total.value = first.total
-    if (first.total > SERVER_THRESHOLD) {
+    serverMode.value = first.total > SERVER_THRESHOLD
+    if (serverMode.value) {
       // A large KB: keep the initial list short and let the keyword query the
       // server instead of rendering thousands of options.
-      serverMode.value = true
       items.value = first.documents.filter(row => row.document_id !== props.exclude)
       return
     }
@@ -107,19 +103,18 @@ async function load() {
 // Above the threshold the keyword is answered by the server; the loaded page
 // only previews the first 100 documents.
 async function searchServer() {
-  const token = fence.begin()
   const kw = keyword.value.trim()
   if (!kw) {
     void load()
     return
   }
+  const token = fence.begin()
   loading.value = true
   error.value = ''
   try {
     const data = await overview(props.kb, 1, documentState.value, kw, 50)
     if (!fence.current(token)) return
     items.value = data.documents.filter(row => row.document_id !== props.exclude)
-    total.value = data.total
     truncated.value = data.total > data.documents.length
   } catch {
     if (fence.current(token)) error.value = t(props.includeInactive ? 'workbench.businessUi.documentPicker.searchFailed' : 'workbench.businessUi.documentPicker.searchActiveFailed')
@@ -128,21 +123,19 @@ async function searchServer() {
   }
 }
 watch(keyword, () => {
-  // Every keyword change is answered by the server (debounced); the client-side
-  // filter only narrows what is already on screen.
+  // Invalidate now: a previous result can arrive before the debounce fires.
+  fence.invalidate()
   clearTimeout(searchTimer)
+  if (!props.kb) return
+  items.value = []
+  loading.value = true
+  error.value = ''
   searchTimer = setTimeout(() => { void searchServer() }, 350)
-})
-// The keyword filters the whole loaded set, so it searches every active
-// document in the KB instead of just the visible page.
-const filteredItems = computed(() => {
-  const q = keyword.value.trim().toLowerCase()
-  if (!q) return items.value
-  return items.value.filter(item => `${item.title || ''} ${item.document_id}`.toLowerCase().includes(q))
-})
+}, { flush: 'sync' })
 
 const options = computed(() => {
-  const rows = filteredItems.value.map(item => ({ label: displayTitle(item.title, item.document_id), value: item.document_id }))
+  // The server can match an original filename different from the displayed title.
+  const rows = items.value.map(item => ({ label: displayTitle(item.title, item.document_id), value: item.document_id }))
   if (props.modelValue && !rows.some(row => row.value === props.modelValue)) {
     rows.unshift({ label: displayTitle(props.selectedTitle || selectedName.value, props.modelValue), value: props.modelValue })
   }
@@ -156,10 +149,14 @@ function chooseValue(id: string) {
 }
 
 watch(() => [props.kb, props.exclude, props.includeInactive], () => {
+  keyword.value = ''
+  clearTimeout(searchTimer)
   fence.invalidate()
   items.value = []
   selectedName.value = ''
-  keyword.value = ''
+  error.value = ''
+  serverMode.value = false
+  total.value = 0
   truncated.value = false
   if (props.modelValue === props.exclude) emit('update:modelValue', '')
   if (props.kb) void load()
