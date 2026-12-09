@@ -9909,6 +9909,7 @@ pendingDraft: "읽기 센터를 열기 전에 현재 편집을 완료하거나 �
       "pureCpu": "CPU 전용",
       "reachability": "연결 가능성",
       "probing": "탐색 중",
+      "probeExpired": "이전 확인 결과가 만료됨",
       "notProbed": "탐색 안 됨",
       "embeddingDim": "벡터 차원 {dim}",
       "copied": "복사됨",

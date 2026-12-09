@@ -46,7 +46,7 @@
       </section>
 
       <section class="cards" :aria-label="$t('workbench.supervisor.instancesAria')">
-        <t-card v-for="item in instances" :key="item.id" class="card" :class="item.status" :bordered="true">
+        <t-card v-for="{ item, probe, phase } in cards" :key="item.id" class="card" :class="item.status" :bordered="true">
           <header>
             <div>
               <h2>{{ item.id }}</h2>
@@ -64,16 +64,16 @@
             <div>
               <dt>{{ $t('workbench.supervisor.reachability') }}</dt>
               <dd>
-                <span v-if="probes[item.id]" class="reach" :class="probes[item.id]!.reachability">
-                  {{ reachLabel[probes[item.id]!.reachability] }}
+                <span v-if="probe" class="reach" :class="probe.reachability">
+                  {{ reachLabel[probe.reachability] }}
                 </span>
-                <span v-else class="reach pending">{{ probing[item.id] ? $t('workbench.supervisor.probing') : $t('workbench.supervisor.notProbed') }}</span>
+                <span v-else class="reach pending">{{ phase === 'probing' ? $t('workbench.supervisor.probing') : phase === 'stale' ? $t('workbench.supervisor.probeExpired') : $t('workbench.supervisor.notProbed') }}</span>
               </dd>
             </div>
           </dl>
 
-          <p v-if="probes[item.id]" class="probe-detail">
-            <template v-if="probes[item.id]!.embedding_dim">{{ $t('workbench.supervisor.embeddingDim', { dim: probes[item.id]!.embedding_dim }) }} · </template>{{ probes[item.id]!.health_latency_ms }} ms
+          <p v-if="probe?.embedding_dim || probe?.health_latency_ms != null" class="probe-detail">
+            <template v-if="probe.embedding_dim">{{ $t('workbench.supervisor.embeddingDim', { dim: probe.embedding_dim }) }}</template><template v-if="probe.health_latency_ms != null"><span v-if="probe.embedding_dim"> · </span>{{ probe.health_latency_ms }} ms</template>
           </p>
           <p v-if="item.last_error" class="probe-note error">{{ item.last_error }}</p>
 
@@ -106,7 +106,7 @@
             <t-button variant="outline" size="small" @click="toggleLogs(item.id)">
               {{ openLogs === item.id ? $t('workbench.supervisor.collapseLogs') : $t('workbench.supervisor.logs') }}
             </t-button>
-            <t-button variant="text" size="small" :disabled="probing[item.id]" @click="probeOne(item.id)">
+            <t-button variant="text" size="small" :disabled="item.status !== 'running' || phase === 'probing'" @click="probeOne(item.id)">
               {{ $t('workbench.supervisor.reprobe') }}
             </t-button>
           </footer>
@@ -191,6 +191,7 @@ import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ResourceIcon from '@/components/icons/ResourceIcon.vue'
 import * as api from '@/api/modelSupervisor'
+import { useProbeState } from './probeState'
 import { confirmAction } from '@/utils/confirm'
 
 const { t, locale } = useI18n()
@@ -220,8 +221,11 @@ const showTokenForm = ref(false)
 const tokenFormVisible = computed(() => !desktop && (!hasToken.value || showTokenForm.value))
 const instances = ref<api.Instance[]>([])
 const res = ref<api.Resources>()
-const probes = ref<Record<string, api.Probe>>({})
-const probing = ref<Record<string, boolean>>({})
+const probeState = useProbeState()
+const cards = computed(() => instances.value.map(item => {
+  const entry = probeState.state.get(item.id)
+  return { item, probe: entry?.result, phase: entry?.phase }
+}))
 const busy = ref(false)
 const error = ref('')
 const acting = ref('')
@@ -384,6 +388,7 @@ function fail(cause: unknown, fallback?: string): string {
 }
 
 async function reload() {
+  const ticket = probeState.issue()
   busy.value = true
   error.value = ''
   try {
@@ -392,17 +397,17 @@ async function reload() {
       api.resources().catch(() => undefined),
       api.catalog().catch(() => undefined)
     ])
+    if (!probeState.accept(ticket, listed.instances)) return
     instances.value = listed.instances
     if (host) res.value = host
     if (catalog) catalogData.value = catalog
-    // The list endpoint reports the reachability recorded at start time; only a
-    // probe knows what is true now. Ask per instance so a single card refresh
-    // does not spawn a WSL curl for every configured model.
-    await Promise.all(instances.value.map((item) => probeOne(item.id)))
-  } catch (cause) {
-    error.value = fail(cause)
-  } finally {
+    // A slow probe must not block status polling from noticing process exits.
     busy.value = false
+    await Promise.all(listed.instances.filter((item) => item.status === 'running').map((item) => probeOne(item.id)))
+  } catch (cause) {
+    if (probeState.isLatest(ticket)) error.value = fail(cause)
+  } finally {
+    if (probeState.isLatest(ticket)) busy.value = false
   }
 }
 
@@ -412,19 +417,26 @@ async function reload() {
  * whatever the last manual refresh saw — a process that died right after a
  * successful start stays "运行中" indefinitely.
  */
+let pollInFlight = false
 async function refreshStatuses() {
-  if (!canManage.value || busy.value || acting.value) return
-  if (desktop && !catalogData.value) {
-    await reload()
-    return
-  }
+  if (!canManage.value || busy.value || acting.value || pollInFlight) return
+  pollInFlight = true
+  const ticket = probeState.issue()
   try {
-    const listed = await api.list()
+    const [listed, catalog] = await Promise.all([
+      api.list(), desktop && !catalogData.value ? api.catalog().catch(() => undefined) : undefined
+    ])
+    if (!probeState.accept(ticket, listed.instances)) return
+    if (catalog) catalogData.value = catalog
     instances.value = listed.instances
   } catch (cause) {
-    error.value = fail(cause)
+    if (probeState.isLatest(ticket)) error.value = fail(cause)
+  } finally {
+    pollInFlight = false
   }
 }
+
+onBeforeUnmount(() => { probeState.accept(probeState.issue(), []) })
 
 function stopStatusPolling() {
   if (statusTimer) clearInterval(statusTimer)
@@ -432,14 +444,13 @@ function stopStatusPolling() {
 }
 
 async function probeOne(id: string) {
-  probing.value = { ...probing.value, [id]: true }
+  const request = probeState.begin(id)
+  if (!request) return
   try {
     const result = await api.probe(id)
-    probes.value = { ...probes.value, [id]: result.probe }
+    probeState.finish(request, result.probe)
   } catch (cause) {
-    error.value = fail(cause)
-  } finally {
-    probing.value = { ...probing.value, [id]: false }
+    if (probeState.finish(request)) error.value = fail(cause)
   }
 }
 
@@ -663,7 +674,8 @@ statusTimer = setInterval(() => void refreshStatuses(), STATUS_POLL_MS)
 .reach { font-size: var(--td-font-size-body-small); }
 .reach.loopback { color: var(--td-success-color); }
 .reach.gateway { color: var(--td-warning-color); }
-.reach.unverified, .reach.pending { color: var(--td-error-color); }
+.reach.unverified { color: var(--td-error-color); }
+.reach.pending { color: var(--td-text-color-secondary); }
 .probe-detail, .probe-note { margin: 0; font-size: var(--td-font-size-body-small); color: var(--td-text-color-secondary); }
 .probe-note.error { color: var(--td-error-color); }
 .endpoint { display: flex; gap: 8px; align-items: center; justify-content: space-between; background: var(--td-bg-color-secondarycontainer); border-radius: var(--td-radius-medium); padding: 6px 8px; }

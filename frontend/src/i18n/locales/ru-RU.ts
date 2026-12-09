@@ -9909,6 +9909,7 @@ pendingDraft: "Завершите или отмените текущие изм�
       "pureCpu": "Только CPU",
       "reachability": "Доступность",
       "probing": "Проверка",
+      "probeExpired": "Предыдущая проверка устарела",
       "notProbed": "Не проверено",
       "embeddingDim": "Размерность вектора {dim}",
       "copied": "Скопировано",

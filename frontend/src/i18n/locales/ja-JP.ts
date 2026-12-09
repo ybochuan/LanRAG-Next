@@ -9909,6 +9909,7 @@ pendingDraft: "リーダーを開く前に、現在の編集を完了するか�
       "pureCpu": "CPUのみ",
       "reachability": "到達性",
       "probing": "確認中",
+      "probeExpired": "前回の確認結果は無効です",
       "notProbed": "未確認",
       "embeddingDim": "ベクトル次元 {dim}",
       "copied": "コピーしました",
