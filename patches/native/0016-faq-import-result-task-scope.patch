@@ -1,0 +1,103 @@
+From 92ebab604fb07690786d628dd0d9b2e075a20e47 Mon Sep 17 00:00:00 2001
+From: LanRAG Integration <lanrag-integration@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 10:56:45 +0900
+Subject: [PATCH] fix(faq): localize import results and keep status scoped to
+ each task
+
+Backport Tencent/WeKnora#6678 (3e7749a8d9082336adf0e532393f3f806937426f). Adapt import-status regression coverage to the downstream locale layout and keep the pagination retry regression intact.
+
+diff --git a/internal/application/service/knowledge_faq_import.go b/internal/application/service/knowledge_faq_import.go
+index 2be8a84fb00b9cc3e077ee67b344474966d62d51..3fefb88b44c759b4119b5a2d1d43396056068c43 100644
+--- a/internal/application/service/knowledge_faq_import.go
++++ b/internal/application/service/knowledge_faq_import.go
+@@ -2858,12 +2858,13 @@ func (s *knowledgeService) GetFAQImportProgress(ctx context.Context, taskID stri
+ 		return nil, fmt.Errorf("failed to unmarshal FAQ import progress: %w", err)
+ 	}
+ 
+-	// If task is completed, enrich with persisted result fields from database
+-	if progress.Status == types.FAQImportStatusCompleted && progress.KnowledgeID != "" {
++	// The database keeps only the latest actual import result for the knowledge base.
++	if progress.Status == types.FAQImportStatusCompleted && !progress.DryRun && progress.KnowledgeID != "" {
+ 		tenantID := ctx.Value(types.TenantIDContextKey).(uint64)
+ 		knowledge, err := s.repo.GetKnowledgeByID(ctx, tenantID, progress.KnowledgeID)
+ 		if err == nil && knowledge != nil {
+-			if result, err := knowledge.GetLastFAQImportResult(); err == nil && result != nil {
++			result, err := knowledge.GetLastFAQImportResult()
++			if err == nil && result != nil && result.TaskID == taskID {
+ 				progress.SuccessCount = result.SuccessCount
+ 				progress.FailedCount = result.FailedCount
+ 				progress.PartialFailedCount = result.PartialFailedCount
+diff --git a/internal/application/service/knowledge_faq_import_progress_test.go b/internal/application/service/knowledge_faq_import_progress_test.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..28499df9e1d52feab1be63c0726bcf1e1ef06eba
+--- /dev/null
++++ b/internal/application/service/knowledge_faq_import_progress_test.go
+@@ -0,0 +1,68 @@
++package service
++
++import (
++	"testing"
++
++	"github.com/Tencent/WeKnora/internal/types"
++	"github.com/alicebob/miniredis/v2"
++	"github.com/redis/go-redis/v9"
++	"github.com/stretchr/testify/require"
++)
++
++func TestFAQImportProgressKeepsStatisticsForRequestedTask(t *testing.T) {
++	f := newFAQWriteFixture(t)
++	client := redis.NewClient(&redis.Options{Addr: miniredis.RunT(t).Addr()})
++	t.Cleanup(func() { _ = client.Close() })
++	f.svc.redisClient = client
++
++	first := &types.FAQImportProgress{
++		TaskID: "first-import", KBID: f.kb.ID, KnowledgeID: "faq",
++		Total: 50, FailedCount: 50,
++		FailedEntriesURL: "first-import-failures.csv",
++	}
++	require.NoError(t, f.svc.finalizeFAQValidation(f.ctx, &types.FAQImportPayload{
++		TaskID: first.TaskID, KBID: first.KBID, KnowledgeID: first.KnowledgeID, Mode: types.FAQBatchModeAppend,
++	}, first, first.Total))
++
++	second := &types.FAQImportProgress{
++		TaskID: "second-import", KBID: f.kb.ID, KnowledgeID: "faq",
++		Total: 50,
++	}
++	require.NoError(t, f.svc.finalizeFAQValidation(f.ctx, &types.FAQImportPayload{
++		TaskID: second.TaskID, KBID: second.KBID, KnowledgeID: second.KnowledgeID, Mode: types.FAQBatchModeAppend,
++	}, second, second.Total))
++
++	previous, err := f.svc.GetFAQImportProgress(f.ctx, first.TaskID)
++	require.NoError(t, err)
++	require.Equal(t, first.TaskID, previous.TaskID)
++	require.Zero(t, previous.SuccessCount)
++	require.Equal(t, first.Total, previous.FailedCount)
++	require.Equal(t, first.FailedEntriesURL, previous.FailedEntriesURL)
++	require.Equal(t, types.FAQBatchModeAppend, previous.ImportMode)
++
++	latest, err := f.svc.GetFAQImportProgress(f.ctx, second.TaskID)
++	require.NoError(t, err)
++	require.Equal(t, second.Total, latest.SuccessCount)
++	require.Zero(t, latest.FailedCount)
++	require.Equal(t, types.FAQBatchModeAppend, latest.ImportMode)
++	require.Equal(t, "open", latest.DisplayStatus)
++
++	require.NoError(t, f.svc.UpdateLastFAQImportResultDisplayStatus(f.ctx, f.kb.ID, "close"))
++	latest, err = f.svc.GetFAQImportProgress(f.ctx, second.TaskID)
++	require.NoError(t, err)
++	require.Equal(t, "close", latest.DisplayStatus)
++
++	dryRun := &types.FAQImportProgress{
++		TaskID: second.TaskID, KBID: f.kb.ID, KnowledgeID: "faq",
++		Total: 1, FailedCount: 1, DryRun: true,
++	}
++	require.NoError(t, f.svc.finalizeFAQValidation(f.ctx, &types.FAQImportPayload{
++		TaskID: dryRun.TaskID, KBID: dryRun.KBID, KnowledgeID: dryRun.KnowledgeID, DryRun: true,
++	}, dryRun, dryRun.Total))
++
++	validation, err := f.svc.GetFAQImportProgress(f.ctx, dryRun.TaskID)
++	require.NoError(t, err)
++	require.Equal(t, dryRun.FailedCount, validation.FailedCount)
++	require.Zero(t, validation.SuccessCount)
++	require.Empty(t, validation.DisplayStatus)
++}

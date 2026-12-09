@@ -223,6 +223,17 @@
         ],
         "sha256": "41be5a8bd69f2ac3b0c3833144d0df98aa724a6aa70c02bfc065c92aaf79abd2",
         "tree_sha256": "bb00290b8476cff1d2930c1e5ee86d1cf435290330e350f1c27242539e29d9a7"
+      },
+      {
+        "id": "NATIVE-FAQ-IMPORT-TASK-RESULT-SCOPE",
+        "file": "0016-faq-import-result-task-scope.patch",
+        "source": "3e7749a8d9082336adf0e532393f3f806937426f",
+        "owner": "Core FAQ import",
+        "tests": [
+          "./internal/application/service"
+        ],
+        "sha256": "4837c0a59152c6ac1625e8aef10907676b74865775fc21e1cf4fbc6a3964faaa",
+        "tree_sha256": "494d6f02aa5a1636f7057523306147b5c5cb1ef8555cff385f9932abf962f4e7"
       }
     ]
   }
