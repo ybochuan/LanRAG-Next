@@ -30,9 +30,10 @@
           <div class="reader-search__actions">
             <t-button v-if="hasMoreFiles && !filesError" variant="outline" :loading="filesLoading" @click="loadMoreFiles">{{ $t('common.loadMore') }}</t-button>
             <t-button theme="primary" :disabled="!selection" @click="openSelection(false)">{{ $t('reader.open') }}</t-button>
-            <t-button v-if="left" variant="outline" :disabled="!selection" @click="openSelection(true)">{{ $t('reader.compare') }}</t-button>
+            <t-button v-if="left" variant="outline" :disabled="!selection || duplicateSelection" :aria-describedby="duplicateSelection ? 'reader-compare-hint' : undefined" @click="openSelection(true)">{{ $t('reader.compare') }}</t-button>
           </div>
         </div>
+        <p id="reader-compare-hint" role="status" class="reader-compare-hint">{{ duplicateSelection ? $t('reader.compareSameDocument') : '' }}</p>
       </div>
     </t-card>
     <t-alert v-if="kbError || filesError" theme="warning">{{ $t('reader.pickerUnavailable') }}
@@ -57,7 +58,7 @@
         <div class="reader-context-actions">
           <t-button v-for="item in panelActions" :key="item.id" size="small"
             :variant="panel === item.id ? 'outline' : 'text'" :theme="panel === item.id ? 'primary' : 'default'"
-            :aria-expanded="panel === item.id" @click="togglePanel(item.id)">{{ $t(item.label) }}</t-button>
+            :data-reader-panel-trigger="item.id" :aria-expanded="panel === item.id" @click="togglePanel(item.id)">{{ $t(item.label) }}</t-button>
           <t-dropdown v-if="currentQuestion || comparisonQuestion" :options="questionActions" :disabled="questionOpening"
             @click="onQuestionAction">
             <t-button size="small" variant="outline" :loading="questionOpening">
@@ -82,7 +83,7 @@
             <t-tag size="small" theme="primary" variant="light" aria-hidden="true">A</t-tag>
             <span class="reader-panel-owner__title" :title="leftTitle">{{ leftTitle }}</span>
             <t-button class="reader-panel-owner__close" variant="text" size="small" shape="square"
-              :aria-label="$t('reader.closePanel')" :title="$t('reader.closePanel')" @click="panel = ''">
+              :aria-label="$t('reader.closePanel')" :title="$t('reader.closePanel')" @click="closePanel">
               <t-icon name="close" />
             </t-button>
           </div>
@@ -281,6 +282,8 @@ watch([() => session.scope, () => auth.isLoggedIn, kbReload], async (_, __, onCl
 const { selection, fileOptions, filesLoading, filesError, filesEmpty, hasMoreFiles, loadMoreFiles } =
   useReaderPickerFiles(pickerKB, keyword, () => session.scope, listKnowledgeFiles)
 const selectionLabel = computed(() => fileOptions.value.find(option => option.value === selection.value)?.label || '')
+const duplicateSelection = computed(() => !!left.value && !!selection.value &&
+  readerKey({ kb: pickerKB.value, id: selection.value }) === readerKey(left.value))
 const selectionAria = computed(() => selectionLabel.value ? `${t('reader.choose')}: ${selectionLabel.value}` : t('reader.choose'))
 
 watch(() => left.value && readerKey(left.value), () => {
@@ -356,6 +359,12 @@ function retryPicker() {
   else void loadMoreFiles()
 }
 function togglePanel(value: typeof panel.value) { panel.value = panel.value === value ? '' : value }
+function closePanel() {
+  if (!panel.value) return
+  // Restore synchronously, while this panel and its toggle still belong to this view.
+  root.value?.querySelector<HTMLButtonElement>(`[data-reader-panel-trigger="${panel.value}"]`)?.focus({ preventScroll: true })
+  panel.value = ''
+}
 function replaceReader(location: ReturnType<typeof readerRoute> | { name: 'document-reader' }) {
   const { readerOrigin, readerSource } = router.options.history.state
   void router.replace({ ...location, state: { readerOrigin, readerSource } })
@@ -370,7 +379,7 @@ function openSelection(compare: boolean) {
   if (!pickerKB.value || !fileOptions.value.some(option => option.value === selection.value)) return
   const doc = { kb: pickerKB.value, id: selection.value }
   if (!compare || !left.value) open(doc)
-  else if (readerKey(doc) !== readerKey(left.value)) { open(left.value, doc); activeSide.value = 'B' }
+  else if (!duplicateSelection.value) { open(left.value, doc); activeSide.value = 'B' }
 }
 function swap() { if (left.value && right.value) open(right.value, left.value) }
 function closeTab(doc: ReaderDocument) {
@@ -495,6 +504,8 @@ h3 { font-size: var(--td-font-size-title-medium); }
 .reader-search__field--document { grid-area: document; }
 .reader-search__field :deep(.t-select__wrap), .reader-search__field :deep(.t-input__wrap) { width: 100%; }
 .reader-search__actions { grid-area: actions; display: flex; flex-wrap: nowrap; align-items: center; justify-content: flex-end; gap: var(--td-comp-margin-s); }
+.reader-compare-hint { margin: 0; color: var(--td-text-color-secondary); font-size: var(--td-font-size-body-small); }
+.reader-compare-hint:empty { position: absolute; }
 .reader-panel-owner { display: flex; align-items: center; gap: var(--td-comp-margin-xs); min-width: 0; }
 .reader-panel-owner__title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--td-font-size-body-medium); font-weight: 600; }
 .reader-panel-owner__close { flex: 0 0 auto; }

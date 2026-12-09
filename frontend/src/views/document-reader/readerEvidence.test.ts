@@ -509,3 +509,51 @@ test('a failed lifecycle read leaves the pane unverified instead of keeping the 
   assert.equal(run.state.governancePending.value, false, 'a failed read must stop the loading state')
   assert.equal(run.state.governance.value, undefined, 'a failed read must not keep the previous document state')
 })
+
+test('reader comparison explains only an identical current selection; closing restores focus only inside this reader', async t => {
+  const route = vue.reactive({ query: { kb: 'library', doc: 'a', version: undefined as string | undefined } })
+  const replace: unknown[] = []
+  const changes: string[] = []
+  const selection = vue.ref('a')
+  const result = runComponent<{
+    pickerKB: vue.Ref<string>; duplicateSelection: vue.Ref<boolean>; openSelection(compare: boolean): void
+    root: vue.Ref<unknown>; panel: vue.Ref<string>; closePanel(): void
+  }>('DocumentReaderView', 'pickerKB, duplicateSelection, openSelection, root, panel, closePanel', {}, {
+    vue: { ...vue, onMounted() {}, onBeforeUnmount() {} },
+    'vue-router': { useRoute: () => route, useRouter: () => ({ options: { history: { state: {} } }, replace: (item: unknown) => replace.push(item) }) },
+    'tdesign-vue-next': {}, '@/api/knowledge-base': {}, '@/api/business': {}, '@/utils/desktopDownload': {},
+    '@/stores/auth': { useAuthStore: () => ({ isLoggedIn: false }) },
+    '@/stores/documentReader': { useDocumentReaderStore: () => ({ scope: 'tenant', visit() {} }) },
+    '@/utils/request': {}, '../business/model': { relationSentence }, './readerApi': {}, './readerRelations': readerRelations,
+    './useReaderQuickAnswer': { useReaderQuickAnswer: () => ({}) },
+    './readerPicker': { useReaderPickerFiles: () => ({ selection, fileOptions: vue.ref([{ value: 'a' }]) }) },
+  })
+  t.after(() => result.scope.stop())
+  const state = result.state
+  state.pickerKB.value = 'library'
+  assert.equal(state.duplicateSelection.value, true)
+  state.openSelection(true)
+  assert.equal(replace.length, 0)
+  route.query.version = 'fixed-old'
+  assert.equal(state.duplicateSelection.value, false)
+  state.openSelection(true)
+  assert.equal(replace.length, 1)
+  route.query.version = undefined
+  state.pickerKB.value = 'other'
+  assert.equal(state.duplicateSelection.value, false)
+  state.root.value = { querySelector: (selector: string) => ({ focus: () => changes.push(selector) }) }
+  state.panel.value = 'attachments'
+  state.closePanel()
+  assert.equal(state.panel.value, '')
+  assert.deepEqual(changes, ['[data-reader-panel-trigger="attachments"]'])
+  state.panel.value = 'history'
+  state.panel.value = 'relations' // route/switch handlers do not return focus
+  state.root.value = null
+  state.closePanel()
+  assert.equal(changes.length, 1)
+  const template = parse(readFileSync(new URL('./DocumentReaderView.vue', import.meta.url), 'utf8')).descriptor.template!.content
+  assert.match(template, /:disabled="!selection \|\| duplicateSelection"/)
+  assert.match(template, /id="reader-compare-hint"[^>]*role="status"/)
+  assert.match(template, /:data-reader-panel-trigger="item.id"/)
+  assert.match(template, /@click="closePanel"/)
+})

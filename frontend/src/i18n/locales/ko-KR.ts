@@ -90,6 +90,7 @@ pendingDraft: "읽기 센터를 열기 전에 현재 편집을 완료하거나 �
     "viewRelationEvidence": "관계의 근거 버전 보기",
     "relationSourceVersion": "출발 문서의 근거 버전",
     "relationTargetVersion": "대상 문서의 근거 버전",
+    "compareSameDocument": "이 문서는 A 창에 이미 열려 있습니다. 비교할 다른 문서를 선택하세요.",
     "compare": "비교에 추가",
     "pickerUnavailable": "문서 선택 목록을 불러올 수 없습니다.",
     "tabs": "읽기 탭",

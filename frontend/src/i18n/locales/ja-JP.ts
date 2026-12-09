@@ -90,6 +90,7 @@ pendingDraft: "リーダーを開く前に、現在の編集を完了するか�
     "viewRelationEvidence": "関連付けの根拠となる版を表示",
     "relationSourceVersion": "ソース文書の根拠となる版",
     "relationTargetVersion": "対象文書の根拠となる版",
+    "compareSameDocument": "この文書はペイン A で開いています。比較する別の文書を選んでください。",
     "compare": "比較に追加",
     "pickerUnavailable": "文書の選択リストを読み込めませんでした。",
     "tabs": "閲覧タブ",
