@@ -89,6 +89,7 @@
             <span class="compact-deleted">{{ $t('workbench.cleanup.deletedAtCompact',{date:date(task.native_deleted_at)}) }}</span>
             <span class="compact-retained">{{ $t('workbench.cleanup.retainedUntilCompact',{date:date(task.retained_until)}) }}</span>
             <t-tag class="compact-status" variant="light" size="small" :theme="cleanupStatusTheme(task.effective_status)">{{ cleanupStatusLabel(task.effective_status) }}</t-tag>
+            <small v-if="task.effective_status==='failed'" class="cleanup-reason cleanup-compact-reason">{{ cleanupFailureReason(task) }}</small>
            </div>
           </td>
           <td class="cleanup-deleted">{{ date(task.native_deleted_at) }}</td>
@@ -1610,6 +1611,7 @@ onBeforeUnmount(()=>{clearTimeout(searchTimer);attachmentQueryVersion++;kbFence.
   .cleanup-table .cleanup-status { display:none; }
   .cleanup-compact-meta .compact-retained,
   .cleanup-compact-meta .compact-status { display:inline-flex; }
+  .cleanup-compact-meta .cleanup-compact-reason { display:block; flex-basis:100%; margin-top:0; overflow-wrap:anywhere; }
 }
 .lifecycle-page {
   /* Fill the routed outlet so the page background reaches the viewport edges,
@@ -1791,6 +1793,7 @@ p {
 }
 .document-page-status { padding:12px; text-align:center; color:var(--td-text-color-secondary); font-size:var(--td-font-size-body-small); }
 .cleanup-reason { display:block; margin-top:4px; white-space:normal; color:var(--td-text-color-secondary); }
+.cleanup-compact-reason { display:none; }
 .cleanup-list-scroll {
  flex:1;
  min-height:0;
