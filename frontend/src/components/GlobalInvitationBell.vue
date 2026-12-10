@@ -81,6 +81,7 @@
                     {{ kindLabel(item.kind) }}
                   </span>
                   <time class="notification-item__time" :datetime="item.created_at">{{ formatTime(item.created_at) }}</time>
+                  <span v-if="item.kind === 'lifecycle.attachment_due'" class="notification-task__action">{{ t('notifications.handle') }}<t-icon name="chevron-right" size="12px" /></span>
                 </span>
               </span>
             </button>

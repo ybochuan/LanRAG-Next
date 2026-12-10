@@ -217,7 +217,7 @@
       <t-alert v-if="reviewError" theme="error" role="alert">{{ reviewError }}</t-alert>
       <p v-if="reviewBusy" role="status">{{ $t('workbench.reviews.loading') }}</p>
       <template v-else>
-       <section class="task-section" aria-labelledby="attachment-task-heading">
+       <section ref="attachmentTaskSection" class="task-section" aria-labelledby="attachment-task-heading">
         <div class="task-section-header" role="button" tabindex="0" :aria-expanded="!isTaskSectionCollapsed('attachments')" aria-controls="attachment-task-body" @click="toggleTaskSection('attachments')" @keydown.enter.prevent="toggleTaskSection('attachments')" @keydown.space.prevent="toggleTaskSection('attachments')">
          <t-icon name="attach" size="14px" />
          <h3 id="attachment-task-heading" class="task-section-title">{{ $t('workbench.reviews.attachment.title') }}</h3>
@@ -727,6 +727,7 @@ const cleanupFilterOptions=[{label:t('workbench.cleanup.filterAll'),value:''},..
 const reviewSort=ref<'asc'|'desc'>('asc')
 type TaskSectionKey='attachments'|'reviews'|TaskQueueKey
 const collapsedTaskSections=ref<Set<TaskSectionKey>>(new Set())
+const attachmentTaskSection=ref<HTMLElement>()
 const isTaskSectionCollapsed=(key:TaskSectionKey)=>collapsedTaskSections.value.has(key)
 function toggleTaskSection(key:TaskSectionKey){
  const next=new Set(collapsedTaskSections.value)
@@ -1550,6 +1551,11 @@ function scopeFromQuery(value:unknown){
 async function loadKnowledgeBases(){const token=kbFence.begin();kb.value='';knowledgeBases.value=[];loadingKB.value=true;error.value='';try{const response=await listKnowledgeBases();if(!kbFence.current(token))return;if(!response.success)throw new Error();knowledgeBases.value=response.data||[];kb.value=scopeFromQuery(route.query.kb)}catch{if(kbFence.current(token))error.value=t('workbench.lifecycle.knowledgeBasesError')}finally{if(kbFence.current(token))loadingKB.value=false}}
 watch(()=>auth.effectiveTenantId,()=>void loadKnowledgeBases())
 watch(()=>[route.query.document, kb.value],openLinkedDocument,{flush:'post'})
+watch([()=>route.query.task,()=>route.query.kb,tab,kb,attachmentTaskSection],([task,target,currentTab,scope,section])=>{
+ if(task!=='attachments'||currentTab!=='reviews'||!scope||target!==scope)return
+ if(collapsedTaskSections.value.has('attachments'))toggleTaskSection('attachments')
+ section?.scrollIntoView({block:'nearest'})
+},{flush:'post'})
 watch(()=>route.query,query=>{
  tab.value=listTab(query.tab)
  filter.value=listState(query.state)

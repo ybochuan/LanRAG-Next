@@ -74,7 +74,7 @@ function mountSetup(api: Record<string, unknown>, routeQuery: Record<string, str
     'vue-i18n': { useI18n: () => ({ t: (key: string, params?: Record<string, unknown>) => translate(key, params), locale: { value: 'zh-CN' } }) },
     './model': model,
   }
-  const state = scope.run(() => new Function('require', 'defineProps', 'setInterval', 'clearInterval', 'window', 'document', 'exports', `${code}\nreturn {canReadGovernanceHealth,governanceHeaderIssue,acceptHealthSnapshot,governanceSection,showGovernanceSection,workspaceView,primaryWorkspace,feedbackSection,openWorkspaceTab,showFeedbackSection,visibleWorkspaceTabs,visibleDetailGroups,openCurrentVersionCorrections,kb,tab,data,busy,error,reviewItems,reviewError,reviewBusy,reviewsLoaded,taskQueuesLoaded,taskBusy,taskCleanupItems,taskCleanupPage,taskCleanupError,taskFeedbackItems,taskFeedbackPage,taskFeedbackHasMore,taskFeedbackError,taskRevisionItems,taskRevisionPage,taskRevisionHasMore,taskRevisionError,taskQueues,loadTaskCleanup,loadTaskFeedback,loadTaskRevisions,loadTaskQueues,refreshTasks,retryTaskQueue,moveTaskQueue,openTaskRecord,attachmentTaskList,attachmentTaskError,attachmentTaskDocuments,taskReasonLabel,collapsedTaskSections,isTaskSectionCollapsed,toggleTaskSection,openPendingAttachment,loadOverview,loadReviews,loadAll,loadKnowledgeBases,filter,titleQuery,openDocument,openLinkedDocument,showWorkspace,submitDocument,reloadDocument,applyDateConflictDraft,dateForm,dateConflictDraft,documentConflict,detailError,openParseFailureInNative,canRetryNativeParse,retryNativeParse,retryingNativeParse,cleanupItems,cleanupFocusId,cleanupLocateMiss,isCleanupTarget,vFocusCleanupRecord,loadCleanup,confirmCleanup,cleanupPage,cleanupTotal,cleanupFilter,cleanupActionCount,cleanupSelected,cleanupSelectionCount,cleanupSelectable,cleanupPageAllSelected,cleanupPageIndeterminate,toggleCleanupSelection,toggleCleanupPageSelection,clearCleanupSelection,batchCleanup,allDocuments,loadMoreDocuments,documentPageError,nextDocumentPage,documentGroups,mainDocumentCount,attachmentCount,isDocumentExpanded,toggleDocument,loadDocumentAttachments,sortDocuments,attachmentMatchesQuery,ruleForm,ruleDirty,ruleOutdated,resetRuleForm,submitRules,navigateReader,detail,governanceSync,detailTab,selectedID,selectedKB,viewLocked,supplementBusy,attachmentTagBusy,resolveAttachmentTag};`)(
+  const state = scope.run(() => new Function('require', 'defineProps', 'setInterval', 'clearInterval', 'window', 'document', 'exports', `${code}\nreturn {canReadGovernanceHealth,governanceHeaderIssue,acceptHealthSnapshot,governanceSection,showGovernanceSection,workspaceView,primaryWorkspace,feedbackSection,openWorkspaceTab,showFeedbackSection,visibleWorkspaceTabs,visibleDetailGroups,openCurrentVersionCorrections,kb,tab,data,busy,error,reviewItems,reviewError,reviewBusy,reviewsLoaded,taskQueuesLoaded,taskBusy,taskCleanupItems,taskCleanupPage,taskCleanupError,taskFeedbackItems,taskFeedbackPage,taskFeedbackHasMore,taskFeedbackError,taskRevisionItems,taskRevisionPage,taskRevisionHasMore,taskRevisionError,taskQueues,loadTaskCleanup,loadTaskFeedback,loadTaskRevisions,loadTaskQueues,refreshTasks,retryTaskQueue,moveTaskQueue,openTaskRecord,attachmentTaskList,attachmentTaskError,attachmentTaskDocuments,taskReasonLabel,attachmentTaskSection,collapsedTaskSections,isTaskSectionCollapsed,toggleTaskSection,openPendingAttachment,loadOverview,loadReviews,loadAll,loadKnowledgeBases,filter,titleQuery,openDocument,openLinkedDocument,showWorkspace,submitDocument,reloadDocument,applyDateConflictDraft,dateForm,dateConflictDraft,documentConflict,detailError,openParseFailureInNative,canRetryNativeParse,retryNativeParse,retryingNativeParse,cleanupItems,cleanupFocusId,cleanupLocateMiss,isCleanupTarget,vFocusCleanupRecord,loadCleanup,confirmCleanup,cleanupPage,cleanupTotal,cleanupFilter,cleanupActionCount,cleanupSelected,cleanupSelectionCount,cleanupSelectable,cleanupPageAllSelected,cleanupPageIndeterminate,toggleCleanupSelection,toggleCleanupPageSelection,clearCleanupSelection,batchCleanup,allDocuments,loadMoreDocuments,documentPageError,nextDocumentPage,documentGroups,mainDocumentCount,attachmentCount,isDocumentExpanded,toggleDocument,loadDocumentAttachments,sortDocuments,attachmentMatchesQuery,ruleForm,ruleDirty,ruleOutdated,resetRuleForm,submitRules,navigateReader,detail,governanceSync,detailTab,selectedID,selectedKB,viewLocked,supplementBusy,attachmentTagBusy,resolveAttachmentTag};`)(
     (id: string) => modules[id], () => ({}), () => 0, () => {}, {}, { activeElement: null, querySelector: () => null }, {},
   ))
   return { state, route, captured, pushes, marks, warnings, guards, tagCalls, mount: () => mount?.(), unmount: () => unmount?.(), stop: () => scope.stop() }
@@ -1493,4 +1493,23 @@ test('diagnostics remain available on a Host error, not after this library rejec
       assert.equal(app.state.governanceHeaderIssue.value,false)
     }
   } finally { app.stop() }
+})
+
+test('attachment notice opens and scrolls only the matching library attachment queue', async () => {
+  const view = mountSetup({}, { kb: 'kb', tab: 'reviews' })
+  const scrolls: unknown[] = []
+  try {
+    await view.state.loadKnowledgeBases()
+    view.state.attachmentTaskSection.value = { scrollIntoView: (options: unknown) => scrolls.push(options) }
+    view.state.toggleTaskSection('attachments')
+    view.route.query = { kb: 'missing', tab: 'reviews', task: 'attachments' }
+    await vue.nextTick()
+    assert.equal(view.state.isTaskSectionCollapsed('attachments'), true)
+    assert.deepEqual(scrolls, [])
+    view.route.query = { kb: 'kb', tab: 'reviews', task: 'attachments' }
+    await vue.nextTick()
+    assert.equal(view.state.isTaskSectionCollapsed('attachments'), false)
+    assert.deepEqual(scrolls, [{ block: 'nearest' }])
+    assert.equal(view.state.selectedID.value, '')
+  } finally { view.stop() }
 })

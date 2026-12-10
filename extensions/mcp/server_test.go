@@ -220,6 +220,68 @@ func TestStreamableDiscoveryScopeAndLifecycle(t *testing.T) {
 	if got := call(cross, true).Body.String(); !strings.Contains(got, `"knowledge_base_id":"kb-b"`) || !strings.Contains(got, `"document_id":"partner"`) {
 		t.Fatal("cross-KB relation missing from broad query")
 	}
+
+	t.Run("cross-library supplement uses the pinned version, not the document ID", func(t *testing.T) {
+		if err := db.Write(ctx, func(tx *sql.Tx) error {
+			_, err := tx.Exec(`INSERT INTO ext_supplement_declarations VALUES('cross-declaration','7','kb-b','partner',1,'version-partner','partner','actor','cross-op',?,'active','2026-11-01T00:00:00Z');
+				INSERT INTO ext_supplement_current VALUES('7','kb-b','partner',1,'cross-declaration');
+				INSERT INTO ext_supplement_cross_parents VALUES('cross-declaration','7','kb-b','partner','kb-a','parent','version-parent','parent');`, strings.Repeat("f", 64))
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if got := call(cross, true).Body.String(); !strings.Contains(got, "/api/v1/knowledge/partner/download") {
+			t.Fatalf("cross-library supplement missing: %s", got)
+		}
+		if got := call(broad, true).Body.String(); strings.Contains(got, "partner") {
+			t.Fatal("cross-library supplement escaped session scope")
+		}
+	})
+	t.Run("stale relations cannot crowd out a later incoming relation", func(t *testing.T) {
+		if err := db.Write(ctx, func(tx *sql.Tx) error {
+			_, err := tx.Exec(`WITH RECURSIVE seq(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM seq WHERE i<105)
+				INSERT INTO ext_document_relations(tenant_id,knowledge_base_id,relation_id,document_id,target_knowledge_base_id,target_document_id,source_version_id,target_version_id,edge_type,status,confidence,revision)
+				SELECT '7','kb-a',printf('stale-%03d',i),'parent','kb-a','blocked','version-parent','version-blocked','related_to','active',0.8,1 FROM seq;
+				INSERT INTO ext_document_relations(tenant_id,knowledge_base_id,relation_id,document_id,target_knowledge_base_id,target_document_id,source_version_id,target_version_id,edge_type,status,confidence,revision)
+				VALUES('7','kb-a','allowed-incoming','notice','kb-a','parent','version-notice','version-parent','related_to','active',0.8,1);`)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if got := call(broad, true).Body.String(); !strings.Contains(got, `"direction":"incoming"`) || strings.Contains(got, `"document_id":"blocked"`) {
+			t.Fatalf("expected later readable relation and no stale targets: %s", got)
+		}
+	})
+
+	t.Run("only permitted results set truncation", func(t *testing.T) {
+		if err := db.Write(ctx, func(tx *sql.Tx) error {
+			_, err := tx.Exec(`WITH RECURSIVE seq(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM seq WHERE i<101)
+				INSERT INTO ext_document_relations(tenant_id,knowledge_base_id,relation_id,document_id,target_knowledge_base_id,target_document_id,source_version_id,target_version_id,edge_type,status,confidence,revision)
+				SELECT '7','kb-a',printf('readable-%03d',i),'parent','kb-a','notice','version-parent','version-notice','related_to','active',0.75,1 FROM seq;`)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		var out struct {
+			Result struct {
+				Structured struct {
+					Relations []relatedDocument `json:"relations"`
+					Truncated bool              `json:"relations_truncated"`
+				} `json:"structuredContent"`
+			} `json:"result"`
+		}
+		if err := json.Unmarshal(call(broad, true).Body.Bytes(), &out); err != nil {
+			t.Fatal(err)
+		}
+		got := out.Result.Structured
+		if !got.Truncated || len(got.Relations) != 100 || got.Relations[0].Direction != "incoming" {
+			t.Fatalf("count=%d truncated=%v, expected incoming first", len(got.Relations), got.Truncated)
+		}
+		if raw := call(request("parent"), true).Body.String(); strings.Contains(raw, "relations_truncated") {
+			t.Fatal("hidden relations must not change the truncation flag")
+		}
+	})
+
 	if !strings.Contains(call(request("child"), true).Body.String(), `"isError":true`) {
 		t.Fatal("native scope bypass")
 	}

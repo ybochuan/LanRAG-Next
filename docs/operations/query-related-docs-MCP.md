@@ -1,6 +1,6 @@
 # query_related_docs 启用及验收
 
-Host worker现在提供`http://127.0.0.1:8090/mcp`，Streamable HTTP、无状态JSON响应；沿用`AGENTRAG_MANAGEMENT_KEY` Bearer鉴权。只提供只读工具`query_related_docs(document_id)`，不启用stdio，不修改原生ToolRegistry发现算法。
+Host worker现在提供`http://127.0.0.1:8090/mcp`，Streamable HTTP、无状态JSON响应；沿用`AGENTRAG_MANAGEMENT_KEY` Bearer鉴权。提供只读工具 `query_related_docs(document_id)`；配置 Lite 原生数据库时另提供 `search_archived_documents(query)`，仅用于明确要求查阅历史的提问，不启用stdio，不修改原生ToolRegistry发现算法。
 
 ## 实现差异
 
@@ -33,7 +33,7 @@ export AGENTRAG_CORE_JWT='<管理员 JWT>'
 python3 extensions/scripts/register_related_mcp.py
 ```
 
-脚本优先用私有状态里的专用 key（`X-API-Key` + `X-Tenant-ID`），没有才回退到 `AGENTRAG_CORE_JWT`；不会输出凭据。也可在原生 MCP 设置手工创建：传输 `http-streamable`，Header `Authorization: Bearer <已有共享密钥>`，刷新目录后应看到唯一工具 `query_related_docs`。保留现有本地 SSRF 地址配置；本批不另行关闭 SSRF。
+脚本优先用私有状态里的专用 key（`X-API-Key` + `X-Tenant-ID`），没有才回退到 `AGENTRAG_CORE_JWT`；不会输出凭据。也可在原生 MCP 设置手工创建：传输 `http-streamable`，Header `Authorization: Bearer <已有共享密钥>`，刷新目录后应看到 `query_related_docs`；配置 Lite 原生数据库时还会看到 `search_archived_documents`。保留现有本地 SSRF 地址配置；本批不另行关闭 SSRF。
 
 3. 在智能体设置启用该MCP服务（MCP选择“全部”或显式选中AgentRAG，不能是“禁用”），确保该工具启用；沿用原生审批/只读权限。无需把动态MCP工具名手工写进allowed_tools。
 

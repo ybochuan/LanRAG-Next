@@ -322,7 +322,7 @@ func (a *hostApplication) wireGovernance(cfg Config, g workerDependencies, corre
 	for _, scope := range g.lifecycleScopes {
 		attachmentScopes = append(attachmentScopes, attachmentworkbench.Scope{Tenant: scope.TenantID, KB: scope.KnowledgeBaseID})
 	}
-	if notifier := newAttachmentNotifier(cfg.UpstreamURL, cfg.ManagementKey, attachments, attachmentScopes); notifier != nil {
+	if notifier := newAttachmentNotifier(cfg.UpstreamURL, cfg.ManagementKey, cfg.DBPath, attachments, attachmentScopes); notifier != nil {
 		a.addNotifier("attachment_notification", notifier.Run, report)
 	}
 	services.MCP = &extmcp.Server{DB: a.db, Client: client, Policy: policy, Key: cfg.ManagementKey, Tenant: cfg.TenantID, KBs: cfg.KnowledgeBaseIDs, NativeDBPath: cfg.NativeDBPath}

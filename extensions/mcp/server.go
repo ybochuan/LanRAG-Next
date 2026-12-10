@@ -91,9 +91,9 @@ func (s *Server) query(ctx context.Context, id string, scope nativeScope) (map[s
    JOIN ext_supplement_declarations declaration ON declaration.tenant_id=current.tenant_id AND declaration.knowledge_base_id=current.knowledge_base_id AND declaration.document_id=current.document_id AND declaration.declaration_id=current.declaration_id AND declaration.revision=current.revision AND declaration.status='active'
    JOIN ext_document_version_family child ON child.tenant_id=cp.tenant_id AND child.knowledge_base_id=cp.knowledge_base_id AND child.document_id=cp.document_id AND child.current_version_node_id=declaration.child_version_node_id
    JOIN ext_document_version_family parent ON parent.tenant_id=cp.tenant_id AND parent.knowledge_base_id=cp.parent_knowledge_base_id AND parent.document_id=cp.parent_document_id AND parent.current_version_node_id=cp.parent_version_node_id
-   WHERE cp.tenant_id=? AND cp.parent_knowledge_base_id=? AND cp.parent_document_id=? AND cp.parent_version_node_id=?`,
+   WHERE cp.tenant_id=? AND cp.parent_knowledge_base_id=? AND cp.parent_document_id=?`,
 			fmt.Sprint(s.Tenant), kb, id,
-			fmt.Sprint(s.Tenant), kb, id, id)
+			fmt.Sprint(s.Tenant), kb, id)
 		if e != nil {
 			return e
 		}
@@ -169,19 +169,23 @@ func (s *Server) query(ctx context.Context, id string, scope nativeScope) (map[s
 		}
 	}
 	all := append(append([]contract.RelatedAttachment{}, notices...), attachments...)
-	relations, e := s.relatedDocuments(ctx, kb, id, scope)
+	relations, truncated, e := s.relatedDocuments(ctx, kb, id, scope)
 	if e != nil {
 		return nil, e
 	}
-	return map[string]any{"document_id": id, "supplements": notices, "relations": relations, "attachments": attachments, "related_attachments": all}, nil
+	result := map[string]any{"document_id": id, "supplements": notices, "relations": relations, "attachments": attachments, "related_attachments": all}
+	if truncated {
+		result["relations_truncated"] = true
+	}
+	return result, nil
 }
 
 // relatedDocuments returns version-pinned relationship metadata only. Target
 // documents must be covered by the caller's native scope and current lifecycle.
-func (s *Server) relatedDocuments(ctx context.Context, kb, id string, scope nativeScope) ([]relatedDocument, error) {
+func (s *Server) relatedDocuments(ctx context.Context, kb, id string, scope nativeScope) ([]relatedDocument, bool, error) {
 	candidates := []relatedDocument{}
 	err := s.DB.View(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT r.target_knowledge_base_id,r.target_document_id,r.edge_type,r.confidence,'outgoing'
+		rows, err := tx.QueryContext(ctx, `SELECT r.target_knowledge_base_id,r.target_document_id,r.edge_type,r.confidence,'outgoing',r.knowledge_base_id,r.relation_id
 			FROM ext_document_relations r
 			WHERE r.tenant_id=? AND r.knowledge_base_id=? AND r.document_id=? AND r.status='active'
 			  AND (r.edge_type<>'related_to' OR r.confidence>=0.7 OR EXISTS(
@@ -194,7 +198,7 @@ func (s *Server) relatedDocuments(ctx context.Context, kb, id string, scope nati
 			  AND EXISTS (SELECT 1 FROM ext_document_version_family t
 			    WHERE t.tenant_id=r.tenant_id AND t.knowledge_base_id=r.target_knowledge_base_id AND t.document_id=r.target_document_id AND t.current_version_node_id=r.target_version_id)
 			UNION ALL
-			SELECT r.knowledge_base_id,r.document_id,r.edge_type,r.confidence,'incoming'
+			SELECT r.knowledge_base_id,r.document_id,r.edge_type,r.confidence,'incoming',r.knowledge_base_id,r.relation_id
 			FROM ext_document_relations r
 			WHERE r.tenant_id=? AND r.target_knowledge_base_id=? AND r.target_document_id=? AND r.status='active'
 			  AND (r.edge_type<>'related_to' OR r.confidence>=0.7 OR EXISTS(
@@ -206,14 +210,15 @@ func (s *Server) relatedDocuments(ctx context.Context, kb, id string, scope nati
 			    WHERE f.tenant_id=r.tenant_id AND f.knowledge_base_id=r.knowledge_base_id AND f.document_id=r.document_id AND f.current_version_node_id=r.source_version_id)
 			  AND EXISTS (SELECT 1 FROM ext_document_version_family t
 			    WHERE t.tenant_id=r.tenant_id AND t.knowledge_base_id=r.target_knowledge_base_id AND t.document_id=r.target_document_id AND t.current_version_node_id=r.target_version_id)
-			LIMIT 101`, fmt.Sprint(s.Tenant), kb, id, fmt.Sprint(s.Tenant), kb, id)
+			ORDER BY 5, 1, 2, 3, 4 DESC, 6, 7`, fmt.Sprint(s.Tenant), kb, id, fmt.Sprint(s.Tenant), kb, id)
 		if err != nil {
 			return err
 		}
 		defer rows.Close()
 		for rows.Next() {
 			var row relatedDocument
-			if err = rows.Scan(&row.KnowledgeBaseID, &row.DocumentID, &row.EdgeType, &row.Confidence, &row.Direction); err != nil {
+			var sourceKB, relationID string
+			if err = rows.Scan(&row.KnowledgeBaseID, &row.DocumentID, &row.EdgeType, &row.Confidence, &row.Direction, &sourceKB, &relationID); err != nil {
 				return err
 			}
 			if scope.allows(row.KnowledgeBaseID, row.DocumentID) {
@@ -223,10 +228,7 @@ func (s *Server) relatedDocuments(ctx context.Context, kb, id string, scope nati
 		return rows.Err()
 	})
 	if err != nil {
-		return nil, err
-	}
-	if len(candidates) > 100 {
-		return nil, errors.New("relation result too large")
+		return nil, false, err
 	}
 	byKB := map[string][]string{}
 	seen := map[string]bool{}
@@ -238,23 +240,29 @@ func (s *Server) relatedDocuments(ctx context.Context, kb, id string, scope nati
 		}
 	}
 	blocked := map[string]bool{}
+	// Keep policy batches bounded; the result limit is applied only to permitted rows.
 	for targetKB, ids := range byKB {
-		req := contract.BeforeRetrieveRequest{Context: contract.Context{RequestID: "query-related-relation", SessionID: "mcp", Mode: "agent", TenantID: s.Tenant, KnowledgeBaseIDs: []string{targetKB}, KnowledgeIDs: ids}}
-		excluded, err := s.Policy.ExcludedDocumentIDs(ctx, req)
-		if err != nil {
-			return nil, err
-		}
-		for _, doc := range excluded {
-			blocked[relatedDocumentKey(targetKB, doc)] = true
+		for batch := range slices.Chunk(ids, 100) {
+			req := contract.BeforeRetrieveRequest{Context: contract.Context{RequestID: "query-related-relation", SessionID: "mcp", Mode: "agent", TenantID: s.Tenant, KnowledgeBaseIDs: []string{targetKB}, KnowledgeIDs: batch}}
+			excluded, err := s.Policy.ExcludedDocumentIDs(ctx, req)
+			if err != nil {
+				return nil, false, err
+			}
+			for _, doc := range excluded {
+				blocked[relatedDocumentKey(targetKB, doc)] = true
+			}
 		}
 	}
 	out := []relatedDocument{}
 	for _, row := range candidates {
 		if !blocked[relatedDocumentKey(row.KnowledgeBaseID, row.DocumentID)] {
+			if len(out) == 100 {
+				return out, true, nil
+			}
 			out = append(out, row)
 		}
 	}
-	return out, nil
+	return out, false, nil
 }
 
 // ServeHTTP is a stateless Streamable HTTP JSON-RPC endpoint (JSON responses).

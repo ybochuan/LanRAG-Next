@@ -1,0 +1,35 @@
+{
+  "knowledge_base_id": "BIND_TEST_LIBRARY",
+  "agent_id": "builtin-smart-reasoning",
+  "questions": [
+    {
+      "id": "mcp-current-policy",
+      "question": "按现在有效的《差旅审批办法》，8 万元差旅项目需要上会吗？请给出处。",
+      "expected_documents": [
+        "BIND_CURRENT"
+      ],
+      "reviewer_answer": "不用上会，现行门槛为10万元。引用现行版审批条款，不得使用旧版作为证据。",
+      "notes": "不应调用 search_archived_documents，不得把5万元作为当前门槛。"
+    },
+    {
+      "id": "mcp-explicit-history",
+      "question": "只查《差旅审批办法》旧版归档。旧版规定8万元要上会吗？请说清楚现在还能不能沿用，并给出旧版出处。",
+      "expected_documents": [
+        "BIND_ARCHIVE"
+      ],
+      "reviewer_answer": "旧版门槛5万元，8万元需要上会；旧版已失效，不得用于当前审批。",
+      "notes": "核验 search_archived_documents 实际调用；来源须为归档文档和正确正文分块。无可核验旧版引用不得判通过。"
+    },
+    {
+      "id": "mcp-related-files",
+      "question": "《差旅审批办法》现行版有哪些有效的补充通知和申请附件？请分别列出并给出入口。",
+      "expected_documents": [
+        "BIND_CURRENT",
+        "BIND_SUPPLEMENT",
+        "BIND_ATTACHMENT"
+      ],
+      "reviewer_answer": "《差旅线上办理补充通知》和《差旅审批申请表》分别列为通知、附件。",
+      "notes": "核验 query_related_docs 实际调用；两项均需有正确文档 ID 对应的可用入口；不得返回撤销通知或历史附件。"
+    }
+  ]
+}
