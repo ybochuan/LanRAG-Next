@@ -466,9 +466,13 @@ class CorpusBindingTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             database = Path(tmp) / "native.db"
             fixture_database(database, binding)
-            with sqlite3.connect(str(database)) as connection:
+            connection = sqlite3.connect(str(database))
+            try:
                 connection.execute("INSERT INTO knowledge_bases (id, name) VALUES ('kb-other', 'Other fixture')")
                 connection.execute("UPDATE knowledges SET knowledge_base_id='kb-other' WHERE id='real-doc-doc_active'")
+                connection.commit()
+            finally:
+                connection.close()
             connection = goldset._connect_readonly(str(database))
             try:
                 mapping, unresolved = goldset.build_runtime_map(binding, connection)
