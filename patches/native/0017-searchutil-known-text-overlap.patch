@@ -1,0 +1,176 @@
+From 771fa7b1c6b3ee6edb13a1587c7829979edee56c Mon Sep 17 00:00:00 2001
+From: LanRAG Integration <lanrag-integration@users.noreply.github.com>
+Date: Thu, 10 Dec 2026 13:28:58 +0900
+Subject: [PATCH] fix(searchutil): preserve repeated rows at known chunk
+ offsets
+
+Backport Tencent/WeKnora#6804 (e651516b8695d7d704b15ff5dd3ba407909402e5). Reuse the downstream exact-overlap validator and retain the existing heuristic for synthetic headers and unverifiable offsets.
+
+diff --git a/internal/searchutil/chunkmerge.go b/internal/searchutil/chunkmerge.go
+index a8149577b7325a87fd0f558e4904a5eae71409c8..784368e3b4f6e87b57fd6efea314433d12c13abc 100644
+--- a/internal/searchutil/chunkmerge.go
++++ b/internal/searchutil/chunkmerge.go
+@@ -3,6 +3,7 @@ package searchutil
+ import (
+ 	"sort"
+ 	"strings"
++	"unicode/utf8"
+ 
+ 	"github.com/Tencent/WeKnora/internal/types"
+ )
+@@ -80,9 +81,8 @@ func runeSlicesEqual(left, right []rune) bool {
+ //     （start == end），位置坐标无法表达它，content 比 EndAt-StartAt 更长；
+ //  2. content 里可能保留 HTML 实体（如 &#34; / &gt;），其字符数比原文区间长。
+ //
+-// 因此这里改为「按文本」匹配重叠：在下一段开头的窗口里查找已合并文本的后缀首次
+-// 出现的位置，从该位置之后接上。位置信息（StartAt/EndAt）仅用于估算搜索窗口
+-// 大小，不再用于裁剪。
++// 因此，仅在当前 chunk 的正文长度与坐标一致且重叠文本能逐字验证时，按精确
++// 重叠量拼接；其他情况下仍搜索文本后缀，以兼容补写表头和 HTML 实体。
+ 
+ const (
+ 	// minOverlapRunes 是参与匹配的最短后缀长度。太短（如表格分隔行 |---|）
+@@ -170,7 +170,7 @@ func AppendWithExactOverlap(acc, next string, overlap int) (string, bool) {
+ 	return acc + string(nextRunes[overlap:]), true
+ }
+ 
+-// MergeTextChunks 按 StartAt（并列时按 ChunkIndex）排序后，用 AppendWithOverlap
++// MergeTextChunks 按 StartAt（并列时按 ChunkIndex）排序后，按经过校验的重叠量或文本匹配
+ // 把多个 chunk 的内容重建为完整文本。gapSep 用于位置不相邻（有间隙）的两段之间
+ // 的分隔符（如 "\n"），传空串则直接拼接。
+ //
+@@ -215,9 +215,9 @@ func MergeTextChunks(chunks []*types.Chunk, gapSep string) string {
+ 			continue
+ 		}
+ 
+-		// 部分重叠或首尾相接：按文本匹配去重叠后拼接。
++		// 部分重叠或首尾相接：去重叠后拼接。
+ 		if c.EndAt > mergedEnd {
+-			merged = AppendWithOverlap(merged, c.Content, mergedEnd-c.StartAt)
++			merged = appendChunkAtPosition(merged, c, mergedEnd-c.StartAt)
+ 			mergedEnd = c.EndAt
+ 		}
+ 		// 否则被上一段完全覆盖，跳过。
+@@ -226,6 +226,21 @@ func MergeTextChunks(chunks []*types.Chunk, gapSep string) string {
+ 	return merged
+ }
+ 
++// appendChunkAtPosition 把 c 接到 acc 之后，overlap 是坐标给出的重叠量。
++//
++// c 的正文长度与坐标区间一致（没有补写表头、HTML 实体等长度偏差）时，重叠量是
++// 已知的：逐字符校验通过就按它精确裁剪。此时不能去搜索最长后缀匹配——日志、
++// 列表、表格行这类重复文本里，匹配到的长度会远大于真实重叠，把真实内容裁掉。
++// 长度不一致或校验不通过时才回退到按文本匹配。
++func appendChunkAtPosition(acc string, c *types.Chunk, overlap int) string {
++	if utf8.RuneCountInString(c.Content) == c.EndAt-c.StartAt {
++		if merged, ok := AppendWithExactOverlap(acc, c.Content, overlap); ok {
++			return merged
++		}
++	}
++	return AppendWithOverlap(acc, c.Content, overlap)
++}
++
+ // indexRunes 在 haystack 中查找 needle 首次出现的 rune 下标，且起始位置不超过
+ // maxStart。找不到返回 -1。
+ func indexRunes(haystack, needle []rune, maxStart int) int {
+diff --git a/internal/searchutil/chunkmerge_test.go b/internal/searchutil/chunkmerge_test.go
+index 17de0dbe8cda870ca2c899b136ca1023dfa4d454..42767667910e68319afcc5ba7813b2e60b996d47 100644
+--- a/internal/searchutil/chunkmerge_test.go
++++ b/internal/searchutil/chunkmerge_test.go
+@@ -1,6 +1,8 @@
+ package searchutil
+ 
+ import (
++	"fmt"
++	"strings"
+ 	"testing"
+ 
+ 	"github.com/Tencent/WeKnora/internal/types"
+@@ -160,6 +162,64 @@ func TestMergeTextChunks_GapSeparator(t *testing.T) {
+ 	}
+ }
+ 
++// TestMergeTextChunks_RepeatedLinesKeepKnownOverlap covers text whose lines
++// repeat (logs, lists, table rows). The suffix search finds a match far longer
++// than the real overlap there, so the chunk coordinates must decide instead.
++func TestMergeTextChunks_RepeatedLinesKeepKnownOverlap(t *testing.T) {
++	chunksOf := func(src string, spans [][2]int) []*types.Chunk {
++		runes := []rune(src)
++		chunks := make([]*types.Chunk, 0, len(spans))
++		for i, span := range spans {
++			end := min(span[1], len(runes))
++			chunks = append(chunks, &types.Chunk{
++				Content: string(runes[span[0]:end]), ChunkType: types.ChunkTypeText,
++				StartAt: span[0], EndAt: end, ChunkIndex: i,
++			})
++		}
++		return chunks
++	}
++
++	var logLines strings.Builder
++	for i := range 60 {
++		if i%10 == 0 {
++			fmt.Fprintf(&logLines, "2026-01-01 WARN slow request id=%d\n", i)
++			continue
++		}
++		logLines.WriteString("2026-01-01 INFO request handled ok\n")
++	}
++
++	tests := []struct {
++		name  string
++		src   string
++		spans [][2]int
++	}{
++		{
++			name:  "repeated row in the overlap",
++			src:   "alpha\n" + strings.Repeat("repeat line here\n", 4) + "omega\n",
++			spans: [][2]int{{0, 40}, {23, 1 << 20}},
++		},
++		{
++			name:  "log lines, 14-line chunks overlapping by 2 lines",
++			src:   logLines.String(),
++			spans: [][2]int{{0, 490}, {420, 910}, {840, 1330}, {1260, 1750}, {1680, 1 << 20}},
++		},
++		{
++			name:  "repeated list items",
++			src:   "清单：\n" + strings.Repeat("- 已核对，无异常。\n", 30) + "结束。\n",
++			spans: [][2]int{{0, 150}, {110, 260}, {220, 1 << 20}},
++		},
++	}
++	for _, tt := range tests {
++		t.Run(tt.name, func(t *testing.T) {
++			got := MergeTextChunks(chunksOf(tt.src, tt.spans), "\n")
++			if got != tt.src {
++				t.Fatalf("merged text differs from the source: got %d runes, want %d\n got=%q",
++					len([]rune(got)), len([]rune(tt.src)), got)
++			}
++		})
++	}
++}
++
+ // TestAppendWithOverlap_ContiguousRealContentRepeat is a regression test:
+ // two chunks are strictly contiguous (positionOverlap==0), but a boilerplate
+ // sentence at the tail of acc reappears inside the head window of next as
+@@ -179,3 +239,22 @@ func TestAppendWithOverlap_ContiguousRealContentRepeat(t *testing.T) {
+ 			len(got), len(want), got[len(acc)-50:], want[len(acc)-50:])
+ 	}
+ }
++
++// Matching rune counts are not proof that the declared overlap is correct.
++// When verification fails (or a repeated table header changes the length),
++// the text matcher must preserve the first new row after the real overlap.
++func TestMergeTextChunks_FallsBackForUnreliablePositions(t *testing.T) {
++	const shared = "shared boundary row\n"
++	const first = "begin\n" + shared
++	const next = "table header\n" + shared + "next row\n"
++	const start = 6
++	for _, end := range []int{start + len(next), start + len(next) - len("table header\n")} {
++		chunks := []*types.Chunk{
++			{StartAt: 0, EndAt: len(first), Content: first},
++			{StartAt: start, EndAt: end, Content: next},
++		}
++		if got, want := MergeTextChunks(chunks, "\n"), first+"next row\n"; got != want {
++			t.Errorf("end=%d: got %q; want %q", end, got, want)
++		}
++	}
++}

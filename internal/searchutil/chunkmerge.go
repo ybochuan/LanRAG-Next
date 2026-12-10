@@ -3,6 +3,7 @@ package searchutil
 import (
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/Tencent/WeKnora/internal/types"
 )
@@ -80,9 +81,8 @@ func runeSlicesEqual(left, right []rune) bool {
 //     （start == end），位置坐标无法表达它，content 比 EndAt-StartAt 更长；
 //  2. content 里可能保留 HTML 实体（如 &#34; / &gt;），其字符数比原文区间长。
 //
-// 因此这里改为「按文本」匹配重叠：在下一段开头的窗口里查找已合并文本的后缀首次
-// 出现的位置，从该位置之后接上。位置信息（StartAt/EndAt）仅用于估算搜索窗口
-// 大小，不再用于裁剪。
+// 因此，仅在当前 chunk 的正文长度与坐标一致且重叠文本能逐字验证时，按精确
+// 重叠量拼接；其他情况下仍搜索文本后缀，以兼容补写表头和 HTML 实体。
 
 const (
 	// minOverlapRunes 是参与匹配的最短后缀长度。太短（如表格分隔行 |---|）
@@ -170,7 +170,7 @@ func AppendWithExactOverlap(acc, next string, overlap int) (string, bool) {
 	return acc + string(nextRunes[overlap:]), true
 }
 
-// MergeTextChunks 按 StartAt（并列时按 ChunkIndex）排序后，用 AppendWithOverlap
+// MergeTextChunks 按 StartAt（并列时按 ChunkIndex）排序后，按经过校验的重叠量或文本匹配
 // 把多个 chunk 的内容重建为完整文本。gapSep 用于位置不相邻（有间隙）的两段之间
 // 的分隔符（如 "\n"），传空串则直接拼接。
 //
@@ -215,15 +215,30 @@ func MergeTextChunks(chunks []*types.Chunk, gapSep string) string {
 			continue
 		}
 
-		// 部分重叠或首尾相接：按文本匹配去重叠后拼接。
+		// 部分重叠或首尾相接：去重叠后拼接。
 		if c.EndAt > mergedEnd {
-			merged = AppendWithOverlap(merged, c.Content, mergedEnd-c.StartAt)
+			merged = appendChunkAtPosition(merged, c, mergedEnd-c.StartAt)
 			mergedEnd = c.EndAt
 		}
 		// 否则被上一段完全覆盖，跳过。
 	}
 
 	return merged
+}
+
+// appendChunkAtPosition 把 c 接到 acc 之后，overlap 是坐标给出的重叠量。
+//
+// c 的正文长度与坐标区间一致（没有补写表头、HTML 实体等长度偏差）时，重叠量是
+// 已知的：逐字符校验通过就按它精确裁剪。此时不能去搜索最长后缀匹配——日志、
+// 列表、表格行这类重复文本里，匹配到的长度会远大于真实重叠，把真实内容裁掉。
+// 长度不一致或校验不通过时才回退到按文本匹配。
+func appendChunkAtPosition(acc string, c *types.Chunk, overlap int) string {
+	if utf8.RuneCountInString(c.Content) == c.EndAt-c.StartAt {
+		if merged, ok := AppendWithExactOverlap(acc, c.Content, overlap); ok {
+			return merged
+		}
+	}
+	return AppendWithOverlap(acc, c.Content, overlap)
 }
 
 // indexRunes 在 haystack 中查找 needle 首次出现的 rune 下标，且起始位置不超过

@@ -234,6 +234,17 @@
         ],
         "sha256": "4837c0a59152c6ac1625e8aef10907676b74865775fc21e1cf4fbc6a3964faaa",
         "tree_sha256": "494d6f02aa5a1636f7057523306147b5c5cb1ef8555cff385f9932abf962f4e7"
+      },
+      {
+        "id": "NATIVE-SEARCHUTIL-KNOWN-TEXT-OVERLAP",
+        "file": "0017-searchutil-known-text-overlap.patch",
+        "source": "e651516b8695d7d704b15ff5dd3ba407909402e5",
+        "owner": "Core document reconstruction",
+        "tests": [
+          "./internal/searchutil"
+        ],
+        "sha256": "332ddd8a07e9b560acd49274172563756baf0019d4f56726a9f0d4ad87c92c9a",
+        "tree_sha256": "9839d9e69fbe035528c257fad0a48984e86541b572dd9213f38205c007176567"
       }
     ]
   }

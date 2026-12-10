@@ -1,6 +1,8 @@
 package searchutil
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/types"
@@ -160,6 +162,64 @@ func TestMergeTextChunks_GapSeparator(t *testing.T) {
 	}
 }
 
+// TestMergeTextChunks_RepeatedLinesKeepKnownOverlap covers text whose lines
+// repeat (logs, lists, table rows). The suffix search finds a match far longer
+// than the real overlap there, so the chunk coordinates must decide instead.
+func TestMergeTextChunks_RepeatedLinesKeepKnownOverlap(t *testing.T) {
+	chunksOf := func(src string, spans [][2]int) []*types.Chunk {
+		runes := []rune(src)
+		chunks := make([]*types.Chunk, 0, len(spans))
+		for i, span := range spans {
+			end := min(span[1], len(runes))
+			chunks = append(chunks, &types.Chunk{
+				Content: string(runes[span[0]:end]), ChunkType: types.ChunkTypeText,
+				StartAt: span[0], EndAt: end, ChunkIndex: i,
+			})
+		}
+		return chunks
+	}
+
+	var logLines strings.Builder
+	for i := range 60 {
+		if i%10 == 0 {
+			fmt.Fprintf(&logLines, "2026-01-01 WARN slow request id=%d\n", i)
+			continue
+		}
+		logLines.WriteString("2026-01-01 INFO request handled ok\n")
+	}
+
+	tests := []struct {
+		name  string
+		src   string
+		spans [][2]int
+	}{
+		{
+			name:  "repeated row in the overlap",
+			src:   "alpha\n" + strings.Repeat("repeat line here\n", 4) + "omega\n",
+			spans: [][2]int{{0, 40}, {23, 1 << 20}},
+		},
+		{
+			name:  "log lines, 14-line chunks overlapping by 2 lines",
+			src:   logLines.String(),
+			spans: [][2]int{{0, 490}, {420, 910}, {840, 1330}, {1260, 1750}, {1680, 1 << 20}},
+		},
+		{
+			name:  "repeated list items",
+			src:   "清单：\n" + strings.Repeat("- 已核对，无异常。\n", 30) + "结束。\n",
+			spans: [][2]int{{0, 150}, {110, 260}, {220, 1 << 20}},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := MergeTextChunks(chunksOf(tt.src, tt.spans), "\n")
+			if got != tt.src {
+				t.Fatalf("merged text differs from the source: got %d runes, want %d\n got=%q",
+					len([]rune(got)), len([]rune(tt.src)), got)
+			}
+		})
+	}
+}
+
 // TestAppendWithOverlap_ContiguousRealContentRepeat is a regression test:
 // two chunks are strictly contiguous (positionOverlap==0), but a boilerplate
 // sentence at the tail of acc reappears inside the head window of next as
@@ -177,5 +237,24 @@ func TestAppendWithOverlap_ContiguousRealContentRepeat(t *testing.T) {
 	if got != want {
 		t.Fatalf("contiguous real-content repeat must not trim:\n got.len=%d\nwant.len=%d\n got.tail=%q\nwant.tail=%q",
 			len(got), len(want), got[len(acc)-50:], want[len(acc)-50:])
+	}
+}
+
+// Matching rune counts are not proof that the declared overlap is correct.
+// When verification fails (or a repeated table header changes the length),
+// the text matcher must preserve the first new row after the real overlap.
+func TestMergeTextChunks_FallsBackForUnreliablePositions(t *testing.T) {
+	const shared = "shared boundary row\n"
+	const first = "begin\n" + shared
+	const next = "table header\n" + shared + "next row\n"
+	const start = 6
+	for _, end := range []int{start + len(next), start + len(next) - len("table header\n")} {
+		chunks := []*types.Chunk{
+			{StartAt: 0, EndAt: len(first), Content: first},
+			{StartAt: start, EndAt: end, Content: next},
+		}
+		if got, want := MergeTextChunks(chunks, "\n"), first+"next row\n"; got != want {
+			t.Errorf("end=%d: got %q; want %q", end, got, want)
+		}
 	}
 }
