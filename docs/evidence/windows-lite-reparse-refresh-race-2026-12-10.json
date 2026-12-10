@@ -1,0 +1,31 @@
+{
+  "core": "http://127.0.0.1:53311",
+  "document_id": "6cbe9c9e-cdbd-4b61-9763-1df835081f93",
+  "knowledge_base_id": "468bdeb9-67f6-4211-98b6-7919ccde7bda",
+  "title": "WB-Sample-01.txt",
+  "timeline": [
+    {
+      "t": "before",
+      "native": {"http": 200, "parse_status": "failed", "id": "6cbe9c9e-cdbd-4b61-9763-1df835081f93", "knowledge_base_id": "468bdeb9-67f6-4211-98b6-7919ccde7bda", "deleted_at": null},
+      "lifecycle": {"http": 404, "code": "not_found"}
+    },
+    {
+      "t": "reparse",
+      "request": "POST /api/v1/knowledge/6cbe9c9e-cdbd-4b61-9763-1df835081f93/reparse",
+      "request_body": {},
+      "http": 200,
+      "response_parse_status": "pending"
+    },
+    {
+      "t": "+7ms",
+      "native": {"http": 200, "parse_status": "processing", "id": "6cbe9c9e-cdbd-4b61-9763-1df835081f93", "knowledge_base_id": "468bdeb9-67f6-4211-98b6-7919ccde7bda", "deleted_at": null},
+      "lifecycle": {"http": 404, "code": "not_found"}
+    },
+    {
+      "t": "after",
+      "native": {"http": 200, "parse_status": "processing", "id": "6cbe9c9e-cdbd-4b61-9763-1df835081f93", "knowledge_base_id": "468bdeb9-67f6-4211-98b6-7919ccde7bda", "deleted_at": null},
+      "lifecycle": {"http": 404, "code": "not_found"}
+    }
+  ],
+  "conclusion": "Native document is present throughout; lifecycle detail 404 means missing governance record, not missing native document. UI incorrectly mapped processing/pending to not found."
+}

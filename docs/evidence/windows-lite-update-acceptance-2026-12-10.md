@@ -81,7 +81,7 @@
 - 安装后文件哈希与候选 manifest 全部一致：LanRAG Lite.exe、LanRAG Desktop.exe、extension-host.exe、model-supervisor.exe、resources/web/index.html、resources/web/config.js、resources/REVISION。
 - 服务：core_http=200；host_ready=200；served_index_hash=0468F2E535BAE842D77F6345CC8315978836C7E2850D488D51CCCFFC3949199F，与安装文件一致。
 - profile 复核：quick_check=ok，library_count=12，total_rows=70，acceptance_total=43；active_rows=56、deleted_rows=14 为既有软删记录，不是升级删减。
-- 当前启动进程：LanRAG Lite.exe 16596 -> LanRAG Desktop.exe 21240 -> extension-host.exe 31200 / model-supervisor.exe 25144（路径均为 C:/Users/ybochuan/AppData/Local/Programs/LanRAG Lite）。另外 PID 14284 的 extension-host 属于 OpenAI.Codex 插件，不是 LanRAG。
+- 当前启动进程：LanRAG Lite.exe 16596 -> LanRAG Desktop.exe 21240 -> extension-host.exe 31200 / model-supervisor.exe 25144（路径均为 %LOCALAPPDATA%/Programs/LanRAG Lite）。另外 PID 14284 的 extension-host 属于 OpenAI.Codex 插件，不是 LanRAG。
 
 ![安装版最终界面](windows-lite-a02a343cb-installed.png)
 
@@ -111,11 +111,11 @@
 
 ## 6. 观察到的异常与限制
 
-1. 单篇重解析成功后点击“重新载入”，详情曾短暂显示 t-alert--error“文档不存在或已不在当前知识库中”；同时数据库同一 id 仍存在且 parse_status 已转 processing。该现象为观察到的瞬态，不作为重解析成功/失败结论；本轮以 POST 次数、原 ID 保留、无新建/无切库作为通过依据。
+1. 单篇重解析成功后点击“重新载入”，详情曾短暂显示 t-alert--error“文档不存在或已不在当前知识库中”。已复现并定位：原生文档始终存在且 parse_status 为 processing，但治理记录查询返回 404，前端把“治理记录缺失”映射成了“文档不存在”。修复见 [windows-lite-reparse-refresh-2026-12-10.md](windows-lite-reparse-refresh-2026-12-10.md)；POST 次数、原 ID 保留、无新建/无切库仍为原验收依据。
 2. 原生 WebView2 无 CDP 入口：原生交互通过 UIA RawView 语义树 + InvokePattern/ExpandCollapsePattern + 截图执行；同源 Chrome 的 B 级结果仅用于登录页/深色主题等 WebView2 难以程序化验证的视觉项。
 3. 模型并发隔离的原生证据是“各卡状态独立、可分别启停”；精确的“在途交叉启停”由 C 级组件测试覆盖，不能写作原生通过。
 4. 深色主题只验证了平台/登录页的同源构建（B），未修改 Windows 系统主题复验原生 WebView2 深色。
-5. 前端全量 npm test 的 3 个失败是环境基线（Git for Windows usr/bin shells 缺失），本轮未新增失败；定向测试与构建均通过。
+5. 前端全量 npm test 在 Git for Windows 的 usr/bin 前置 PATH 后：2845 项中 2842 通过、0 失败、3 跳过；原 3 个 POSIX shell 用例定向补跑 12/12 通过。定向测试、type-check、六语审计与 build 均通过。
 
 ## 7. 回滚路径
 
@@ -133,6 +133,7 @@
 - 关联/业务族：windows-lite-a02a343cb-relation-records.png、windows-lite-a02a343cb-relation-detail.png、windows-lite-a02a343cb-family-create-dialog.png、windows-lite-a02a343cb-family-draft-guard.png、windows-lite-a02a343cb-business-create-relation.png、windows-lite-a02a343cb-business-draft-guard.png
 - 模型/重解析：windows-lite-a02a343cb-model-isolation-wide.png、windows-lite-a02a343cb-model-all-stopped.png、windows-lite-a02a343cb-uia-model-stopped.txt、windows-lite-a02a343cb-reparse-detail.png、windows-lite-a02a343cb-reparse-confirm.png、windows-lite-a02a343cb-reparse-result.png
 - 治理/图标：windows-lite-a02a343cb-governance-settings.png、windows-lite-a02a343cb-uia-governance.txt、windows-lite-a02a343cb-icon.png
+- 脱敏：21 张原生截图裁掉左侧 117 px、顶部 25 px，深色侧栏截图另裁掉底部 55 px 账号区；5 个 UIA TXT 的测试账号标签替换为 `[redacted user]` / `[redacted account]`；证据文档本机路径改为 `%LOCALAPPDATA%`。
 
 ## 9. 重解析请求证据（core.log 摘录）
 
