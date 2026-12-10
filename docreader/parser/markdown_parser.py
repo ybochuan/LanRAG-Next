@@ -16,7 +16,7 @@ import logging
 import os
 import re
 import uuid
-from typing import Dict, List, Match, Optional, Tuple
+from typing import Callable, Dict, List, Match, Optional, Tuple
 
 from docreader.models.document import Document
 from docreader.parser.base_parser import BaseParser
@@ -34,6 +34,99 @@ _ESCAPE_OR_PIPE = re.compile(r"\\.|\|", re.DOTALL)
 # Looser than ``_SEPARATOR_CELL``: any non-empty run of ``:``/``-`` qualifies.
 _ALIGNMENT_CELL = re.compile(r"^[:-]+$")
 _CODE_FENCE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)$")
+
+_BLOCK_QUOTE_MARKER = re.compile(r" {0,3}>[ \t]?")
+# shortcut: explicit ATX and paragraph-interrupting list markers, use a
+# source-position-aware Markdown parser if broader block handling is needed.
+_INLINE_BLOCK_START = re.compile(
+    r"^ {0,3}(?:>[ \t]{0,4})*"
+    r"(?:(?P<heading>#{1,6}(?=[ \t]|\r?$)[^\n]*)|(?:[-+*]|1[.)])[ \t]+(?=\S))",
+    re.MULTILINE,
+)
+
+
+def _transform_outside_fences(content: str, transform: Callable[[str], str]) -> str:
+    """Transform prose while leaving fenced code and its line endings intact."""
+    out: List[str] = []
+    pending: List[str] = []
+    fence: Optional[str] = None
+    fence_depth = 0
+
+    def flush_pending() -> None:
+        if pending:
+            out.append(transform("\n".join(pending)))
+            pending.clear()
+
+    for line in content.split("\n"):
+        prefix_end = 0
+        quote_depth = 0
+        while quote := _BLOCK_QUOTE_MARKER.match(line, prefix_end):
+            prefix_end = quote.end()
+            quote_depth += 1
+        marker = _CODE_FENCE.fullmatch(line[prefix_end:].removesuffix("\r"))
+
+        # An unclosed fence ends when its block quote ends.
+        if fence is not None and quote_depth < fence_depth:
+            fence = None
+        if fence is not None:
+            out.append(line)
+            if (
+                quote_depth == fence_depth
+                and marker
+                and marker[1][0] == fence[0]
+                and len(marker[1]) >= len(fence)
+                and not marker[2].strip(" \t")
+            ):
+                fence = None
+        elif marker and (marker[1][0] != "`" or "`" not in marker[2]):
+            flush_pending()
+            fence = marker[1]
+            fence_depth = quote_depth
+            out.append(line)
+        else:
+            pending.append(line)
+    flush_pending()
+    return "\n".join(out)
+
+
+def _inline_code_spans(content: str) -> list[tuple[int, int]]:
+    """Find paired backtick runs without rescanning unmatched suffixes."""
+    tokens = list(re.finditer(r"`+|\n[ \t\r]*\n", content))
+    boundaries = []
+    for block in _INLINE_BLOCK_START.finditer(content):
+        boundaries.append(block.start())
+        if block["heading"] is not None:
+            boundaries.append(block.end())  # A heading has its own inline content.
+
+    following: dict[int, int] = {}
+    closers: dict[int, int] = {}
+    for i in range(len(tokens) - 1, -1, -1):
+        token = tokens[i]
+        while boundaries and boundaries[-1] > token.start():
+            following.clear()
+            boundaries.pop()
+        if token[0].startswith("\n"):
+            following.clear()  # Inline code cannot cross a blank paragraph.
+            continue
+        start = token.start()
+        while start > 0 and content[start - 1] == "\\":
+            start -= 1
+        # Outside code, an odd backslash run escapes the first backtick.
+        length = len(token[0]) - (token.start() - start) % 2
+        if length in following:
+            closers[i] = following[length]
+        following[len(token[0])] = i
+
+    spans: list[tuple[int, int]] = []
+    i = 0
+    while i < len(tokens):
+        closing = closers.get(i)
+        if closing is None:
+            i += 1
+        else:
+            spans.append((tokens[i].start(), tokens[closing].end()))
+            i = closing + 1
+    return spans
 
 
 class MarkdownTableUtil:
@@ -307,10 +400,10 @@ class MarkdownImageUtil:
     def __init__(self):
         # Pattern to match base64 embedded images
         # Captures: (1) alt text, (2) image format, (3) base64 data
-        # Alt text uses .*? (non-greedy) to allow literal ] (e.g. Windows paths).
+        # Stop at a prior inline/reference image's destination, not a literal ] in alt text.
         # MIME subtype uses [^;]+ to handle types with hyphens like x-emf.
         self.b64_pattern = re.compile(
-            r"!\[(.*?)\]\(data:image/([^;]+);base64,([^\)]+)\)"
+            r"!\[((?:\\[^\n]|[^]\\\n]|\](?![\[(]))*)\]\(data:image/([^;]+);base64,([^\)]+)\)"
         )
         # Pattern to match regular image syntax (alt text allows ])
         self.image_pattern = re.compile(r"!\[(.*?)\]\(([^)]+)\)")
@@ -393,6 +486,9 @@ class MarkdownImageUtil:
             >>> print(len(images))
             1
         """
+        if "data:image/" not in content:
+            return content, {}
+
         # Dictionary mapping generated file paths to binary image data
         images: Dict[str, bytes] = {}
 
@@ -421,7 +517,30 @@ class MarkdownImageUtil:
             # Replace base64 data with file path reference
             return f"![{title}]({image_path})"
 
-        text = self.b64_pattern.sub(repl, content)
+        def extract_prose(prose: str) -> str:
+            spans = iter(_inline_code_spans(prose))
+            span = next(spans, None)
+
+            def replace_image(match: Match[str]) -> str:
+                nonlocal span
+                escapes = 0
+                index = match.start() - 1
+                while index >= 0 and match.string[index] == "\\":
+                    escapes += 1
+                    index -= 1
+                if escapes % 2:
+                    # An odd backslash run escapes the marker, so Markdown
+                    # renders text here rather than an image.
+                    return match.group(0)
+                while span is not None and span[1] <= match.start():
+                    span = next(spans, None)
+                if span is not None and span[0] <= match.start() < span[1]:
+                    return match.group(0)
+                return repl(match)
+
+            return self.b64_pattern.sub(replace_image, prose)
+
+        text = _transform_outside_fences(content, extract_prose)
         logger.debug(f"Extracted {len(images)} base64 images from markdown")
         return text, images
 
