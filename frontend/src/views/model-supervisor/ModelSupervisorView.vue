@@ -165,24 +165,28 @@
             <t-form-item :label="$t('workbench.supervisor.taskLabel')" name="task_type">
               <t-select v-model="form.task_type" :options="taskTypeOptions" />
             </t-form-item>
-            <t-form-item :label="$t('workbench.supervisor.portLabel')" name="port">
+            <t-form-item :label="$t('workbench.supervisor.portLabel')" name="port" class="field-port">
               <t-input-number v-model="form.port" :min="1" :max="65535" />
             </t-form-item>
             <t-form-item :label="$t('workbench.supervisor.gpuSettings')" name="gpu_layers" class="field-gpu">
               <div class="gpu-row">
-                <t-switch v-model="form.use_gpu" :aria-label="$t('workbench.supervisor.useGPU')" />
-                <span class="gpu-label">{{ $t('workbench.supervisor.useGPU') }}</span>
-                <t-input-number v-model="form.gpu_layers" :min="0" :max="1024" :disabled="!form.use_gpu" :placeholder="$t('workbench.supervisor.leaveEmptyAll')" class="gpu-layers" :aria-label="$t('workbench.supervisor.gpuLayers')" />
-                <span class="gpu-label">{{ $t('workbench.supervisor.layers') }}</span>
+                <div class="gpu-toggle">
+                  <t-switch v-model="form.use_gpu" :aria-label="$t('workbench.supervisor.useGPU')" />
+                  <span class="gpu-label">{{ $t('workbench.supervisor.useGPU') }}</span>
+                </div>
+                <div class="gpu-limit">
+                  <t-input-number v-model="form.gpu_layers" :min="0" :max="1024" :disabled="!form.use_gpu" :placeholder="$t('workbench.supervisor.leaveEmptyAll')" class="gpu-layers" :aria-label="$t('workbench.supervisor.gpuLayers')" />
+                  <span class="gpu-label">{{ $t('workbench.supervisor.layers') }}</span>
+                </div>
               </div>
             </t-form-item>
-          </div>
-          <div class="form-actions">
-            <t-button theme="primary" type="submit" :loading="busy" :disabled="desktop ? (!selectedModelPath || (form.task_type === 'asr' && !selectedMMProjPath)) : !catalogData?.models.length">{{ $t('workbench.supervisor.startAction') }}</t-button>
           </div>
           <p class="hint">
             {{ $t('workbench.supervisor.layersHint') }}
           </p>
+          <div class="form-actions">
+            <t-button theme="primary" type="submit" :loading="busy" :disabled="desktop ? (!selectedModelPath || (form.task_type === 'asr' && !selectedMMProjPath)) : !catalogData?.models.length">{{ $t('workbench.supervisor.startAction') }}</t-button>
+          </div>
         </t-form>
         <t-alert v-if="formError" theme="error">{{ formError }}</t-alert>
       </section>
@@ -731,15 +735,17 @@ statusTimer = setInterval(() => void refreshStatuses(), STATUS_POLL_MS)
 .add-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 12px; }
 .add-head h2 { margin: 0; }
 .warn { color: var(--td-error-color); }
-.add-form { margin-top: 16px; }
+.add-form { margin-top: 16px; max-inline-size: 860px; }
 /* Native WeKnora forms: t-form-item supplies the label, the grid only positions fields. */
 .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 16px 20px; align-items: start; }
 .form-grid .t-form-item { min-width: 0; margin-bottom: 0; }
 .model-picker { min-width: 0; max-width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.field-port :deep(.t-input-number) { width: 100%; }
 .field-gpu { grid-column: 1 / -1; }
-.gpu-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
-.gpu-row .gpu-layers { flex: 0 1 200px; min-width: min(100%, 180px); max-width: 100%; }
+.gpu-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; min-width: 0; }
+.gpu-toggle, .gpu-limit { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.gpu-limit .gpu-layers { flex: 0 1 200px; min-width: min(100%, 180px); max-width: 100%; }
 .gpu-label { overflow-wrap: anywhere; color: var(--td-text-color-secondary); font-size: var(--td-font-size-body-medium); }
-.form-actions { display: flex; justify-content: flex-end; margin-top: 16px; }
+.form-actions { display: flex; justify-content: flex-end; margin-top: 12px; }
 .add-form .hint { margin: 12px 0 0; }
 </style>

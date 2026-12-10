@@ -1116,14 +1116,14 @@ test('document list uses WeKnora text colour and shows all documents in a scroll
   assert.ok(!template.includes('加载更多文档'), 'the list must not use a manual load-more button')
   assert.ok(file.includes('.document-list-scroll {'), 'the list must use the native scroll container')
   assert.ok(file.includes('overflow-y:auto;'), 'the list must scroll vertically inside the page')
-  assert.ok(file.includes('grid-template-columns:minmax(0,1fr) 100px minmax(180px,24%) 110px;'), 'document rows must use the native grid columns')
+  assert.match(file, /\.document-table thead tr,\s*\.document-table tbody tr\.document-row,\s*\.attachment-child \{[^}]*grid-template-columns:var\(--document-grid-columns\);/, 'the header, document rows, and attachment rows must share grid columns')
   assert.ok(file.includes('@container (max-width:720px)'), 'the list must collapse secondary columns like the native list')
 })
 
 test('document and cleanup lists use compact row density', () => {
   const file = readFileSync(new URL('./LifecycleView.vue', import.meta.url), 'utf8')
-  assert.match(file, /\.document-table tbody tr\.document-row \{[\s\S]*?min-height:44px;[\s\S]*?padding:6px 8px;/, 'document rows must use the compact native density')
-  assert.match(file, /\.attachment-child \{[\s\S]*?padding:6px 8px 6px 44px;/, 'attachment rows must use the compact density')
+  assert.match(file, /\.document-table tbody tr\.document-row \{[^}]*min-height:44px;[^}]*padding-block:6px;/, 'document rows must use the compact native density')
+  assert.match(file, /\.attachment-child \{[^}]*padding-block:6px;/, 'attachment rows must use the compact density')
   assert.match(file, /\.cleanup-table tbody tr\.cleanup-row \{[\s\S]*?min-height:44px;[\s\S]*?padding:6px 8px;/, 'cleanup rows must use the compact native density')
   assert.match(file, /\.cleanup-table \.cleanup-actions \{[\s\S]*?flex-wrap:nowrap;/, 'cleanup actions must stay on one line')
 })

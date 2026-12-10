@@ -12,7 +12,7 @@
         <t-tag size="small" variant="light" :theme="governance?.state === 'active' ? 'success' : 'default'">
           {{ governance?.state ? $t('workbench.states.' + governance.state) : $t(governancePending ? 'common.loading' : 'knowledgeBase.tagGovernanceUnverified') }}
         </t-tag>
-        <span v-if="governance?.state">{{ $t(governance.inherited ? 'knowledgeBase.tagGovernanceFromParent' : 'knowledgeBase.tagGovernanceFromRecord') }}</span>
+        <span v-if="governance?.state && governance.inherited">{{ $t('knowledgeBase.tagGovernanceFromParent') }}</span>
         <t-tag v-for="tag in ordinaryTags" :key="tag.id" size="small" variant="outline" :title="tag.name">{{ tag.name }}</t-tag>
       </template>
     </div>

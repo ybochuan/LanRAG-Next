@@ -33,3 +33,11 @@ test('resource figures and long paths wrap instead of displacing actions', () =>
     assert.equal(declaration(selector, 'overflow-wrap'), 'anywhere', selector)
   }
 })
+
+test('the start action aligns to the bounded form and the GPU hints stay by their fields', () => {
+  assert.equal(declaration('.add-form', 'max-inline-size'), '860px')
+  assert.equal(declaration('.form-actions', 'justify-content'), 'flex-end')
+  assert.equal(declaration('.field-port :deep(.t-input-number)', 'width'), '100%')
+  assert.match(source, /class="gpu-toggle"[^]*?<t-switch[^]*?class="gpu-limit"[^]*?v-model="form.gpu_layers"/)
+  assert.match(source, /workbench\.supervisor\.layersHint[^]*?class="form-actions"[^]*?type="submit"/)
+})

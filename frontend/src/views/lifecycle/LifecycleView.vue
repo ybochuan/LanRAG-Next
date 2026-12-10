@@ -158,11 +158,11 @@
            <span v-if="group.count" class="attachment-count">{{ $t('workbench.list.attachmentCount',{n:group.count}) }}</span>
           </div>
            <div class="document-compact-meta">
-            <t-tag class="compact-state" variant="light" size="small" :theme="stateTagTheme(rowLifecycle(group.parent))">{{ governanceLabel(rowLifecycle(group.parent)) }}</t-tag>
+            <t-tag class="compact-state document-state-tag" variant="light" size="small" :theme="stateTagTheme(rowLifecycle(group.parent))">{{ governanceLabel(rowLifecycle(group.parent)) }}</t-tag>
             <span class="compact-effective">{{ $t('workbench.list.colEffectiveUntil') }} {{ day(group.parent.annotations.effective_until) }}</span>
            </div>
           </td>
-          <td class="document-secondary document-state"><t-tag variant="light" size="small" :theme="stateTagTheme(rowLifecycle(group.parent))">{{ governanceLabel(rowLifecycle(group.parent)) }}</t-tag></td>
+          <td class="document-secondary document-state"><t-tag class="document-state-tag" variant="light" size="small" :theme="stateTagTheme(rowLifecycle(group.parent))">{{ governanceLabel(rowLifecycle(group.parent)) }}</t-tag></td>
           <td class="document-secondary document-family">{{ group.parent.business_family?.label || $t('workbench.list.unassigned') }}</td>
           <td class="document-secondary document-effective" :title="date(group.parent.annotations.effective_until)">{{ day(group.parent.annotations.effective_until) }}</td>
          </tr>
@@ -181,12 +181,12 @@
                 </div>
                 <small v-if="child.annex_original && child.annex_original !== child.title" class="attachment-original">{{ $t('workbench.list.originalFile',{name:child.annex_original}) }}</small>
                 <div class="document-compact-meta">
-                 <t-tag class="compact-state" variant="light" size="small" :theme="stateTagTheme(rowLifecycle(child))">{{ governanceLabel(rowLifecycle(child)) }}</t-tag>
+                 <t-tag class="compact-state document-state-tag" variant="light" size="small" :theme="stateTagTheme(rowLifecycle(child))">{{ governanceLabel(rowLifecycle(child)) }}</t-tag>
                  <span class="compact-effective">{{ $t('workbench.list.colEffectiveUntil') }} {{ day(child.annotations.effective_until) }}</span>
                 </div>
                </div>
               </div>
-              <div class="attachment-child-state"><t-tag variant="light" size="small" :theme="stateTagTheme(rowLifecycle(child))">{{ governanceLabel(rowLifecycle(child)) }}</t-tag></div>
+              <div class="attachment-child-state"><t-tag class="document-state-tag" variant="light" size="small" :theme="stateTagTheme(rowLifecycle(child))">{{ governanceLabel(rowLifecycle(child)) }}</t-tag></div>
               <div class="attachment-child-family">{{ child.business_family?.label || $t('workbench.list.unassigned') }}</div>
               <div class="attachment-child-effective" :title="date(child.annotations.effective_until)">{{ day(child.annotations.effective_until) }}</div>
              </div>
@@ -1615,19 +1615,18 @@ onBeforeUnmount(()=>{workbenchMounted=false;clearTimeout(searchTimer);attachment
 .feedback-tabs button.selected, .governance-tabs button.selected { color:var(--td-brand-color); border-bottom-color:var(--td-brand-color); font-weight:600; }
 .governance-tabs { flex-wrap:wrap; flex:none; overflow:visible; }
 .governance-tabs button:focus-visible { outline:2px solid var(--td-brand-color); outline-offset:-2px; }
-.document-title-row { display:flex; align-items:center; flex-wrap:wrap; gap:8px; min-width:0; }
+.document-title-row { display:flex; align-items:center; flex-wrap:wrap; gap:var(--document-title-gap); min-width:0; }
 .document-title-row .document-link { flex:1 1 auto; width:auto; min-width:0; }
 .annex-tag { flex:none; margin-left:0; }
-.tree-toggle { flex:none; width:24px; min-width:24px; height:24px; padding:0; color:var(--td-text-color-secondary); }
-.tree-toggle-spacer { flex:none; width:24px; height:24px; }
+.tree-toggle { flex:none; width:var(--document-tree-control); min-width:var(--document-tree-control); height:24px; padding:0; color:var(--td-text-color-secondary); }
+.tree-toggle-spacer { flex:none; width:var(--document-tree-control); height:24px; }
 .attachment-count { flex:none; color:var(--td-text-color-placeholder); font-size:var(--td-font-size-body-small); white-space:nowrap; }
 .attachment-expand-cell { padding:0; border-top:0; }
 .attachment-expand-body { display:grid; grid-template-rows:1fr; opacity:1; transition:grid-template-rows var(--app-motion-base) ease, opacity var(--app-motion-base) ease; }
 .attachment-expand-body.is-collapsed { grid-template-rows:0fr; opacity:0; }
 .attachment-expand-inner { min-height:0; overflow:hidden; }
-.attachment-child { display:grid; grid-template-columns:minmax(0,1fr) 120px 160px 120px; align-items:center; gap:12px; padding:10px 16px 10px 44px; border-top:1px solid var(--td-component-stroke); background:var(--td-bg-color-container); }
 .attachment-child.is-search-hit { background:var(--td-brand-color-1); }
-.attachment-child-title { display:flex; align-items:flex-start; gap:8px; min-width:0; color:var(--td-text-color-secondary); }
+.attachment-child-title { padding-inline-start:var(--document-title-inset); display:flex; align-items:flex-start; gap:8px; min-width:0; color:var(--td-text-color-secondary); }
 .attachment-child-main { flex:1; min-width:0; }
 .attachment-child-heading { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
 .attachment-child-heading .document-link { flex:0 1 auto; width:auto; font-weight:500; }
@@ -1729,8 +1728,7 @@ onBeforeUnmount(()=>{workbenchMounted=false;clearTimeout(searchTimer);attachment
  display:none;
 }
 @container (max-width:720px) {
-  .document-table thead tr,
-  .document-table tbody tr.document-row { grid-template-columns:minmax(0,1fr) 100px; }
+  .document-table { --document-responsive-columns:minmax(0,1fr) minmax(0,136px); }
   .document-table .document-family,
   .document-table .document-effective { display:none; }
   .document-compact-meta {
@@ -1743,7 +1741,6 @@ onBeforeUnmount(()=>{workbenchMounted=false;clearTimeout(searchTimer);attachment
     font-size:var(--td-font-size-body-small);
   }
   .document-compact-meta .compact-state { display:none; }
-  .attachment-child { grid-template-columns:minmax(0,1fr) 100px; }
   .attachment-child-family,.attachment-child-effective { display:none; }
   .cleanup-table thead tr,
   .cleanup-table tbody tr.cleanup-row { grid-template-columns:40px minmax(0,1fr) 160px 90px 240px; }
@@ -1751,11 +1748,9 @@ onBeforeUnmount(()=>{workbenchMounted=false;clearTimeout(searchTimer);attachment
   .cleanup-compact-meta { display:flex; }
 }
 @container (max-width:560px) {
-  .document-table thead tr,
-  .document-table tbody tr.document-row { grid-template-columns:minmax(0,1fr); }
+  .document-table { --document-responsive-columns:minmax(0,1fr); }
   .document-table .document-state { display:none; }
   .document-compact-meta .compact-state { display:inline-flex; }
-  .attachment-child { grid-template-columns:minmax(0,1fr); padding:10px 12px 10px 28px; }
   .attachment-child-state { display:none; }
   .cleanup-table thead tr,
   .cleanup-table tbody tr.cleanup-row { grid-template-columns:40px minmax(0,1fr) 240px; }
@@ -2114,6 +2109,11 @@ td:first-child {
   background:transparent;
 }
 .document-table {
+  --document-grid-columns:var(--document-responsive-columns, minmax(0,1fr) minmax(0,160px) clamp(112px,17%,200px) 110px);
+  --document-grid-inset:8px;
+  --document-tree-control:24px;
+  --document-title-gap:8px;
+  --document-title-inset:calc(var(--document-tree-control) + var(--document-title-gap));
   display:block;
   width:100%;
   border-collapse:separate;
@@ -2132,15 +2132,19 @@ td:first-child {
   background:var(--td-bg-color-container);
   border-bottom:1px solid var(--td-component-stroke);
 }
-.document-table thead tr {
+.document-table thead tr,
+.document-table tbody tr.document-row,
+.attachment-child {
   display:grid;
-  grid-template-columns:minmax(0,1fr) 100px minmax(180px,24%) 110px;
+  box-sizing:border-box;
+  width:100%;
+  grid-template-columns:var(--document-grid-columns);
   align-items:center;
   column-gap:12px;
-  width:100%;
-  min-height:40px;
-  padding:0 8px;
+  padding-inline:var(--document-grid-inset);
 }
+.document-table thead tr { min-height:40px; }
+.document-table th:first-child { padding-inline-start:var(--document-title-inset); }
 .document-table th {
   display:block;
   position:static;
@@ -2156,13 +2160,8 @@ td:first-child {
   padding:2px 0 18px;
 }
 .document-table tbody tr.document-row {
-  display:grid;
-  box-sizing:border-box;
-  grid-template-columns:minmax(0,1fr) 100px minmax(180px,24%) 110px;
-  align-items:center;
-  column-gap:12px;
   min-height:44px;
-  padding:6px 8px;
+  padding-block:6px;
   border-radius:var(--td-radius-medium);
   transition:background-color var(--app-motion-base) ease;
 }
@@ -2186,8 +2185,21 @@ td:first-child {
   color:var(--td-text-color-secondary);
   font-size:var(--td-font-size-body-small);
 }
+.document-state-tag {
+  box-sizing:border-box;
+  max-width:100%;
+  height:auto;
+  min-height:20px;
+  padding-block:2px;
+  line-height:1.4;
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
+.document-state-tag > :deep(span) { min-width:0; }
 .document-table .document-family,
-.document-table .document-effective {
+.document-table .document-effective,
+.attachment-child-family,
+.attachment-child-effective {
   overflow:hidden;
   text-overflow:ellipsis;
   white-space:nowrap;
@@ -2205,7 +2217,7 @@ td:first-child {
 }
 .document-table tbody tr.attachment-expand-row {
   display:block;
-  padding:0 8px;
+  padding:0;
 }
 .document-table td.attachment-expand-cell {
   padding:0;
@@ -2219,8 +2231,7 @@ td:first-child {
   border-top:0;
 }
 .attachment-child {
-  grid-template-columns:minmax(0,1fr) 100px minmax(180px,24%) 110px;
-  padding:6px 8px 6px 44px;
+  padding-block:6px;
   border-top:1px solid var(--td-component-stroke);
   background:transparent;
   transition:background-color var(--app-motion-base) ease;

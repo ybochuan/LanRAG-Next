@@ -80,9 +80,10 @@
                         @mouseleave="mouseleaveMenu(item.path)" :data-guide="`nav-${item.path}`"
                         :class="['menu_item', item.childrenPath && item.childrenPath == currentpath ? 'menu_item_c_active' : isMenuItemActive(item.path) ? 'menu_item_active' : '']">
                         <div class="menu_item-box">
-                            <div class="menu_icon" :class="`menu_icon--${item.icon}`">
-                                <img class="icon"
-                                    :src="getImgSrc(item.icon == 'zhishiku' ? knowledgeIcon : item.icon == 'agent' ? agentIcon : item.icon == 'artifact' ? artifactIcon : item.icon == 'document' ? documentIcon : item.icon == 'automation' ? automationIcon : item.icon == 'model' ? modelIcon : item.icon == 'toolbox' ? toolboxIcon : item.icon == 'organization' ? organizationIcon : item.icon == 'logout' ? logoutIcon : item.icon == 'setting' ? settingIcon : prefixIcon)"
+                            <div class="menu_icon" :class="[`menu_icon--${item.icon}`, { 'menu_icon--feature': featureMenuIcons[item.icon] }]">
+                                <component v-if="featureMenuIcons[item.icon]" :is="featureMenuIcons[item.icon]" class="icon" size="18px" aria-hidden="true" />
+                                <img v-else class="icon"
+                                    :src="getImgSrc(item.icon == 'zhishiku' ? knowledgeIcon : item.icon == 'agent' ? agentIcon : item.icon == 'artifact' ? artifactIcon : item.icon == 'automation' ? automationIcon : item.icon == 'toolbox' ? toolboxIcon : item.icon == 'organization' ? organizationIcon : item.icon == 'logout' ? logoutIcon : item.icon == 'setting' ? settingIcon : prefixIcon)"
                                     alt="">
                             </div>
                             <template v-if="!sidebarCollapsed">
@@ -272,6 +273,8 @@ import { useCommandPaletteStore } from '@/stores/commandPalette';
 import { useAssistantStore } from '@/stores/assistant';
 import AssistantButton from '@/components/assistant/AssistantButton.vue';
 import { MessagePlugin, DialogPlugin, Icon as TIcon } from "tdesign-vue-next";
+import { BookOpenIcon, CpuIcon, TaskCheckedIcon } from "tdesign-icons-vue-next";
+import type { Component } from "vue";
 import UserMenu from '@/components/UserMenu.vue';
 import TenantSelector from '@/components/TenantSelector.vue';
 import { useI18n } from 'vue-i18n';
@@ -464,6 +467,8 @@ const isMenuItemActive = (itemPath: string): boolean => {
             return currentRoute === 'automationList';
         case 'organizations':
             return currentRoute === 'organizationList';
+        case 'reader':
+            return currentRoute === 'document-reader';
         case 'creatChat':
             return currentRoute === 'kbCreatChat' || currentRoute === 'globalCreatChat';
         case 'settings':
@@ -490,6 +495,11 @@ const getIconActiveState = (itemPath: string) => {
 };
 
 // 分离上下两部分菜单（使用 visibleMenuArr 以便 lite 模式过滤 logout）
+const featureMenuIcons: Partial<Record<string, Component>> = {
+    'book-open': BookOpenIcon,
+    'task-checked': TaskCheckedIcon,
+    'cpu': CpuIcon,
+};
 const TOP_MENU_PATHS = new Set(['creatChat', 'knowledge-bases', 'reader', 'documents', 'model-supervisor', 'artifacts', 'agents', 'automations', 'toolbox', 'organizations']);
 
 const topMenuItems = computed<MenuItem[]>(() => {
@@ -1159,10 +1169,8 @@ let logoutIcon = ref('logout.svg');
 let settingIcon = ref('setting.svg');
 let agentIcon = ref('agent.svg');
 let artifactIcon = ref('artifact.svg');
-let documentIcon = ref('document.svg');
 let toolboxIcon = ref('toolbox.svg');
 let automationIcon = ref('automation.svg');
-let modelIcon = ref('model.svg');
 let organizationIcon = ref('organization.svg');
 let pathPrefix = ref(route.name)
 const getIcon = (path: string) => {
@@ -1182,9 +1190,6 @@ const getIcon = (path: string) => {
 
     // 产物图标：只在产物页面显示绿色
     artifactIcon.value = artifactsActiveState ? 'artifact-green.svg' : 'artifact.svg';
-
-    // 文档工作台图标：只在文档工作台显示绿色（与产物分开，避免同时高亮）
-    documentIcon.value = route.name === 'documents' ? 'document-green.svg' : 'document.svg';
 
     toolboxIcon.value = route.name === 'toolbox' ? 'toolbox-green.svg' : 'toolbox.svg';
     automationIcon.value = route.name === 'automationList' ? 'automation-green.svg' : 'automation.svg';
@@ -1549,6 +1554,10 @@ const resizeSidebar = (delta: number, keyboard: boolean) => {
         height: var(--sidebar-icon-size);
         margin-right: var(--sidebar-icon-gap);
         color: var(--td-text-color-secondary);
+
+        &.menu_icon--feature {
+            color: var(--td-text-color-primary);
+        }
 
         .icon {
             width: 18px;

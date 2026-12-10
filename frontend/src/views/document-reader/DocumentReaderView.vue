@@ -2,7 +2,10 @@
   <section ref="root" class="section reader-page" aria-labelledby="reader-title">
     <header class="section-header">
       <div class="section-header__top">
-        <h2 id="reader-title">{{ $t('reader.title') }}</h2>
+        <h2 id="reader-title">
+          <BookOpenIcon class="page-icon" size="20px" aria-hidden="true" />
+          {{ $t('reader.title') }}
+        </h2>
         <t-button v-if="canReturnToSource" variant="outline" @click="router.back()">{{ $t('reader.returnSource') }}</t-button>
         <t-button v-else variant="outline" @click="returnToWorkbench">{{ $t('reader.returnWorkbench') }}</t-button>
       </div>
@@ -167,6 +170,7 @@ import { useI18n } from 'vue-i18n'
 import { isPackagedDesktop } from '@/api/modelSupervisor'
 import { useRoute, useRouter } from 'vue-router'
 import { MessagePlugin } from 'tdesign-vue-next'
+import { BookOpenIcon } from 'tdesign-icons-vue-next'
 import PanelResizeHandle from '@/components/PanelResizeHandle.vue'
 import { downKnowledgeDetails, listKnowledgeFiles } from '@/api/knowledge-base'
 import { related } from '@/api/business'
@@ -584,7 +588,17 @@ async function download(doc: ReaderDocument, metadata: NativeReaderDocument) {
 .section-header { display: flex; flex-direction: column; gap: var(--td-comp-margin-xxs); }
 .section-header__top { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: var(--td-comp-margin-s); }
 h2, h3, p { margin: 0; }
-h2 { font-size: var(--td-font-size-title-large); }
+.section-header h2 {
+  font-size: var(--td-font-size-title-large);
+  font-weight: 600;
+  line-height: var(--td-line-height-title-large);
+  margin: 0;
+  color: var(--td-text-color-primary);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.page-icon { flex: none; }
 h3 { font-size: var(--td-font-size-title-medium); }
 .section-description { color: var(--td-text-color-secondary); font-size: var(--td-font-size-body-medium); }
 .reader-picker-card { flex: 0 0 auto; }
