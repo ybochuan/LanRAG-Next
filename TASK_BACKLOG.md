@@ -40,7 +40,7 @@ R-01 本轮增量通过 Windows 双进程 WAL 兼容测试及候选的 Shared �
 
 ## 联合路线图：工作台 v1.1 与架构治理 v3.1（2026-11-30）
 
-**2026-12-10 Windows Lite 应用图标接入。** 使用已确认的蓝橙环带小助手图标；Lite 启动器、桌面窗口、NSIS 安装器和卸载器接入同一套图标。源码补丁待本地应用；实际安装后开始菜单、任务栏和 Windows 应用列表仍待验，不变更用户数据。 [接入与验收步骤](docs/operations/Windows-Lite-Desktop.md#windows-lite-应用图标)
+**2026-12-10 Windows Lite 应用图标接入。** Lite 启动器、桌面窗口、NSIS 安装器和卸载器接入同一套蓝橙环带图标。光学比例更新已进入安装版 `b731e0dc7`，九档资源和快捷方式来源已核验，Windows 外壳显示待点验。 [接入说明](docs/operations/Windows-Lite-Desktop.md#windows-lite-应用图标) · [本轮证据](docs/evidence/windows-lite-six-ui-upgrade-2026-12-10.md)
 
 **2026-12-09 阅读中心与文档工作台 UI 整改完成，Windows 隔离候选已点验。** 阅读中心按扣除侧栏后的正文实宽在并排与单栏 A/B 间切换（进入 940、恢复 980，边界不抖动），窄窗保留当前文档、选中侧、固定版本与阅读位置；侧栏标题标明 `A · 文件名`，历史、附件与关联仍只读 A；打开按钮由图标改为带文字的 TDesign 主按钮；分隔条支持键盘与减少动态效果。工作台工具栏与原生知识库页对齐，选库、权限标签与跳原生库按组换行；组合标签筛选统一标题与控件高度、允许换行，长说明收进可聚焦帮助弹层，未应用修改有独立标记，超过 50 个条件改用警示条。前端定向 83 项、类型检查、六语审计 16 项与 Lite 构建均退出 0。Windows 隔离候选用 Chrome 做 39 项 DOM、尺寸、键盘与请求断言：1366/1280/1120/911 侧栏开关的布局与溢出、回滞释放、窄窗 A/B、侧栏归属、固定版本、长标题、工作台与原生页对照、标签应用与清空、第 2 页阅读返回均通过；候选复用 `9956d004` 构建的 Core 与未变的 Host，只替换本轮 Web，主库与安装目录未写。安装版未替换，原生 WebView2、真实 100%／150% 系统缩放与独立 Web／Docker 部署仍未验。 [证据](docs/evidence/windows-lite-reader-workbench-2026-12-09.md)
 
@@ -313,6 +313,13 @@ A 级原生 WebView2：侧栏字标 1000x720 窄窗无裁切；阅读中心历�
 修复：`frontend/src/views/lifecycle/LifecycleView.vue:1390-1398` 新增 `nativeParseStatus(scope,id)`；`LifecycleView.vue:1449-1457` 对 404 先读取原生 `parse_status`，`failed` 仍进入原生解析失败，`processing`/`pending` 显示新增 key `workbench.errors.nativeParseProcessing`，其余错误保持原映射。六个 locale 均补齐该 key；`frontend/src/views/lifecycle/component.test.ts` 新增 processing/pending 用例。修复前该用例 65/66 失败（actual=“文档不存在或已不在当前知识库中。”），修复后 66/66 通过；前端全量 npm test 在 Git for Windows usr/bin 前置 PATH 后 2845 项、2842 通过、0 失败、3 跳过；原 3 个 POSIX shell 用例定向 12/12；type-check、check-i18n 16/16、build 均通过。
 
 证据脱敏：33 个证据文件中，5 个 UIA TXT 的测试账号标签已替换，21 张原生截图裁掉左侧桌面区域，深色侧栏截图裁掉底部账号区，证据文档本机路径改为 `%LOCALAPPDATA%`；未发现密码、JWT、API key 或真实文档正文。本批只提交源码与前端构建产物，未重新生成/覆盖安装包，安装版仍为 `a02a343cb` 候选包，不含该 UI 修复；修复后原生 WebView2 视觉复验待下一次构建/升级补验。证据见[docs/evidence/windows-lite-reparse-refresh-2026-12-10.md](docs/evidence/windows-lite-reparse-refresh-2026-12-10.md)及[windows-lite-reparse-refresh-race-2026-12-10.json](docs/evidence/windows-lite-reparse-refresh-race-2026-12-10.json)。
+
+## Windows Lite 六项界面更新原位升级（2026-12-10）
+
+- **源码与本机部署已完成。** `sync/v0.9.1` 本地提交 `b731e0dc762af692ad7032302712fb941494155b` 含六项界面改动、测试和跟踪的 ICO／`.syso` 共 11 个文件。正式安装包 SHA-256 为 `523D2996BD63170F0EF21522BCB748FDD585EAD0F0BDFA36CD8DF69F9A110625`。从 `a02a343cb` 原位升级退出 `0`。回滚点位于 `tmp/ui-six-preupgrade-20261210`，含经过逐文件校验的程序目录、profile 和旧安装包。
+- **本机实测。** 经启动器启动四个组件。Core `/health` 与 Host `/readyz` 返回 `200`，Bridge 返回 `ok`，Core 实际提供的首页与安装文件一致。安装器执行期间 profile 保持逐文件一致，启动后数据库 `quick_check=ok`，12 个知识库、70 条文档记录和持久设置摘要与升级前一致。
+- **候选和资源证据。** 复用上一轮 166 项定向测试、2,846 项全量通过及 3 项跳过、类型检查和候选 Edge 结果。正式安装包及已安装的启动器、桌面 EXE、卸载器的九档图标均与 ICO 逐帧匹配。桌面、开始菜单快捷方式和应用列表图标来源已通过只读方式核对。
+- **待原生点验。** 新版 Windows Computer Use 在开始采集时由用户按 Esc 停止。阅读中心的标题和提示、侧栏和工作台、模型表单及原生选文件、Windows 外壳四处实际显示均未完成点验。 [安装、验证与回滚证据](docs/evidence/windows-lite-six-ui-upgrade-2026-12-10.md)
 
 ## 当前里程碑
 
