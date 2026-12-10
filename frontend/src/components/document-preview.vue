@@ -41,6 +41,7 @@ import {
   rangeForOffsets,
   scrollRectIntoContainer,
 } from '@/utils/sourceLocatorDom';
+import type { ReaderPositionSession } from '@/views/document-reader/readerResume';
 import { renderEpubPreview } from '@/utils/epubPreview';
 
 
@@ -73,6 +74,7 @@ const props = defineProps<{
   sourceMode?: boolean;
   /** Where to scroll and what to highlight once the file is rendered. */
   locate?: SourceLocateRequest | null;
+  readingPosition?: ReaderPositionSession;
 }>();
 
 export type SourceLocateResult = { found: boolean; precise: boolean; granularity?: string; reason?: string };
@@ -970,7 +972,7 @@ onUnmounted(() => {
 
     <!-- PDF -->
     <div v-else-if="previewType === 'pdf' && pdfData" class="preview-pdf preview-pdf--source">
-      <PdfSourceViewer :data="pdfData" :file-name="fileName" :locate="locate" @located="(r) => emit('located', r)" />
+      <PdfSourceViewer :data="pdfData" :file-name="fileName" :locate="locate" :reading-position="readingPosition" @located="(r) => emit('located', r)" />
     </div>
     <div v-else-if="previewType === 'pdf' && blobUrl" class="preview-pdf">
       <iframe ref="previewContent" tabindex="0" :title="fileName" :src="blobUrl" class="pdf-iframe" @load="onPreviewFrameLoad" />

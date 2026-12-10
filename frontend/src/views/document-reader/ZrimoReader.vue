@@ -110,7 +110,9 @@ import { READER_ZRIMO_MAX_BYTES } from './readerApi'
 import ZrimoNavigation from './ZrimoNavigation.vue'
 import { navigationKeys } from './zrimoNavigationLabels'
 
-const props = defineProps<{ blob: Blob; fileName: string; format?: string; fullscreenOwner: boolean }>()
+import type { ReaderPositionSession } from './readerResume'
+
+const props = defineProps<{ blob: Blob; fileName: string; format?: string; fullscreenOwner: boolean; readingPosition?: ReaderPositionSession }>()
 const emit = defineEmits<{ issue: [reason: 'fallback' | 'tooLarge' | 'encrypted']; ask: [location: string] }>()
 const root = ref<HTMLElement>()
 const viewport = ref<HTMLElement>()
@@ -320,6 +322,7 @@ async function setSpreadStart(page: number) {
   const count = ready.value?.pageCount ?? 0
   if (!count) return
   spreadStart.value = Math.max(0, Math.min(page, count - 1))
+  rememberPosition(spreadStart.value)
   await renderSpread()
 }
 
@@ -424,6 +427,34 @@ function fitToViewport() {
   if ((fit === 'width' || fit === 'page') && viewport.value?.clientHeight && viewport.value.clientWidth) viewer?.setFit(fit)
 }
 
+// A hidden narrow comparison pane has no usable scroll surface. Restore
+// once its own viewer is ready and visible, not when pane A is mounted.
+let positionStarted = false
+const positionSession = props.readingPosition
+
+function rememberPosition(index: number, current = ready.value) {
+  const unit = info.value?.unit
+  const surface = spread.value ? spreadViewport.value : viewport.value
+  if (positionStarted && !controller.signal.aborted && unit && current &&
+    surface?.clientWidth && surface.clientHeight && positionSession === props.readingPosition) {
+    positionSession?.remember({ unit, index, count: current.pageCount })
+  }
+}
+
+function fitAndResume() {
+  fitToViewport()
+  const current = ready.value
+  const unit = info.value?.unit
+  if (positionStarted || controller.signal.aborted || !unit || !current ||
+    !viewport.value?.clientWidth || !viewport.value.clientHeight) return
+  positionStarted = true
+  if (!positionSession || positionSession !== props.readingPosition) return
+  const index = positionSession.restore({ unit, index: current.pageIndex, count: current.pageCount })
+  if (index === undefined || index === current.pageIndex) return
+  if (unit === 'sheet') viewer?.setSheet(index)
+  else viewer?.goToPage(index)
+}
+
 watch(() => props.fullscreenOwner, owner => { if (!owner) closeFullscreen(false) })
 
 onMounted(async () => {
@@ -447,6 +478,7 @@ onMounted(async () => {
       viewer.on('statechange', value => {
         state.value = value
         if (info.value?.unit === 'sheet') activeSheet.value = value.pageIndex
+        if (value.status === 'ready' && !spread.value) rememberPosition(value.pageIndex, value)
       }),
       viewer.on('error', error => report(error.code)),
       viewer.on('searchchange', result => {
@@ -464,8 +496,8 @@ onMounted(async () => {
         canSearch.value = info.value.capabilities?.search === true
         await nextTick()
         if (!controller.signal.aborted) {
-          fitToViewport()
-          viewportResize = new ResizeObserver(fitToViewport)
+          fitAndResume()
+          viewportResize = new ResizeObserver(fitAndResume)
           viewportResize.observe(container)
         }
       }

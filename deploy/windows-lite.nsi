@@ -29,6 +29,9 @@ Var PurgeCheckBox
 Var PurgeKeepCheckBox
 Var PurgeKeepModelConfig
 Var PurgeDialog
+!define MUI_ICON "windows-lite-icon.ico"
+!define MUI_UNICON "windows-lite-icon.ico"
+
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
@@ -61,6 +64,7 @@ Section
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\LanRAG Lite" "DisplayName" "LanRAG Lite"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\LanRAG Lite" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\LanRAG Lite" "UninstallString" '"$INSTDIR\Uninstall.exe"'
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\LanRAG Lite" "DisplayIcon" "$INSTDIR\LanRAG Lite.exe,0"
   CreateShortcut "$SMPROGRAMS\LanRAG Lite.lnk" "$INSTDIR\LanRAG Lite.exe"
 SectionEnd
 

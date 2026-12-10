@@ -33,13 +33,13 @@
       </t-alert>
       <ZrimoReader v-else-if="useZrimo" :key="generation" :blob="result.blob"
         :file-name="result.metadata.file_name || title" :format="zrimoFormat(result.metadata)"
-        :fullscreen-owner="fullscreenOwner" @issue="renderIssue = $event" @ask="askSelection" />
+        :fullscreen-owner="fullscreenOwner" :reading-position="readingPosition" @issue="renderIssue = $event" @ask="askSelection" />
       <template v-else>
         <t-alert v-if="renderIssue === 'fallback'" theme="info">{{ $t('reader.docx.fallback') }}</t-alert>
         <DocumentPreview :key="generation" :source-blob="result.blob"
           :file-type="result.metadata.file_type || ''" :file-name="result.metadata.file_name || title"
           :toolbar-target="toolbar" :source-mode="sourceMode" :locate="paneLocate"
-          :fullscreen-enabled="fullscreenOwner" fill-height active disable-auto-focus
+          :fullscreen-enabled="fullscreenOwner" :reading-position="readingPosition" fill-height active disable-auto-focus
           @located="onLocated" />
       </template>
     </template>
@@ -59,6 +59,7 @@ import { citationLocate, manualCitationFingerprint, readerKey, readerQuestion, t
 import { useReaderQuickAnswer } from './useReaderQuickAnswer'
 import { isZrimoReadable, readCorrectionFile, readCurrentFile, readerError, zrimoFormat, type NativeReaderDocument } from './readerApi'
 import ZrimoReader from './ZrimoReader.vue'
+import type { ReaderPositionSession } from './readerResume'
 
 const DocumentPreview = defineAsyncComponent(() => import('@/components/document-preview.vue'))
 const props = defineProps<{ doc: ReaderDocument; side?: 'A' | 'B'; fullscreenOwner: boolean; sourceMode?: boolean; locate?: SourceLocateRequest; refresh?: number; citation?: ReaderCitation; questionOrigin?: ReaderQuestion }>()
@@ -68,6 +69,8 @@ const { openQuestion } = useReaderQuickAnswer()
 const { t } = useI18n()
 const toolbar = ref<HTMLElement>()
 const result = shallowRef<Awaited<ReturnType<typeof readCurrentFile>>>()
+const positionSession = shallowRef<ReaderPositionSession>()
+const readingPosition = computed(() => props.locate || props.citation ? undefined : positionSession.value)
 const loading = ref(false)
 const governance = shallowRef<ReturnType<typeof detailLifecycleState>>()
 const governancePending = ref(false)
@@ -148,6 +151,7 @@ watch(() => [readerKey(props.doc), session.scope, retry.value, props.sourceMode,
   const controller = new AbortController()
   onCleanup(() => controller.abort())
   result.value = undefined
+  positionSession.value = undefined
   error.value = undefined
   renderIssue.value = undefined
   loading.value = false
@@ -157,6 +161,9 @@ watch(() => [readerKey(props.doc), session.scope, retry.value, props.sourceMode,
   try {
     const file = await (doc.kind === 'correction' ? readCorrectionFile(doc, controller.signal) : readCurrentFile(doc, controller.signal))
     if (!controller.signal.aborted) {
+      if ('file_hash' in file.metadata) {
+        positionSession.value = session.openReadingPosition(doc, file.metadata.file_hash, controller.signal, !!(props.locate || props.citation))
+      }
       result.value = file
       emit('ready', doc, file.metadata)
     }

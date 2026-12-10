@@ -40,6 +40,8 @@ R-01 本轮增量通过 Windows 双进程 WAL 兼容测试及候选的 Shared �
 
 ## 联合路线图：工作台 v1.1 与架构治理 v3.1（2026-11-30）
 
+**2026-12-10 Windows Lite 应用图标接入。** 使用已确认的蓝橙环带小助手图标；Lite 启动器、桌面窗口、NSIS 安装器和卸载器接入同一套图标。源码补丁待本地应用；实际安装后开始菜单、任务栏和 Windows 应用列表仍待验，不变更用户数据。 [接入与验收步骤](docs/operations/Windows-Lite-Desktop.md#windows-lite-应用图标)
+
 **2026-12-09 阅读中心与文档工作台 UI 整改完成，Windows 隔离候选已点验。** 阅读中心按扣除侧栏后的正文实宽在并排与单栏 A/B 间切换（进入 940、恢复 980，边界不抖动），窄窗保留当前文档、选中侧、固定版本与阅读位置；侧栏标题标明 `A · 文件名`，历史、附件与关联仍只读 A；打开按钮由图标改为带文字的 TDesign 主按钮；分隔条支持键盘与减少动态效果。工作台工具栏与原生知识库页对齐，选库、权限标签与跳原生库按组换行；组合标签筛选统一标题与控件高度、允许换行，长说明收进可聚焦帮助弹层，未应用修改有独立标记，超过 50 个条件改用警示条。前端定向 83 项、类型检查、六语审计 16 项与 Lite 构建均退出 0。Windows 隔离候选用 Chrome 做 39 项 DOM、尺寸、键盘与请求断言：1366/1280/1120/911 侧栏开关的布局与溢出、回滞释放、窄窗 A/B、侧栏归属、固定版本、长标题、工作台与原生页对照、标签应用与清空、第 2 页阅读返回均通过；候选复用 `9956d004` 构建的 Core 与未变的 Host，只替换本轮 Web，主库与安装目录未写。安装版未替换，原生 WebView2、真实 100%／150% 系统缩放与独立 Web／Docker 部署仍未验。 [证据](docs/evidence/windows-lite-reader-workbench-2026-12-09.md)
 
 **2026-12-09 关系图退场遗留收口。** 工作台模板补产品判定，旧图链接无 `kb` 时沿用当前库，越权、跨库与不存在仍回工作台并提示，解析器新增三例。接口产品门禁与 Lite 包内图 chunk 均不处理：同一打包 Host 需服务非 Lite 开关，产品边界在 Web 构建，改动会推翻已验候选证据。定向 123、类型检查、六语 16、Lite 构建均退出 0。随后用提交后的源码重建 Host 与 Lite Web，在同一验收库隔离副本点验四档：无 `kb` 旧链接进入同库文档「关联关系」、无当前库回工作台提示且不选库、跨库与 403 均回退且不发关联查询，Lite 未加载图组件；`probe_followup.py` 退出 0，候选已点验，安装版未替换。 [证据](docs/evidence/windows-lite-lineage-retirement-2026-12-08.md#遗留收口2026-12-09)
@@ -687,7 +689,7 @@ M2边界：本批没有新增原生补丁，没有接入active检索过滤，也
 - Lite 独立检查（不需要第二账号）已通过（2026-12-06）：删库、缩小白名单、删到空范围后旧 Host 停止、旧密钥失效；撤销失败改为持久化待撤销密钥并在退避后重试，桌面端重启后继续，确认 2xx 或 404 才清除。证据见 [桌面端旧密钥撤销失败](docs/evidence/desktop-key-revoke-retry-2026-12-06.md)；`PENDING-KEY-REVOKE-RETRY` 关闭。
 - 失败即停已于 2026-12-06 21:09 部署到日用机：候选 `LanRAG Desktop.exe`（456,754,046 B，sha256 `E80B178229640BB5A88B559F7DA77DE9818E9D4E4E222CCD27ED424E846F25A9`）经 `LanRAG Lite.exe` 启动器重启后安装哈希一致，Core `/health` 200、bridge `ok`、`/readyz` ready，`agentrag_mcp_ready` 已出现；旧版备份 `LanRAG Desktop.exe.bak-20261206-210905`；本地模型未启动（由用户自行启动）。实机撤权仍未验。
 - 「原有人工标签保留」有两份证据：主库 10 个附件（`上门服务`／`公司业务` 与 `gov:family:attachment`、`gov:state:active` 共存）、受控时序测试库（人工标签 `manual-keep-*` 在接管后与 `gov:state:active` 共存，重启后仍在）。
-- PENDING-PARSE-RECOVERY（待办，2026-12-06）：解析失败不会自动恢复——旧测试库 4 篇因本地 embedding 未启动而失败（`embedding: send request: Post "http://127.0.0.1:8081/v1/embeddings" ...`），模型恢复后仍为 `failed`，需重新上传；这不是扩展侧漏标，但没有自动重试。
+- PENDING-PARSE-RECOVERY（待办，2026-12-06）：解析失败不会自动恢复——旧测试库 4 篇因本地 embedding 未启动而失败（`embedding: send request: Post "http://127.0.0.1:8081/v1/embeddings" ...`），模型恢复后仍为 `failed`。恢复服务后可以在原生知识库对原文档重解析，无需重传。Lite 工作台单篇入口已接入：同库原生失败状态经核对且有写权限时，确认后沿用原解析配置提交；不自动重跑。安装版与真实解析管线待验。
 - 观察项：清理测试库期间出现过一次 `reconciliation_failed code=upstream_http_error consecutive=1`（删除竞态），重绑后未再出现；持续出现再单独定位。
 - 未运行 `go test -race` 与真实 2s 节奏压测；未在干净 Windows/VM 上做首装与覆盖升级验收。
 

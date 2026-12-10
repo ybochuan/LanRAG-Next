@@ -26,7 +26,7 @@
         <t-alert v-if="!publishedTitle && (!family.published_document_id || family.published_head_availability === 'missing')" theme="info">{{ $t('reader.noPublished') }}</t-alert>
         <ol v-if="steps.length" class="reader-history__list" role="list">
           <li v-for="step in steps" :key="step.id" class="reader-history__step">
-            <div class="reader-history__step-title" :title="`${title(step.old_document_id)} → ${title(step.new_document_id)}`">{{ title(step.old_document_id) }} → {{ title(step.new_document_id) }}</div>
+            <div class="reader-history__step-title" :title="replacementTitle(step)">{{ replacementTitle(step) }}</div>
             <div class="reader-history__meta">
               <span>{{ $t('workbench.familyUi.effectiveAt', { date: formatDate(step.effective_at) }) }}</span>
               <t-tag size="small" variant="light">{{ replacementStatus(step.status) }}</t-tag>
@@ -35,7 +35,11 @@
             </div>
           </li>
         </ol>
-        <t-alert v-if="moreReplacements" theme="info">{{ $t('reader.moreReplacementHistory') }}</t-alert>
+        <t-alert v-if="replacementError" theme="warning">{{ $t(`reader.error.${replacementError}`) }}</t-alert>
+        <div v-if="moreReplacements">
+          <t-button variant="outline" size="small" :loading="loadingReplacements" :disabled="loadingReplacements"
+            @click="loadMoreReplacements">{{ $t(replacementError ? 'workbench.common.retry' : 'common.loadMore') }}</t-button>
+        </div>
       </section>
       <t-alert v-if="graphTruncated || graph?.truncated" theme="info">{{ $t('reader.truncatedData') }}</t-alert>
       <section v-if="nodes.length" class="reader-history__section">
@@ -75,6 +79,8 @@ import { readerID, readerKey, type ReaderDocument } from './model'
 import { ReaderError, readerError, readerMetadata, readerTitles } from './readerApi'
 
 type Replacement = FamilyReplacement & { new_version_node_id?: string }
+// The existing timeline API returns a bare array with a fixed page size of 20.
+const replacementPageSize = 20
 const props = defineProps<{ doc: ReaderDocument; mode: 'history' | 'sources' }>()
 const emit = defineEmits<{ open: [doc: ReaderDocument]; compare: [left: ReaderDocument, right: ReaderDocument] }>()
 const { t, locale } = useI18n()
@@ -90,12 +96,21 @@ const graph = shallowRef<LineageGraph>()
 const family = shallowRef<BusinessFamily>()
 const rawSteps = shallowRef<Replacement[]>([])
 const moreReplacements = ref(false)
+const loadingReplacements = ref(false)
+const replacementError = ref<ReturnType<typeof readerError>>()
+const appendedSteps = shallowRef<Replacement[]>([])
+const appendedLabels = shallowRef(new Map<string, string>())
+let replacementPage = 1
+let historySignal: AbortSignal | undefined
 const partial = ref(false)
 const titles = shallowRef(new Map<string, string>())
 const title = (id: string) => titles.value.get(id) || t('reader.versionRecord')
 const publishedID = computed(() => family.value?.published_head_availability !== 'missing' ? family.value?.published_document_id : undefined)
 const publishedTitle = computed(() => publishedID.value ? titles.value.get(publishedID.value) : undefined)
-const steps = computed(() => rawSteps.value.filter(step => titles.value.has(step.old_document_id) && titles.value.has(step.new_document_id)))
+const steps = computed(() => [
+  ...rawSteps.value.filter(step => titles.value.has(step.old_document_id) && titles.value.has(step.new_document_id)),
+  ...appendedSteps.value,
+])
 const nodes = computed(() => {
   const data = graph.value
   if (!data) return []
@@ -117,6 +132,7 @@ watch(() => [readerKey(props.doc), props.mode, sourceMode.value, session.scope, 
   const controller = new AbortController()
   onCleanup(() => controller.abort())
   const { signal } = controller
+  historySignal = signal
   const { doc, mode } = props
   const graphMode = mode === 'history' ? 'version-ancestry' : sourceMode.value
   graph.value = undefined
@@ -124,6 +140,11 @@ watch(() => [readerKey(props.doc), props.mode, sourceMode.value, session.scope, 
   family.value = undefined
   rawSteps.value = []
   moreReplacements.value = false
+  loadingReplacements.value = false
+  replacementError.value = undefined
+  appendedSteps.value = []
+  appendedLabels.value = new Map()
+  replacementPage = 1
   titles.value = new Map()
   partial.value = false
   partialError.value = undefined
@@ -188,16 +209,62 @@ async function loadFamily(kb: string, id: string, signal: AbortSignal) {
   family.value = info.value.family
   if (history.status === 'rejected') return setPartial(history.reason)
   if (history.value.some(step => step.business_family_id !== id)) return setPartial(new ReaderError('stale'))
-  rawSteps.value = history.value.map((step: Replacement) => ({
-    ...step, old_version_node_id: readerID(step.old_version_node_id) || '', new_version_node_id: readerID(step.new_version_node_id),
-  }))
-  if (history.value.length !== 20) return
+  rawSteps.value = history.value.map(normalizeReplacement)
+  moreReplacements.value = history.value.length === replacementPageSize
+}
+
+function normalizeReplacement(step: Replacement): Replacement {
+  return { ...step, old_version_node_id: readerID(step.old_version_node_id) || '', new_version_node_id: readerID(step.new_version_node_id) }
+}
+
+async function loadMoreReplacements() {
+  const signal = historySignal
+  const id = family.value?.business_family_id
+  if (props.mode !== 'history' || !signal || signal.aborted || !id || loading.value || error.value ||
+    !moreReplacements.value || loadingReplacements.value) return
+  const { kb, id: documentId } = props.doc
+  const page = replacementPage + 1
+  loadingReplacements.value = true
+  replacementError.value = undefined
   try {
-    const next = await replacements(kb, id, 2)
+    const detail = await documentDetail(kb, documentId, true)
     signal.throwIfAborted()
-    if (next.some(step => step.business_family_id !== id)) throw new ReaderError('stale')
-    moreReplacements.value = next.length > 0
-  } catch (reason) { if (!signal.aborted) setPartial(reason) }
+    if (detail?.business_family?.id !== id) throw new ReaderError('stale')
+    const rows = await replacements(kb, id, page)
+    signal.throwIfAborted()
+    if (rows.some(step => step.business_family_id !== id)) throw new ReaderError('stale')
+
+    const seen = new Set(steps.value.map(step => step.id))
+    const fresh = rows.filter(step => {
+      if (seen.has(step.id)) return false
+      seen.add(step.id)
+      return true
+    })
+    if (fresh.length) {
+      const verified = await readerTitles(kb, fresh.flatMap(step => [step.old_document_id, step.new_document_id]))
+      signal.throwIfAborted()
+      // Do not fall back to cached titles for an endpoint omitted by this request.
+      const readable: Replacement[] = []
+      const labels = new Map(appendedLabels.value)
+      for (const step of fresh) {
+        const oldTitle = verified.get(step.old_document_id)
+        const newTitle = verified.get(step.new_document_id)
+        if (oldTitle === undefined || newTitle === undefined) continue
+        labels.set(step.id, `${oldTitle} → ${newTitle}`)
+        readable.push(normalizeReplacement(step))
+      }
+      appendedLabels.value = labels
+      appendedSteps.value = [...appendedSteps.value, ...readable]
+      if (readable.length !== fresh.length) partial.value = true
+    }
+    replacementPage = page
+    moreReplacements.value = rows.length === replacementPageSize
+  } catch (reason) { if (!signal.aborted) replacementError.value = readerError(reason) }
+  finally { if (!signal.aborted) loadingReplacements.value = false }
+}
+
+function replacementTitle(step: Replacement) {
+  return appendedLabels.value.get(step.id) ?? `${title(step.old_document_id)} → ${title(step.new_document_id)}`
 }
 
 function setPartial(reason: unknown) {

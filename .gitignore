@@ -36,6 +36,9 @@ logs/
 WeKnora
 WeKnora-lite
 cmd/desktop/build/bin/
+# Temporary PE resource staged by scripts/build-windows-lite.ps1
+/cmd/desktop/lanrag_lite_icon_windows_amd64.syso
+/cmd/desktop-launcher/lanrag_lite_icon_windows_amd64.syso
 /models/
 test/data/mswag.txt
 data/files/

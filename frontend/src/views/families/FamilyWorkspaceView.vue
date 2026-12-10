@@ -275,6 +275,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
+import { MessagePlugin } from 'tdesign-vue-next'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { listKnowledgeBases } from '@/api/knowledge-base'
 import { authority, type LifecycleState } from '@/api/lifecycle'
@@ -421,6 +422,10 @@ function localRelationEndpoint(row:api.FamilyRelation) {
 function openRelationRecord(row:api.FamilyRelation) {
   const endpoint=localRelationEndpoint(row)
   if (locked.value || !endpoint || !relations.value.includes(row)) return
+  if (readerDirty()) {
+    MessagePlugin.warning(t('common.unsavedChanges.title'))
+    return
+  }
   void router.push({name:'documents',query:{kb:kb.value,view:'associations',relationEndpoint:endpoint,record:row.id}})
 }
 function readRelation(row:api.FamilyRelation) {

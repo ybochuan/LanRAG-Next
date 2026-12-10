@@ -64,6 +64,7 @@ export default {
     returnSource: "출처 페이지로 돌아가기",
     split: "비교 창 너비 조절",
     panelOwner: "A 패널 · {title}",
+    panelOwnerB: "B 패널 · {title}",
     closePanel: "사이드 패널 접기",
 currentFamilyContext: "현재 문서 패밀리 정보",
 partialData: "일부 정보를 확인하지 못했습니다.",
@@ -84,6 +85,22 @@ pendingDraft: "읽기 센터를 열기 전에 현재 편집을 완료하거나 �
     "search": "제목 또는 파일 이름으로 검색",
     "choose": "문서 선택",
     "open": "열기",
+    sidebar: {
+      documentSide: "관계 사이드바에 표시할 문서",
+      citesOut: "이 문서가 인용",
+      citesIn: "이 문서를 인용",
+      history: "폐지 및 대체",
+      companion: "관련 문서",
+      companionOther: "관련 문서 및 기타 연결",
+      verifiedCount: "확인된 문서 {count}개",
+      more: "{title}의 추가 작업",
+      evidence: "관계 근거 보기",
+      allRecords: "모든 관계 기록",
+      supersedesOut: "이 문서가 이전 버전을 대체함",
+      supersedesIn: "이 문서가 대체됨",
+      repealsOut: "이 문서가 폐지를 알림",
+      repealsIn: "이 문서가 폐지됨",
+    },
     "compareCurrentFiles": "두 문서의 현재 파일 비교",
     "openCurrentFile": "현재 파일 열기",
     "relationRecordLink": "관계 기록에서 근거 확인",
@@ -319,9 +336,9 @@ pendingDraft: "읽기 센터를 열기 전에 현재 편집을 완료하거나 �
   automation: {
     conversationNotice: "자동화 작업이 실행하는 대화입니다. 메시지를 직접 보낼 수 없습니다. 대기 중인 요청은 위에서 처리하세요.",
     title: '자동화',
-    description: 'WeKnora 도우미가 예약된 시간에 사용자를 대신해 작업을 실행합니다. 결과와 승인 대기 항목을 알려드립니다.',
+    description: 'LanRAG 도우미가 예약된 시간에 사용자를 대신해 작업을 실행합니다. 결과와 승인 대기 항목을 알려드립니다.',
     add: '새 자동화',
-    addHint: 'WeKnora 어시스턴트에게 만들어 달라고 할 수도 있습니다',
+    addHint: 'LanRAG 어시스턴트에게 만들어 달라고 할 수도 있습니다',
     paused: '일시 중지됨',
     scheduleEnded: '종료됨',
     scheduleEndedHint: '일회성 일정이 종료되었습니다. 지금 실행하거나 실행 시간을 변경한 후 재개하세요.',
@@ -373,7 +390,7 @@ pendingDraft: "읽기 센터를 열기 전에 현재 편집을 완료하거나 �
       sections: {
         basic: {
           title: '기본 정보',
-          desc: 'WeKnora 도우미가 작업을 실행합니다. 다른 에이전트에 위임하려면 작업에 에이전트와 맡길 일을 명시하세요.',
+          desc: 'LanRAG 도우미가 작업을 실행합니다. 다른 에이전트에 위임하려면 작업에 에이전트와 맡길 일을 명시하세요.',
         },
         schedule: {
           title: '실행 시간',
@@ -2861,7 +2878,7 @@ pendingDraft: "읽기 센터를 열기 전에 현재 편집을 완료하거나 �
     askUser: '사용자에게 질문'
   },
   assistant: {
-    title: 'WeKnora 어시스턴트',
+    title: 'LanRAG 어시스턴트',
     newConversation: '새 대화',
     history: '대화 기록',
     untitledConversation: '제목 없는 대화',
@@ -2875,10 +2892,10 @@ pendingDraft: "읽기 센터를 열기 전에 현재 편집을 완료하거나 �
     },
     welcomeTitle: '무엇을 도와드릴까요?',
     agentWelcomeDesc: '이 에이전트의 설정을 확인하고, 모델을 변경하거나 검색할 수 있는 지식 베이스를 확인할 수 있습니다.',
-    welcomeDesc: 'WeKnora 사용법을 안내하고, 지식과 문서를 정리하며, 에이전트·도구·자동화 설정을 도와드릴 수 있습니다.',
+    welcomeDesc: 'LanRAG 사용법을 안내하고, 지식과 문서를 정리하며, 에이전트·도구·자동화 설정을 도와드릴 수 있습니다.',
     help: {
       label: '어시스턴트 설명',
-      title: 'WeKnora 어시스턴트가 할 수 있는 일',
+      title: 'LanRAG 어시스턴트가 할 수 있는 일',
       identity: '어시스턴트는 사용자 본인으로 동작합니다. 보고 수정할 수 있는 범위는 이 공간에서 가진 역할과 같으며, 그 권한을 넘지 않습니다.',
       page: '열면 현재 페이지가 함께 붙습니다. 화면의 내용을 정리하고, 에이전트와 자동화를 설정하거나, 양식을 대신 채울 수 있습니다. 버튼을 누르거나 저장하지는 않습니다.',
       access: '입력창 아래에서 권한을 바꿀 수 있습니다. 읽기 전용, 수정 전 확인, 되돌릴 수 있는 수정은 자동 실행. 삭제는 항상 확인이 필요하며, 관리자가 정한 상한은 넘을 수 없습니다.',
@@ -6248,7 +6265,7 @@ pendingDraft: "읽기 센터를 열기 전에 현재 편집을 완료하거나 �
       systemActor: '시스템',
       actorWithAPIKey: '{actor} · API Key · {name}',
       actorAPIKey: 'API Key · {name}',
-      viaAssistant: 'WeKnora 어시스턴트 경유',
+      viaAssistant: 'LanRAG 어시스턴트 경유',
       knowledgeBase: '지식 베이스',
       countItems: '{count}개 항목',
       titleWithCount: '{title} 외 {count}개',
@@ -6573,7 +6590,7 @@ pendingDraft: "읽기 센터를 열기 전에 현재 편집을 완료하거나 �
     }
   },
   createChat: {
-    title: '안녕하세요, WeKnora입니다 — 당신의 지식을 손끝에',
+    title: '안녕하세요, LanRAG입니다 — 당신의 지식을 손끝에',
     newSessionTitle: '새 세션',
     openProject: '프로젝트 선택',
     clearProject: '바인딩 해제',
@@ -6916,11 +6933,11 @@ pendingDraft: "읽기 센터를 열기 전에 현재 편집을 완료하거나 �
     haveAccount: '이미 계정이 있으신가요?',
     backToLogin: '로그인으로 돌아가기',
     loginHint: '로그인하여 계속하세요. 처음이시라면 아래에서 계정을 만드세요.',
-    firstTime: 'WeKnora가 처음이신가요?',
+    firstTime: 'LanRAG가 처음이신가요?',
     registerSuccess: '가입이 완료되었습니다. 로그인해주세요',
     registerFailed: '가입 실패',
     subtitle: 'RAG Q&A, ReAct 에이전트, Wiki 지식베이스 — 대규모 언어 모델 기반 엔터프라이즈 지식 프레임워크',
-    registerSubtitle: '계정을 만들고 WeKnora를 시작하세요',
+    registerSubtitle: '계정을 만들고 LanRAG를 시작하세요',
     emailPlaceholder: '이메일 주소 입력',
     passwordPlaceholder: '비밀번호 입력',
     confirmPasswordPlaceholder: '비밀번호 다시 입력',
@@ -9367,8 +9384,8 @@ pendingDraft: "읽기 센터를 열기 전에 현재 편집을 완료하거나 �
     reopen: '사용 가이드',
     steps: {
       assistant: {
-        title: 'WeKnora 어시스턴트를 만나보세요',
-        desc: 'WeKnora의 버전, 기능, 설정에 대해 질문할 수 있습니다. 현재 페이지를 바탕으로 사용자의 권한 내에서 에이전트를 만들고, 작업을 예약하고, 지식을 정리할 수도 있습니다.'
+        title: 'LanRAG 어시스턴트를 만나보세요',
+        desc: 'LanRAG의 버전, 기능, 설정에 대해 질문할 수 있습니다. 현재 페이지를 바탕으로 사용자의 권한 내에서 에이전트를 만들고, 작업을 예약하고, 지식을 정리할 수도 있습니다.'
       },
       done: {
         title: '준비 완료',
@@ -9392,10 +9409,10 @@ pendingDraft: "읽기 센터를 열기 전에 현재 편집을 완료하거나 �
       },
       knowledge: {
         title: '지식 베이스 만들기',
-        desc: '모든 것의 시작점입니다. 문서, 웹페이지, FAQ를 업로드하면 WeKnora가 자동으로 분석하고 색인합니다. 여기를 클릭해 지식 베이스로 이동하세요.'
+        desc: '모든 것의 시작점입니다. 문서, 웹페이지, FAQ를 업로드하면 LanRAG가 자동으로 분석하고 색인합니다. 여기를 클릭해 지식 베이스로 이동하세요.'
       },
       welcome: {
-        title: 'WeKnora에 오신 것을 환영합니다',
+        title: 'LanRAG에 오신 것을 환영합니다',
         desc: '몇 단계만으로 지식 베이스, 대화, 에이전트의 핵심 사용법을 안내합니다. \'다음\'을 눌러 시작하세요.'
       }
     }
@@ -10213,6 +10230,8 @@ pendingDraft: "읽기 센터를 열기 전에 현재 편집을 완료하거나 �
       "readOnly": "이 계정에는 이 지식베이스를 편집할 권한이 없습니다.",
       "notFound": "문서가 없거나 현재 지식베이스에 더 이상 없습니다.",
       "nativeParseFailed": "지식 베이스에서 이 문서의 파싱에 실패했습니다. 지식 베이스에서 자세한 내용을 확인할 수 있습니다.",
+      "nativeReparseNotCurrent": "이 지식 베이스에서 문서의 파싱 실패 상태를 확인할 수 없습니다. 새로고침하여 현재 상태를 확인하세요.",
+      "nativeReparseVerify": "다시 파싱 요청이 접수되었는지 확인할 수 없습니다. 다시 시도하기 전에 현재 상태를 확인하세요.",
       "invalidDates": "날짜 또는 규칙이 올바르지 않습니다. 적용 시작이 만료보다 앞서고 일수가 0~36500의 정수인지 확인하세요. 활성 문서는 미래 적용으로 바꿀 수 없고, 예정 문서는 적용 시작을 비울 수 없습니다.",
       "unavailable": "수명 주기 서비스를 사용할 수 없습니다. 방금 저장했다면 다시 불러와 실제 결과를 확인한 후 작업하세요.",
       "dependencyChanged": "문서 또는 상위 문서의 버전이 변경되어 관계를 다시 확인해야 합니다.",
@@ -10221,6 +10240,7 @@ pendingDraft: "읽기 센터를 열기 전에 현재 편집을 완료하거나 �
     },
     "lifecycle": {
       "openNativeLibrary": "지식베이스 열기",
+      "retryNativeParse": "다시 파싱",
       "description": "수명 주기, 버전, 첨부 파일 관계를 관리합니다. 문서 가져오기와 수동 태그 편집은 지식베이스에서 합니다.",
       "scopeUnavailable": "요청한 지식베이스에 접근할 수 없습니다. 접근 가능한 지식베이스를 선택하세요.",
       "hostUnavailable": "거버넌스 서비스를 일시적으로 사용할 수 없습니다. 문서를 보려면 지식베이스를 여세요.",

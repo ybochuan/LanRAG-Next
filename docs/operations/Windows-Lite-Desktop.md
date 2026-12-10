@@ -20,6 +20,20 @@ Windows x64 安装包包含桌面应用、Extension Host、本地模型进程管
 
 构建需要获取 Go/npm 依赖和官方 llama.cpp 资产及许可证。下载 ZIP 失败时可用 `-LlamaRuntimeZip <官方 ZIP 路径>` 复用同版本文件，许可仍由脚本获取。只改前端时也要重新构建生产网页并放入该候选的 `resources/web`，随后重新生成安装器。
 
+### Windows Lite 应用图标
+
+`deploy/windows-lite-icon.ico` 是 Lite 版的唯一图标源。安装器和卸载器直接使用它；开始菜单快捷方式沿用启动器的图标，应用列表的图标也指向启动器。正式 Lite 构建在两个 EXE 中嵌入同一组图标资源（ID 3，供 Wails 窗口读取）。不替换通用 Wails 构建中的图标。
+
+发布构建直接使用仓库内的 `deploy/windows-lite-icon_windows_amd64.syso`，无需额外工具。仅更换 ICO 时重新生成资源：先安装 `go install github.com/tc-hib/go-winres@v0.3.3`，再从仓库根目录运行：
+
+```powershell
+go-winres make --in deploy/windows-lite-icon.json --arch amd64 --out deploy/windows-lite-icon
+```
+
+将 ICO 和生成后的资源一起更新。构建脚本只在各 EXE 编译期间暂存资源，不覆盖同名文件。如果构建进程被强制终止后留下 `lanrag_lite_icon_windows_amd64.syso`，先确认没有正在运行的构建，并与仓库内的源资源核对哈希，再移走残留副本，不要删除其他 Wails 资源。
+
+Windows 验收时，核对安装包、卸载程序、两个 EXE、开始菜单、运行后的任务栏和 Windows「已安装的应用」图标。任务栏或固定快捷方式若显示旧图标，先核对新 EXE 的文件图标，再判断是否只是 Windows 图标缓存，不用卸载或清理用户数据。
+
 ## 安装和首次运行
 
 1. 运行 `LanRAG-Lite-windows-amd64-setup.exe`，从开始菜单打开 LanRAG Lite。已配置的 Windows 当前用户无需为应用安装额外数据库、WSL 或构建工具。

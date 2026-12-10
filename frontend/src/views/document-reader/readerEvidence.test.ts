@@ -103,14 +103,15 @@ test('a fixed policy route does not read the current policy after publication', 
 test('relation shortcut reads current IDs, and its record link follows the displayed document', async t => {
   const route = vue.reactive({ query: { kb: 'library', doc: 'notice-a' } })
   const navigations: unknown[] = []
-  const row = { knowledge_base_id: 'library', document_id: 'policy-b', edge_type: 'supplements', direction: 'outgoing', confidence: 1 }
+  const row = { knowledge_base_id: 'library', document_id: 'policy-b', edge_type: 'supplements', direction: 'outgoing', confidence: 1, relation_id: 'relation-1' }
   let rows = [row]
   let delay = false
+  let reads = 0
   let release!: (value: typeof rows) => void
   const api = loadReaderAPI(async () => ({}), async () => ({}))
   const result = runComponent<{
-    groupedRelations: vue.ComputedRef<{ items: readerRelations.VerifiedRelation[] }[]>
-    openRelation: (item: readerRelations.VerifiedRelation, compare: boolean) => Promise<void>
+    groupedRelations: vue.ComputedRef<ReturnType<typeof readerRelations.groupReaderRelations>>
+    openRelation: (item: readerRelations.VerifiedRelation, action: boolean | 'evidence') => Promise<void>
     openRelationRecords: () => void
   }>('DocumentReaderView', 'groupedRelations, openRelation, openRelationRecords: typeof openRelationRecords === "undefined" ? undefined : openRelationRecords', {}, {
     vue: { ...vue, onMounted() {}, onBeforeUnmount() {} },
@@ -119,6 +120,7 @@ test('relation shortcut reads current IDs, and its record link follows the displ
     }) },
     'tdesign-vue-next': {}, '@/api/knowledge-base': {}, '@/utils/desktopDownload': {},
     '@/api/business': { related: async (_kb: string, doc: string) => {
+      reads++
       if (doc !== 'notice-a') throw { $httpStatus: 409 }
       return delay ? new Promise(resolve => { release = resolve }) : rows
     } },
@@ -132,13 +134,24 @@ test('relation shortcut reads current IDs, and its record link follows the displ
   })
   t.after(() => result.scope.stop())
   await nextTask()
-  const rendered = result.state.groupedRelations.value[0].items[0]
+  const rendered = result.state.groupedRelations.value[0].documents[0].edges[0]
   await result.state.openRelation(rendered, true)
   const query = (navigations.pop() as { query: Record<string, string> }).query
   assert.equal(query.doc, 'notice-a')
   assert.equal(query.compare, 'policy-b')
   assert.equal(query.version, undefined)
   assert.equal(query.compareVersion, undefined)
+
+  const readBeforeCompare = reads
+  Object.assign(route.query, { compare: 'policy-b' })
+  await nextTask()
+  assert.equal(reads, readBeforeCompare, 'pane B must not fetch or retarget pane A relations')
+  assert.equal(result.state.groupedRelations.value[0].documents[0].edges[0].key, rendered.key)
+
+  await result.state.openRelation(rendered, 'evidence')
+  assert.deepEqual(navigations.pop(), { name: 'documents', query: {
+    kb: 'library', view: 'associations', relationEndpoint: 'notice-a', record: 'relation-1',
+  } })
 
   delay = true
   const previous = result.state.openRelation(rendered, false)
@@ -153,9 +166,102 @@ test('relation shortcut reads current IDs, and its record link follows the displ
   delay = false
   route.query = { kb: 'library', doc: 'notice-a' }; await nextTask()
   rows = []
-  await result.state.openRelation(result.state.groupedRelations.value[0].items[0], false)
+  await result.state.openRelation(result.state.groupedRelations.value[0].documents[0].edges[0], 'evidence')
   assert.deepEqual(navigations, [])
   assert.deepEqual(result.state.groupedRelations.value, [])
+})
+
+test('relation sidebar changes owner only on explicit wide selection and fences B requests', async t => {
+  const route = vue.reactive({ query: { kb: 'library', doc: 'notice-a', compare: undefined as string | undefined,
+    compareVersion: undefined as string | undefined }, fullPath: '/reader' })
+  const requests: string[] = []
+  const navigations: unknown[] = []
+  const edge = (document_id: string, relation_id: string) => ({ knowledge_base_id: 'library', document_id, edge_type: 'cites', direction: 'incoming', confidence: 1, relation_id })
+  const rowsA = [edge('policy-b', 'a-record')]
+  const rowsB = [edge('notice-a', 'b-a-record'), edge('policy-c', 'b-c-record')]
+  let deferB = false
+  let releaseB!: (rows: typeof rowsB) => void
+  const api = loadReaderAPI(async () => ({}), async () => ({}))
+  const result = runComponent<{
+    relationSide: vue.Ref<'A' | 'B'>; activeSide: vue.Ref<'A' | 'B'>; narrow: vue.Ref<boolean>; panel: vue.Ref<string>
+    groupedRelations: vue.ComputedRef<ReturnType<typeof readerRelations.groupReaderRelations>>
+    openRelation(item: readerRelations.VerifiedRelation, action: boolean | 'evidence'): Promise<void>
+    openRelationRecords(): void
+  }>('DocumentReaderView', 'relationSide, activeSide, narrow, panel, groupedRelations, openRelation, openRelationRecords', {}, {
+    vue: { ...vue, onMounted() {}, onBeforeUnmount() {} },
+    'vue-router': { useRoute: () => route, useRouter: () => ({ options: { history: { state: {} } },
+      replace: (location: unknown) => navigations.push(location), push: (location: unknown) => navigations.push(location),
+    }) },
+    'tdesign-vue-next': {}, '@/api/knowledge-base': {}, '@/utils/desktopDownload': {},
+    '@/api/business': { related: async (kb: string, doc: string) => {
+      requests.push(kb + '/' + doc)
+      if (doc === 'policy-b') return deferB ? new Promise(resolve => { releaseB = resolve }) : rowsB
+      return rowsA
+    } },
+    '@/stores/auth': { useAuthStore: () => ({ isLoggedIn: true, effectiveTenantId: 7 }) },
+    '@/stores/documentReader': { useDocumentReaderStore: () => ({ scope: 'tenant-a', visit() {} }) },
+    '@/utils/request': { get: async () => ({ success: true, data: [] }) },
+    '../business/model': { relationSentence }, './useReaderQuickAnswer': { useReaderQuickAnswer: () => ({}) },
+    './readerPicker': { useReaderPickerFiles: () => ({}) }, './readerRelations': readerRelations,
+    './readerApi': { ...api, readerMetadata: async ({ id }: model.ReaderDocument) => ({ id, title: id }),
+      readerTitles: async (_kb: string, ids: string[]) => new Map(ids.map(id => [id, id])) },
+  })
+  t.after(() => result.scope.stop())
+  const state = result.state
+  const shown = () => state.groupedRelations.value.flatMap(group => group.documents.flatMap(doc => doc.edges))
+  await nextTask()
+  assert.deepEqual(requests, ['library/notice-a'])
+  route.query.compare = 'policy-b'
+  state.activeSide.value = 'B'
+  await nextTask()
+  assert.equal(state.relationSide.value, 'A')
+  assert.deepEqual(requests, ['library/notice-a'])
+
+  deferB = true
+  state.relationSide.value = 'B'
+  await nextTask()
+  assert.equal(shown().length, 0)
+  assert.equal(requests.at(-1), 'library/policy-b')
+  state.relationSide.value = 'A'
+  releaseB(rowsB)
+  await nextTask()
+  assert.deepEqual(shown().map(item => item.row.relation_id), ['a-record'])
+
+  deferB = false
+  state.relationSide.value = 'B'
+  await nextTask()
+  const [toA, toC] = shown()
+  assert.equal(toC.row.relation_id, 'b-c-record')
+  await state.openRelation(toA, true)
+  assert.equal(state.activeSide.value, 'A')
+  assert.equal(navigations.length, 0, 'same comparison pair is not rebuilt')
+  assert.equal(state.relationSide.value, 'B')
+  await state.openRelation(toC, 'evidence')
+  assert.deepEqual(navigations.pop(), { name: 'documents', query: {
+    kb: 'library', view: 'associations', relationEndpoint: 'policy-b', record: 'b-c-record',
+  } })
+  state.openRelationRecords()
+  assert.deepEqual(navigations.pop(), { name: 'documents', query: {
+    kb: 'library', view: 'associations', relationEndpoint: 'policy-b',
+  } })
+  await state.openRelation(toC, true)
+  const comparison = (navigations.pop() as {query: Record<string, unknown>}).query
+  assert.equal(comparison.doc, 'policy-b')
+  assert.equal(comparison.compare, 'policy-c')
+
+  state.narrow.value = true
+  assert.equal(state.relationSide.value, 'A')
+  state.narrow.value = false
+  assert.equal(state.relationSide.value, 'A', 're-expansion does not revive B')
+  route.query.compareVersion = 'fixed-old'
+  await nextTask()
+  const reads = requests.length
+  state.relationSide.value = 'B'
+  await nextTask()
+  assert.equal(requests.length, reads, 'fixed B never fetches current B relationships')
+  assert.equal(shown().length, 0)
+  state.panel.value = 'history'
+  assert.equal(state.relationSide.value, 'A')
 })
 
 test('ordinary viewing checks metadata before and after fetching the authenticated preview', async () => {
@@ -421,8 +527,7 @@ test('the reader names the open action and keeps the side panel owned by pane A'
   assert.match(source, /<ReaderHistory v-if="panel === 'history' \|\| panel === 'sources'" :doc="left"/)
   assert.match(source, /<t-radio-button value="A" :title="leftTitle">A<span class="reader-sr-only">/)
   assert.match(source, /<t-radio-button value="B" :title="rightTitle">B<span class="reader-sr-only">/)
-  assert.match(source, /<ReaderPane v-show="!right \|\| !narrow \|\| activeSide === 'A'"/)
-  assert.match(source, /<ReaderPane v-show="!narrow \|\| activeSide === 'B'"/)
+  assert.match(source, /<ReaderPane v-for="pane in readerPanes" :key="pane.key" v-show="!right \|\| !narrow \|\| activeSide === pane.side"/)
   assert.match(source, /readerNarrow\(pageWidth\.value, !!panel\.value, narrow\.value\)/)
   assert.doesNotMatch(source, /contentRect\.width < 940/)
 })
@@ -556,4 +661,134 @@ test('reader comparison explains only an identical current selection; closing re
   assert.match(template, /id="reader-compare-hint"[^>]*role="status"/)
   assert.match(template, /:data-reader-panel-trigger="item.id"/)
   assert.match(template, /@click="closePanel"/)
+})
+
+function comparison(t: TestContext, left: model.ReaderDocument, right?: model.ReaderDocument) {
+  const route = vue.reactive({ query: model.readerRoute(left, right).query, fullPath: '/platform/document-reader' })
+  const state = { readerOrigin: 'workbench-snapshot', readerSource: true, back: '/platform/chat/session' }
+  const session = vue.reactive({
+    scope: 'tenant-A',
+    tabs: [...[left, right].filter((doc): doc is model.ReaderDocument => !!doc), { kb: 'library', id: 'other-tab' }].map(doc => ({ doc })),
+    visit() {},
+    close(doc: model.ReaderDocument) { this.tabs = this.tabs.filter(tab => model.readerKey(tab.doc) !== model.readerKey(doc)) },
+  })
+  const navigations: { name: string; query?: typeof route.query; state: object }[] = []
+  const result = runComponent<{
+    activeSide: vue.Ref<'A' | 'B'>
+    closeTab: (doc: model.ReaderDocument) => void
+    exitCompare: () => void
+    readerPanes: vue.ComputedRef<{ key: string; doc: model.ReaderDocument }[]>
+    visibleTabs: vue.ComputedRef<typeof session.tabs>
+    canReturnToSource: vue.ComputedRef<boolean>
+  }>('DocumentReaderView', 'activeSide, closeTab, exitCompare, readerPanes, visibleTabs, canReturnToSource', {}, {
+    vue: { ...vue, onMounted() {}, onBeforeUnmount() {} },
+    'vue-router': { useRoute: () => route, useRouter: () => ({
+      options: { history: { state } },
+      replace: (location: typeof navigations[number]) => {
+        navigations.push(location)
+        route.query = location.query ?? {}
+        route.fullPath += '/'
+      },
+    }) },
+    'tdesign-vue-next': {}, '@/api/knowledge-base': {}, '@/utils/desktopDownload': {}, '@/api/business': {},
+    '@/stores/auth': { useAuthStore: () => ({ isLoggedIn: false }) },
+    '@/stores/documentReader': { useDocumentReaderStore: () => session },
+    '@/utils/request': {}, '../business/model': { relationSentence },
+    './useReaderQuickAnswer': { useReaderQuickAnswer: () => ({}) },
+    './readerPicker': { useReaderPickerFiles: () => ({}) }, './readerRelations': readerRelations,
+    './readerApi': {},
+  })
+  t.after(() => result.scope.stop())
+  function assertKept(doc: model.ReaderDocument) {
+    const navigation = navigations.at(-1)
+    assert.ok(navigation, 'leaving compare replaces the reader route')
+    assert.equal(navigation.name, 'document-reader')
+    const intent = model.readerIntent(navigation.query as Parameters<typeof model.readerIntent>[0])
+    assert.ok(intent?.left)
+    assert.equal(model.readerKey(intent.left), model.readerKey(doc))
+    assert.equal(intent.right, undefined)
+    assert.deepEqual(navigation.state, { readerOrigin: state.readerOrigin, readerSource: true })
+    assert.equal(result.state.canReturnToSource.value, true)
+  }
+  return { session, navigations, ...result.state, assertKept }
+}
+
+const compareA = { kb: 'library', id: 'policy-a' }
+const compareB = { kb: 'comparison-library', id: 'policy-b' }
+const pinnedA = { ...compareA, version: 'policy-v1' }
+const correctionB = { ...pinnedA, kind: 'correction' } as const
+
+test('exit compare keeps the active ordinary document and reuses its live pane', t => {
+  const reader = comparison(t, compareA, compareB)
+  const previousPane = reader.readerPanes.value[1]
+  reader.activeSide.value = 'B'
+  reader.exitCompare()
+  reader.assertKept(compareB)
+  const [remainingPane] = reader.readerPanes.value
+  assert.equal(remainingPane.key, previousPane.key)
+  assert.equal(remainingPane.doc, previousPane.doc, 'keep the same document prop to avoid resetting the viewer')
+  assert.equal(reader.activeSide.value, 'A')
+  assert.equal(reader.session.tabs.length, 3, 'exiting compare does not close either session tab')
+})
+
+test('closing tab B leaves A, and closing A preserves the exact pinned B', t => {
+  const first = comparison(t, compareA, compareB)
+  const previousPane = first.readerPanes.value[0]
+  first.activeSide.value = 'B'
+  first.closeTab(compareB)
+  first.assertKept(compareA)
+  assert.equal(first.readerPanes.value[0].key, previousPane.key)
+  assert.equal(first.readerPanes.value[0].doc, previousPane.doc)
+  assert.equal(first.activeSide.value, 'A')
+  assert.ok(!first.session.tabs.some(tab => tab.doc.id === compareB.id))
+
+  const pinnedB = { ...compareB, version: 'b-v1' }
+  const second = comparison(t, compareA, pinnedB)
+  second.closeTab(compareA)
+  second.assertKept(pinnedB)
+  assert.ok(!second.session.tabs.some(tab => tab.doc.id === compareA.id))
+})
+
+test('closing an unrelated tab leaves both comparison panes in place', t => {
+  const reader = comparison(t, compareA, compareB)
+  reader.closeTab({ kb: 'library', id: 'other-tab' })
+  assert.equal(reader.navigations.length, 0)
+  assert.equal(reader.session.tabs.length, 2)
+})
+
+test('a correction is B-only: exiting or closing its original retains the pinned A', t => {
+  const onExit = comparison(t, pinnedA, correctionB)
+  onExit.activeSide.value = 'B'
+  onExit.exitCompare()
+  onExit.assertKept(pinnedA)
+  assert.equal(onExit.activeSide.value, 'A')
+  assert.ok(!onExit.visibleTabs.value.some(tab => tab.doc.kind === 'correction'))
+
+  const onClose = comparison(t, pinnedA, correctionB)
+  onClose.closeTab(pinnedA)
+  onClose.assertKept(pinnedA)
+  assert.ok(!onClose.visibleTabs.value.some(tab => tab.doc.kind === 'correction'))
+})
+
+test('single-pane tab closing still falls back to another ordinary tab, never to a stale correction', t => {
+  const reader = comparison(t, compareA)
+  reader.session.tabs.push({ doc: correctionB })
+  reader.closeTab(compareA)
+  reader.assertKept({ kb: 'library', id: 'other-tab' })
+})
+
+test('legacy links with identical pinned versions give the two mounted panes distinct keys', t => {
+  const reader = comparison(t, pinnedA, pinnedA)
+  assert.equal(new Set(reader.readerPanes.value.map(pane => pane.key)).size, 2)
+  reader.exitCompare()
+  reader.assertKept(pinnedA)
+})
+
+test('B is closable without waiting for the viewer to register a tab', t => {
+  const reader = comparison(t, compareA, pinnedA)
+  reader.session.close(pinnedA)
+  const tab = reader.visibleTabs.value.find(tab => model.readerKey(tab.doc) === model.readerKey(pinnedA))
+  assert.ok(tab)
+  reader.closeTab(tab.doc)
+  reader.assertKept(compareA)
 })

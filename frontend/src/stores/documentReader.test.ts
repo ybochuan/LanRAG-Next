@@ -5,13 +5,20 @@ import * as pinia from 'pinia'
 import ts from 'typescript'
 import * as vue from 'vue'
 import * as model from '../views/document-reader/model'
+import * as readerResume from '../views/document-reader/readerResume'
 import type * as readerStore from './documentReader'
 
 const source = readFileSync(new URL('./documentReader.ts', import.meta.url), 'utf8')
 const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText
 function setup(storage?: Pick<Storage, 'getItem' | 'setItem'>) {
   const auth = vue.reactive({ currentUserId: 'reviewer', effectiveTenantId: 1 })
-  const modules: Record<string, unknown> = { pinia, vue, '@/views/document-reader/model': model, './auth': { useAuthStore: () => auth } }
+  const modules: Record<string, unknown> = {
+    pinia,
+    vue,
+    '@/views/document-reader/model': model,
+    '@/views/document-reader/readerResume': readerResume,
+    './auth': { useAuthStore: () => auth },
+  }
   const exports = {} as typeof readerStore
   new Function('require', 'exports', 'sessionStorage', code)((id: string) => modules[id], exports, storage)
   const scope = pinia.createPinia()

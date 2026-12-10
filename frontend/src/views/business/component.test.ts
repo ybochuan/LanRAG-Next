@@ -25,6 +25,7 @@ function mountSetup(
 ) {
   const guards: (() => boolean | void)[] = []
   const events: unknown[][] = []
+  const warnings: string[] = []
   const scope = vue.effectScope()
   let overviewCalls = 0
   let nextID = 0
@@ -37,6 +38,7 @@ function mountSetup(
   const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText
   const modules: Record<string, unknown> = {
     vue: { ...vue, useId: () => 'test-' + nextID++, onMounted() {}, onBeforeUnmount() {} },
+    'tdesign-vue-next': { MessagePlugin: { warning: (message: string) => warnings.push(message) } },
     'vue-router': { useRoute: () => ({ query: routeQuery }), useRouter: () => ({ options: { history: { state: {} } } }), onBeforeRouteLeave: (guard: () => boolean) => guards.push(guard), onBeforeRouteUpdate: (guard: () => boolean) => guards.push(guard) },
     '@/api/modelSupervisor': { isPackagedDesktop: () => lite },
     '@/stores/auth': { useAuthStore: () => ({ get effectiveTenantId() { return auth.effectiveTenantId }, get isLoggedIn() { return auth.isLoggedIn }, hasRole: () => auth.admin }) },
@@ -54,10 +56,10 @@ function mountSetup(
   const readerApi = {}
   new Function('require', 'exports', readerApiCode)((id: string) => modules[id], readerApi)
   modules['../document-reader/readerApi'] = readerApi
-  const state = scope.run(() => new Function('require', 'defineProps', 'defineEmits', 'defineExpose', 'setInterval', 'clearInterval', 'window', 'exports', `${code}\nreturn {isLiteProduct,openAssociationGraph,familyEndpoints,openEndpointFamily,kb,detail,pending,canWrite,perform,beginWrite,confirmWrite,resetScope,loadTitles,loadRecords,loadAuthority,loadKBs,titles,records,error,authorityError,feedbackTab,queryDocument,queryResult,queryRelated,correctionSource,correctionSourceLoading,correctionSourceError,loadCorrectionSource, recordReaderEntries, readRecord, openRecord, readerState, restoreReaderState, queryError, queryWarning};`)(
+  const state = scope.run(() => new Function('require', 'defineProps', 'defineEmits', 'defineExpose', 'setInterval', 'clearInterval', 'window', 'exports', `${code}\nreturn {isLiteProduct,openAssociationGraph,familyEndpoints,openEndpointFamily,kb,detail,clauseDecision,clauseDecisionNote,pending,canWrite,perform,beginWrite,confirmWrite,resetScope,loadTitles,loadRecords,loadAuthority,loadKBs,titles,records,error,authorityError,feedbackTab,queryDocument,queryResult,queryRelated,correctionSource,correctionSourceLoading,correctionSourceError,loadCorrectionSource, recordReaderEntries, readRecord, openRecord, readerState, restoreReaderState, queryError, queryWarning};`)(
     (id: string) => modules[id], () => props, () => (...args: unknown[]) => events.push(args), () => {}, () => 0, () => {}, { addEventListener() {}, removeEventListener() {} }, {},
   ))
-  return { state, events, guards, props, overviewCalls: () => overviewCalls, stop: () => scope.stop() }
+  return { state, events, warnings, guards, props, overviewCalls: () => overviewCalls, stop: () => scope.stop() }
 }
 
 test('the graph shortcut in associations is restricted to non-Lite products', async () => {
@@ -505,6 +507,28 @@ test('relation detail opens the named endpoint family without following its new 
     view.state.openEndpointFamily(view.state.familyEndpoints.value[0])
     assert.equal(view.events.filter(e=>e[0]==='family').length,1)
   } finally {view.stop()}
+})
+
+test('opening an endpoint family keeps an unsaved clause decision on the original relation', async () => {
+  const view = mountRelation('notice-a')
+  try {
+    view.state.kb.value = 'kb-a'; await vue.nextTick()
+    await view.state.openRecord(supplement)
+    const endpoint = view.state.familyEndpoints.value[1]
+    const original = view.state.detail.value
+    for (const draft of [view.state.clauseDecision, view.state.clauseDecisionNote]) {
+      draft.value = 'unsaved clause input'
+      view.state.openEndpointFamily(endpoint)
+      await vue.nextTick()
+      assert.equal(view.events.some(e => e[0] === 'family'), false)
+      assert.equal(view.state.detail.value, original)
+      assert.equal(draft.value, 'unsaved clause input')
+      draft.value = ''
+    }
+    assert.deepEqual(view.warnings, Array(2).fill(translate('common.unsavedChanges.title')))
+    view.state.openEndpointFamily(endpoint)
+    assert.deepEqual(view.events.at(-1), ['family', 'policy-b', 'kb-a'])
+  } finally { view.stop() }
 })
 
 test('a document revision drawer reads only its document, never the outer deep-linked record', async () => {

@@ -96,9 +96,10 @@
     </div>
 
     <!-- Logo - Top Left -->
-    <a href="https://github.com/Tencent/WeKnora" target="_blank" class="header-logo" :title="$t('common.github')">
-      <img src="@/assets/img/weknora.png" alt="WeKnora" class="logo-image" />
-    </a>
+    <div class="header-logo">
+      <img src="@/assets/img/lanrag-wordmark-light.svg" alt="LanRAG" class="logo-image logo-image--light" />
+      <img src="@/assets/img/lanrag-wordmark-dark.svg" alt="LanRAG" class="logo-image logo-image--dark" />
+    </div>
 
     <!-- Header Links - Top Right -->
     <div class="header-links">
@@ -1192,11 +1193,15 @@ onMounted(async () => {
   top: 32px;
   left: 50px;
   z-index: 100;
-  cursor: pointer;
 
   .logo-image {
+    display: block;
     width: 120px;
     height: auto;
+  }
+
+  .logo-image--dark {
+    display: none;
   }
 }
 
@@ -1830,8 +1835,14 @@ html[theme-mode="dark"] {
     stroke: rgba(255, 255, 255, 0.25);
   }
 
-  .header-logo .logo-image {
-    filter: invert(1) hue-rotate(180deg) brightness(1.1);
+  .header-logo {
+    .logo-image--light {
+      display: none;
+    }
+
+    .logo-image--dark {
+      display: block;
+    }
   }
 
   .header-link {

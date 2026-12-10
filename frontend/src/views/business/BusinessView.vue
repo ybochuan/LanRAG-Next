@@ -292,6 +292,7 @@
 </template>
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
+import { MessagePlugin } from 'tdesign-vue-next'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { getKnowledgeDetails, listKnowledgeBases } from '@/api/knowledge-base'
@@ -412,6 +413,10 @@ const familyEndpoints=computed(() => {
 })
 function openEndpointFamily(endpoint:ReaderDocument) {
   if (writeLocked.value || checkingRelationEvidence.value || !familyEndpoints.value.some(end=>end===endpoint)) return
+  if (readerDirty()) {
+    MessagePlugin.warning(t('common.unsavedChanges.title'))
+    return
+  }
   clearRecordDetail()
   emit('family',endpoint.id,endpoint.kb)
 }

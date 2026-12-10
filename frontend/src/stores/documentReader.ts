@@ -6,6 +6,7 @@ import type { DocumentRow, WorkbenchTagGroups } from '@/api/lifecycle'
 import type { BusinessSection, CorrectionFilters, CorrectionState, RelationFilters } from '@/api/business'
 import type { FamilyTab } from '@/api/families'
 import { readerID, readerKey, readReaderQuestion, type ReaderDocument, type ReaderIntent, type ReaderQuestion } from '@/views/document-reader/model'
+import { createReaderResume } from '@/views/document-reader/readerResume'
 import type { SourceLocateRequest } from '@/utils/sourceLocator'
 import { useAuthStore } from './auth'
 
@@ -111,6 +112,9 @@ export const useDocumentReaderStore = defineStore('document-reader', () => {
   const workbench = shallowRef<(WorkbenchReturn & { id: string })>()
   const citation = shallowRef<ReaderCitation>()
   const questionOrigins = new Map<string, ReaderQuestion>()
+  const readingPositions = createReaderResume(() => !!(auth.isLoggedIn && auth.currentUserId && auth.effectiveTenantId))
+
+  watch([scope, () => auth.isLoggedIn], readingPositions.clear, { flush: 'sync' })
 
   watch(scope, () => {
     tabs.value = []
@@ -183,5 +187,5 @@ export const useDocumentReaderStore = defineStore('document-reader', () => {
   }
 
   return { scope, tabs, workbench, citation, visit, name, close, captureWorkbench, takeWorkbench, discardWorkbench,
-    captureCitation, rememberQuestionOrigin, questionOrigin }
+    captureCitation, rememberQuestionOrigin, questionOrigin, openReadingPosition: readingPositions.open }
 })

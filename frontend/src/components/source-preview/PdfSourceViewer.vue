@@ -14,10 +14,13 @@ type Mark = { left: number; top: number; width: number; height: number; kind: 'b
 
 export type PdfLocateResult = { found: boolean; precise: boolean; page?: number; granularity?: string; reason?: string }
 
+import type { ReaderPositionSession } from '@/views/document-reader/readerResume'
+
 const props = defineProps<{
   data: ArrayBuffer | null
   fileName?: string
   locate?: SourceLocateRequest | null
+  readingPosition?: ReaderPositionSession
 }>()
 
 const emit = defineEmits<{
@@ -237,6 +240,9 @@ function onScroll() {
   for (const [page, el] of pageElements) {
     if (el.offsetTop <= mid && el.offsetTop + el.offsetHeight + PAGE_GAP > mid) {
       currentPage.value = page
+      if (positionStarted && box.clientWidth && box.clientHeight && !props.locate && positionSession === props.readingPosition) {
+        positionSession?.remember({ unit: 'page', index: page - 1, count: pageCount.value })
+      }
       break
     }
   }
@@ -386,6 +392,22 @@ watch(
   },
 )
 
+let positionStarted = false
+const positionSession = props.readingPosition
+
+function restorePage() {
+  const box = scroller.value
+  if (positionStarted || disposed || !pageCount.value || !box?.clientWidth || !box.clientHeight ||
+    !pageElements.has(currentPage.value)) return
+  positionStarted = true
+  if (props.locate || !positionSession || positionSession !== props.readingPosition) return
+  const index = positionSession.restore({ unit: 'page', index: currentPage.value - 1, count: pageCount.value })
+  if (index !== undefined && index + 1 !== currentPage.value && pageElements.has(index + 1)) {
+    scrollToPageFraction(index + 1, 0)
+    currentPage.value = index + 1
+  }
+}
+
 async function load() {
   error.value = ''
   if (!props.data) return
@@ -395,6 +417,7 @@ async function load() {
     await nextTick()
     containerWidth = scroller.value?.clientWidth ? scroller.value.clientWidth - 24 : 600
     if (props.locate) await applyLocate(props.locate)
+    else restorePage()
   } catch (err) {
     console.error('PDF preview failed:', err)
     error.value = t('preview.loadFailed')
@@ -414,6 +437,7 @@ onMounted(() => {
       containerWidth = width
       rerenderVisible()
     }
+    restorePage()
   })
   if (scroller.value) resizeObserver.observe(scroller.value)
   void load()

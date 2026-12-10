@@ -46,7 +46,7 @@
       </section>
 
       <section class="cards" :aria-label="$t('workbench.supervisor.instancesAria')">
-        <t-card v-for="{ item, probe, phase } in cards" :key="item.id" class="card" :class="item.status" :bordered="true">
+        <t-card v-for="{ item, probe, phase, action, actionError } in cards" :key="item.id" class="card" :class="item.status" :bordered="true">
           <header>
             <div>
               <h2>{{ item.id }}</h2>
@@ -84,24 +84,28 @@
             </t-button>
           </div>
 
+          <t-alert v-if="actionError" theme="error" role="alert">{{ actionError }}</t-alert>
+
           <footer class="card-actions">
             <t-button
-              v-if="item.status === 'stopped' || item.status === 'failed'"
+              v-if="action === 'start' || (!action && canStart(item))"
               theme="primary"
               size="small"
-              :loading="acting === item.id"
+              :loading="action === 'start'"
+              :disabled="!!action"
               @click="doStart(item)"
             >
-              {{ acting === item.id ? $t('workbench.supervisor.starting') : $t('workbench.supervisor.start') }}
+              {{ action === 'start' ? $t('workbench.supervisor.starting') : $t('workbench.supervisor.start') }}
             </t-button>
             <t-button
               v-else
               variant="outline"
               size="small"
-              :loading="acting === item.id"
+              :loading="action === 'stop'"
+              :disabled="!!action"
               @click="doStop(item)"
             >
-              {{ acting === item.id ? $t('workbench.supervisor.stopping') : $t('workbench.supervisor.stop') }}
+              {{ action === 'stop' ? $t('workbench.supervisor.stopping') : $t('workbench.supervisor.stop') }}
             </t-button>
             <t-button variant="outline" size="small" @click="toggleLogs(item.id)">
               {{ openLogs === item.id ? $t('workbench.supervisor.collapseLogs') : $t('workbench.supervisor.logs') }}
@@ -222,13 +226,16 @@ const tokenFormVisible = computed(() => !desktop && (!hasToken.value || showToke
 const instances = ref<api.Instance[]>([])
 const res = ref<api.Resources>()
 const probeState = useProbeState()
+type ModelAction = 'start' | 'stop'
+const actions = reactive(new Map<string, ModelAction>())
+const actionErrors = reactive(new Map<string, string>())
+let disposed = false
 const cards = computed(() => instances.value.map(item => {
   const entry = probeState.state.get(item.id)
-  return { item, probe: entry?.result, phase: entry?.phase }
+  return { item, probe: entry?.result, phase: entry?.phase, action: actions.get(item.id), actionError: actionErrors.get(item.id) }
 }))
 const busy = ref(false)
 const error = ref('')
-const acting = ref('')
 const copied = ref('')
 const openLogs = ref('')
 const logLines = ref<api.LogLine[]>([])
@@ -419,7 +426,7 @@ async function reload() {
  */
 let pollInFlight = false
 async function refreshStatuses() {
-  if (!canManage.value || busy.value || acting.value || pollInFlight) return
+  if (!canManage.value || busy.value || pollInFlight) return
   pollInFlight = true
   const ticket = probeState.issue()
   try {
@@ -436,7 +443,10 @@ async function refreshStatuses() {
   }
 }
 
-onBeforeUnmount(() => { probeState.accept(probeState.issue(), []) })
+onBeforeUnmount(() => {
+  disposed = true
+  probeState.accept(probeState.issue(), [])
+})
 
 function stopStatusPolling() {
   if (statusTimer) clearInterval(statusTimer)
@@ -454,56 +464,82 @@ async function probeOne(id: string) {
   }
 }
 
-async function doStart(item: api.Instance) {
-  acting.value = item.id
-  error.value = ''
+function canStart(item: api.Instance) {
+  return item.status === 'stopped' || item.status === 'failed'
+}
+
+function findInstance(id: string) {
+  return instances.value.find(item => item.id === id)
+}
+
+function beginAction(id: string, action: ModelAction) {
+  if (disposed || !canManage.value || actions.has(id)) return
+  const item = findInstance(id)
+  if (!item || canStart(item) !== (action === 'start')) return
+  actions.set(id, action)
+  actionErrors.delete(id)
+  return item
+}
+
+function acceptActionResult(instance: api.Instance) {
+  if (disposed || !canManage.value) return
+  const updated = instances.value.map(item => item.id === instance.id ? instance : item)
+  // The command response is authoritative for this card. Discard in-flight list
+  // snapshots and refresh resources/probes separately from the per-card lock.
+  probeState.accept(probeState.issue(), updated)
+  instances.value = updated
+  void reload()
+}
+
+function showActionError(id: string, cause: unknown) {
+  if (disposed || !canManage.value) return
+  const reason = fail(cause)
+  if (reason) actionErrors.set(id, reason)
+}
+
+async function doStart(selected: api.Instance) {
+  const item = beginAction(selected.id, 'start')
+  if (!item) return
   const spec = { id: item.id, model: item.model, model_path: item.model_path,
     mmproj: item.mmproj, mmproj_path: item.mmproj_path, task_type: item.task_type,
     port: item.port, use_gpu: item.gpu_layers > 0, gpu_layers: item.gpu_layers }
   try {
-    await api.start(
-      spec,
-      false
-    )
-    await reload()
-  } catch (cause) {
-    if (api.isCapacityRefusal(cause)) {
+    let result: Awaited<ReturnType<typeof api.start>>
+    try {
+      result = await api.start(spec, false)
+    } catch (cause) {
+      if (!api.isCapacityRefusal(cause)) throw cause
+      if (disposed || !canManage.value) return
       const detail = cause.detail ?? {}
       const proceed = await confirmAction({
-        title: t('workbench.supervisor.insufficientVramTitle'),
+        title: `${t('workbench.supervisor.insufficientVramTitle')} · ${item.id}`,
         body: t('workbench.supervisor.insufficientVramBody', { free: Math.round(Number(detail.free_gb ?? 0) * 1024), needed: Math.round(Number(detail.estimated_gb ?? 0) * 1024) }),
         confirmText: t('workbench.supervisor.forceStart'),
         danger: true
       })
-      if (proceed) {
-        try {
-          await api.start(
-            spec,
-            true
-          )
-          await reload()
-        } catch (retry) {
-          error.value = fail(retry)
-        }
-      }
-    } else {
-      error.value = fail(cause)
+      if (!proceed || disposed || !canManage.value) return
+      const current = findInstance(item.id)
+      if (!current || !canStart(current)) return
+      result = await api.start(spec, true)
     }
+    acceptActionResult(result.instance)
+  } catch (cause) {
+    showActionError(item.id, cause)
   } finally {
-    acting.value = ''
+    actions.delete(item.id)
   }
 }
 
-async function doStop(item: api.Instance) {
-  acting.value = item.id
-  error.value = ''
+async function doStop(selected: api.Instance) {
+  const item = beginAction(selected.id, 'stop')
+  if (!item) return
   try {
-    await api.stop(item.id)
-    await reload()
+    const result = await api.stop(item.id)
+    acceptActionResult(result.instance)
   } catch (cause) {
-    error.value = fail(cause)
+    showActionError(item.id, cause)
   } finally {
-    acting.value = ''
+    actions.delete(item.id)
   }
 }
 

@@ -64,6 +64,7 @@ export default {
     returnSource: "参照元のページに戻る",
     split: "比較ペインの幅を調整",
     panelOwner: "A ペイン · {title}",
+    panelOwnerB: "B ペイン · {title}",
     closePanel: "サイドパネルを折りたたむ",
 currentFamilyContext: "現在の文書ファミリー情報",
 partialData: "一部の情報を確認できませんでした。",
@@ -84,6 +85,22 @@ pendingDraft: "リーダーを開く前に、現在の編集を完了するか�
     "search": "タイトルまたはファイル名で検索",
     "choose": "文書を選択",
     "open": "開く",
+    sidebar: {
+      documentSide: "関連サイドバーに表示する文書",
+      citesOut: "この文書が引用",
+      citesIn: "この文書を引用",
+      history: "廃止と差し替え",
+      companion: "付随文書",
+      companionOther: "付随文書とその他の関連",
+      verifiedCount: "確認済み文書 {count} 件",
+      more: "{title} のその他の操作",
+      evidence: "関連の根拠を表示",
+      allRecords: "すべての関連記録",
+      supersedesOut: "この文書が旧版を置き換え",
+      supersedesIn: "この文書は差し替え済み",
+      repealsOut: "この文書が廃止を通知",
+      repealsIn: "この文書は廃止済み",
+    },
     "compareCurrentFiles": "現在のファイルを比較",
     "openCurrentFile": "現在のファイルを開く",
     "relationRecordLink": "関連の記録から根拠を確認",
@@ -319,9 +336,9 @@ pendingDraft: "リーダーを開く前に、現在の編集を完了するか�
   automation: {
     conversationNotice: "この会話は自動化タスクが実行します。手動でメッセージは送信できません。保留中のリクエストは上で対応してください。",
     title: 'オートメーション',
-    description: 'WeKnora アシスタントがあなたに代わって定期的にタスクを実行します。結果と承認待ちの操作を通知します。',
+    description: 'LanRAG アシスタントがあなたに代わって定期的にタスクを実行します。結果と承認待ちの操作を通知します。',
     add: '新規オートメーション',
-    addHint: 'WeKnora アシスタントに作成を頼むこともできます',
+    addHint: 'LanRAG アシスタントに作成を頼むこともできます',
     paused: '一時停止中',
     scheduleEnded: '終了',
     scheduleEndedHint: 'この一回限りのスケジュールは終了しました。今すぐ実行するか、実行日時を変更してから再開してください。',
@@ -373,7 +390,7 @@ pendingDraft: "リーダーを開く前に、現在の編集を完了するか�
       sections: {
         basic: {
           title: '基本情報',
-          desc: 'WeKnora アシスタントがタスクを実行します。他のエージェントに委任する場合は、タスクに委任先と作業内容を記載してください。',
+          desc: 'LanRAG アシスタントがタスクを実行します。他のエージェントに委任する場合は、タスクに委任先と作業内容を記載してください。',
         },
         schedule: {
           title: '実行スケジュール',
@@ -835,16 +852,16 @@ pendingDraft: "リーダーを開く前に、現在の編集を完了するか�
     reopen: 'プロダクトツアー',
     steps: {
       assistant: {
-        title: 'WeKnora アシスタントのご紹介',
-        desc: 'WeKnora のバージョン、機能、設定について質問できます。現在のページをもとに、あなたの権限でエージェントの作成、定期タスクの設定、ナレッジの整理も行えます。'
+        title: 'LanRAG アシスタントのご紹介',
+        desc: 'LanRAG のバージョン、機能、設定について質問できます。現在のページをもとに、あなたの権限でエージェントの作成、定期タスクの設定、ナレッジの整理も行えます。'
       },
       welcome: {
-        title: 'WeKnoraへようこそ',
+        title: 'LanRAGへようこそ',
         desc: '数ステップでナレッジベース、チャット、エージェントの使い方をご紹介します。「次へ」をクリックして開始してください。'
       },
       knowledge: {
         title: 'ナレッジベースを作成',
-        desc: 'すべてはここから始まります。ドキュメント、Webページ、FAQをアップロードすると、WeKnoraが自動で解析してインデックスを作成します。ここをクリックしてナレッジベースを開いてください。'
+        desc: 'すべてはここから始まります。ドキュメント、Webページ、FAQをアップロードすると、LanRAGが自動で解析してインデックスを作成します。ここをクリックしてナレッジベースを開いてください。'
       },
       chat: {
         title: 'AIチャットを開始',
@@ -3283,11 +3300,11 @@ pendingDraft: "リーダーを開く前に、現在の編集を完了するか�
     haveAccount: 'すでにアカウントをお持ちですか？',
     backToLogin: 'ログインに戻る',
     loginHint: 'ログインして続行してください。初めての方は下からアカウントを作成できます。',
-    firstTime: 'WeKnoraは初めてですか？',
+    firstTime: 'LanRAGは初めてですか？',
     registerSuccess: '登録が完了しました。ログインしてください',
     registerFailed: '登録に失敗しました',
     subtitle: 'RAG質問応答、ReActエージェント、Wiki。LLMが支える企業向けナレッジフレームワーク',
-    registerSubtitle: 'アカウントを作成してWeKnoraを使い始めましょう',
+    registerSubtitle: 'アカウントを作成してLanRAGを使い始めましょう',
     emailPlaceholder: 'メールアドレスを入力',
     passwordPlaceholder: 'パスワードを入力',
     confirmPasswordPlaceholder: 'パスワードを再入力',
@@ -3639,7 +3656,7 @@ pendingDraft: "リーダーを開く前に、現在の編集を完了するか�
     goToAgentSettings: 'エージェント設定に移動'
   },
   createChat: {
-    title: 'こんにちは、WeKnoraです。あなたのナレッジを、すぐそばに',
+    title: 'こんにちは、LanRAGです。あなたのナレッジを、すぐそばに',
     newSessionTitle: '新しいセッション',
     openProject: 'プロジェクトを選択',
     clearProject: '解除',
@@ -3894,7 +3911,7 @@ pendingDraft: "リーダーを開く前に、現在の編集を完了するか�
       systemActor: 'システム',
       actorWithAPIKey: '{actor} · API Key · {name}',
       actorAPIKey: 'API Key · {name}',
-      viaAssistant: 'WeKnora アシスタント経由',
+      viaAssistant: 'LanRAG アシスタント経由',
       knowledgeBase: 'ナレッジベース',
       countItems: '{count}件',
       titleWithCount: '{title}ほか{count}件',
@@ -6823,7 +6840,7 @@ pendingDraft: "リーダーを開く前に、現在の編集を完了するか�
       videoNotSupported: 'お使いのブラウザは動画再生に対応していません'
     },
     assistant: {
-      title: 'WeKnora アシスタント',
+      title: 'LanRAG アシスタント',
       newConversation: '新しい会話',
       history: '会話履歴',
       untitledConversation: '無題の会話',
@@ -6837,10 +6854,10 @@ pendingDraft: "リーダーを開く前に、現在の編集を完了するか�
       },
       welcomeTitle: '何をお手伝いしましょうか？',
       agentWelcomeDesc: 'このエージェントの設定を確認したり、モデルを変更したり、検索可能なナレッジベースを確認できます。',
-      welcomeDesc: 'WeKnora の使い方、ナレッジやドキュメントの整理、エージェント・ツール・自動化の設定をお手伝いします。',
+      welcomeDesc: 'LanRAG の使い方、ナレッジやドキュメントの整理、エージェント・ツール・自動化の設定をお手伝いします。',
       help: {
         label: 'アシスタントの説明',
-        title: 'WeKnora アシスタントにできること',
+        title: 'LanRAG アシスタントにできること',
         identity: 'アシスタントはあなた自身として動きます。見たり変更したりできる範囲は、このスペースでのあなたの役割までです。',
         page: '開くと現在のページが付きます。画面の内容を整理したり、エージェントや自動化を設定したり、フォームに記入したりできます。ボタンを押したり保存したりはしません。',
         access: '入力欄の下で権限を切り替えられます。閲覧のみ、変更前に確認、回復できる変更は自動実行。削除は必ず確認が必要で、管理者が定めた上限は超えられません。',
@@ -10213,6 +10230,8 @@ pendingDraft: "リーダーを開く前に、現在の編集を完了するか�
       "readOnly": "このアカウントにはこのナレッジベースを編集する権限がありません。",
       "notFound": "ドキュメントが存在しないか、このナレッジベースにありません。",
       "nativeParseFailed": "ナレッジベースでは、この文書の解析が失敗しています。ナレッジベースで詳細を確認できます。",
+      "nativeReparseNotCurrent": "現在のナレッジベースで解析に失敗した状態を確認できません。再読み込みして現在の状態をご確認ください。",
+      "nativeReparseVerify": "再解析の送信を確認できませんでした。再試行する前に現在の状態をご確認ください。",
       "invalidDates": "日付またはルールが無効です。有効開始が有効終了より前で、日数が0～36500の整数であることを確認してください。有効中の文書は将来有効にできず、待機中の文書は有効開始を空にできません。",
       "unavailable": "ライフサイクルサービスを利用できません。保存した直後の場合は、再読み込みして実際の結果を確認してから操作してください。",
       "dependencyChanged": "文書または親文書のバージョンが変わったため、関係を再確認する必要があります。",
@@ -10221,6 +10240,7 @@ pendingDraft: "リーダーを開く前に、現在の編集を完了するか�
     },
     "lifecycle": {
       "openNativeLibrary": "ナレッジベースを開く",
+      "retryNativeParse": "再解析",
       "description": "ライフサイクル、バージョン、添付ファイルの関連を管理します。文書の取り込みと手動タグの編集はナレッジベースで行います。",
       "scopeUnavailable": "指定されたナレッジベースにアクセスできません。アクセスできるナレッジベースを選択してください。",
       "hostUnavailable": "ガバナンスサービスは一時的に利用できません。文書の閲覧にはナレッジベースを開いてください。",

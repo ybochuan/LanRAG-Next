@@ -12,7 +12,7 @@ import { readerRoute } from '../document-reader/model'
 import { nativeKnowledgeLocation } from '../../router/documentLocations'
 import type { WorkbenchReturn } from '@/stores/documentReader'
 
-function mountSetup(api: Record<string, unknown>, routeQuery: Record<string, string> = {}, knowledgeBases = [{ id: 'kb', name: '测试库' }], returning?: WorkbenchReturn, lite = false) {
+function mountSetup(api: Record<string, unknown>, routeQuery: Record<string, string> = {}, knowledgeBases: { id: string; name: string; type?: string }[] = [{ id: 'kb', name: '测试库' }], returning?: WorkbenchReturn, lite = false) {
   const scope = vue.effectScope()
   const route = vue.reactive({ query: routeQuery, hash: '#panel', fullPath: '/platform/documents?kb=kb#panel' })
   const captured: WorkbenchReturn[] = []
@@ -41,7 +41,8 @@ function mountSetup(api: Record<string, unknown>, routeQuery: Record<string, str
     '../feedback/model': {},
     '../business/model': businessModel,
     './taskQueueReasons': { taskQueueReasonKey },
-    '@/api/knowledge-base': { listKnowledgeBases: async () => ({ success: true, data: knowledgeBases }), getKnowledgeDetails: api.getKnowledgeDetails },
+    '@/api/knowledge-base': { listKnowledgeBases: async () => ({ success: true, data: knowledgeBases }), getKnowledgeDetails: api.getKnowledgeDetails, reparseKnowledge: api.reparseKnowledge },
+    '@/utils/confirm': { confirmAction: api.confirmAction ?? (async () => false) },
     '@/api/lifecycle': {
       overview: async () => ({
         counts: {}, total: 0, page: 1, page_size: 20, documents: [],
@@ -73,7 +74,7 @@ function mountSetup(api: Record<string, unknown>, routeQuery: Record<string, str
     'vue-i18n': { useI18n: () => ({ t: (key: string, params?: Record<string, unknown>) => translate(key, params), locale: { value: 'zh-CN' } }) },
     './model': model,
   }
-  const state = scope.run(() => new Function('require', 'defineProps', 'setInterval', 'clearInterval', 'window', 'document', 'exports', `${code}\nreturn {canReadGovernanceHealth,governanceHeaderIssue,acceptHealthSnapshot,governanceSection,showGovernanceSection,workspaceView,primaryWorkspace,feedbackSection,openWorkspaceTab,showFeedbackSection,visibleWorkspaceTabs,visibleDetailGroups,openCurrentVersionCorrections,kb,tab,data,busy,error,reviewItems,reviewError,reviewBusy,reviewsLoaded,taskQueuesLoaded,taskBusy,taskCleanupItems,taskCleanupPage,taskCleanupError,taskFeedbackItems,taskFeedbackPage,taskFeedbackHasMore,taskFeedbackError,taskRevisionItems,taskRevisionPage,taskRevisionHasMore,taskRevisionError,taskQueues,loadTaskCleanup,loadTaskFeedback,loadTaskRevisions,loadTaskQueues,refreshTasks,retryTaskQueue,moveTaskQueue,openTaskRecord,attachmentTaskList,attachmentTaskError,attachmentTaskDocuments,taskReasonLabel,collapsedTaskSections,isTaskSectionCollapsed,toggleTaskSection,openPendingAttachment,loadOverview,loadReviews,loadAll,loadKnowledgeBases,filter,titleQuery,openDocument,openLinkedDocument,showWorkspace,submitDocument,reloadDocument,applyDateConflictDraft,dateForm,dateConflictDraft,documentConflict,detailError,openParseFailureInNative,cleanupItems,cleanupFocusId,cleanupLocateMiss,isCleanupTarget,vFocusCleanupRecord,loadCleanup,confirmCleanup,cleanupPage,cleanupTotal,cleanupFilter,cleanupActionCount,cleanupSelected,cleanupSelectionCount,cleanupSelectable,cleanupPageAllSelected,cleanupPageIndeterminate,toggleCleanupSelection,toggleCleanupPageSelection,clearCleanupSelection,batchCleanup,allDocuments,loadMoreDocuments,documentPageError,nextDocumentPage,documentGroups,mainDocumentCount,attachmentCount,isDocumentExpanded,toggleDocument,loadDocumentAttachments,sortDocuments,attachmentMatchesQuery,ruleForm,ruleDirty,ruleOutdated,resetRuleForm,submitRules,navigateReader,detail,governanceSync,detailTab,selectedID,selectedKB,viewLocked,supplementBusy,attachmentTagBusy,resolveAttachmentTag};`)(
+  const state = scope.run(() => new Function('require', 'defineProps', 'setInterval', 'clearInterval', 'window', 'document', 'exports', `${code}\nreturn {canReadGovernanceHealth,governanceHeaderIssue,acceptHealthSnapshot,governanceSection,showGovernanceSection,workspaceView,primaryWorkspace,feedbackSection,openWorkspaceTab,showFeedbackSection,visibleWorkspaceTabs,visibleDetailGroups,openCurrentVersionCorrections,kb,tab,data,busy,error,reviewItems,reviewError,reviewBusy,reviewsLoaded,taskQueuesLoaded,taskBusy,taskCleanupItems,taskCleanupPage,taskCleanupError,taskFeedbackItems,taskFeedbackPage,taskFeedbackHasMore,taskFeedbackError,taskRevisionItems,taskRevisionPage,taskRevisionHasMore,taskRevisionError,taskQueues,loadTaskCleanup,loadTaskFeedback,loadTaskRevisions,loadTaskQueues,refreshTasks,retryTaskQueue,moveTaskQueue,openTaskRecord,attachmentTaskList,attachmentTaskError,attachmentTaskDocuments,taskReasonLabel,collapsedTaskSections,isTaskSectionCollapsed,toggleTaskSection,openPendingAttachment,loadOverview,loadReviews,loadAll,loadKnowledgeBases,filter,titleQuery,openDocument,openLinkedDocument,showWorkspace,submitDocument,reloadDocument,applyDateConflictDraft,dateForm,dateConflictDraft,documentConflict,detailError,openParseFailureInNative,canRetryNativeParse,retryNativeParse,retryingNativeParse,cleanupItems,cleanupFocusId,cleanupLocateMiss,isCleanupTarget,vFocusCleanupRecord,loadCleanup,confirmCleanup,cleanupPage,cleanupTotal,cleanupFilter,cleanupActionCount,cleanupSelected,cleanupSelectionCount,cleanupSelectable,cleanupPageAllSelected,cleanupPageIndeterminate,toggleCleanupSelection,toggleCleanupPageSelection,clearCleanupSelection,batchCleanup,allDocuments,loadMoreDocuments,documentPageError,nextDocumentPage,documentGroups,mainDocumentCount,attachmentCount,isDocumentExpanded,toggleDocument,loadDocumentAttachments,sortDocuments,attachmentMatchesQuery,ruleForm,ruleDirty,ruleOutdated,resetRuleForm,submitRules,navigateReader,detail,governanceSync,detailTab,selectedID,selectedKB,viewLocked,supplementBusy,attachmentTagBusy,resolveAttachmentTag};`)(
     (id: string) => modules[id], () => ({}), () => 0, () => {}, {}, { activeElement: null, querySelector: () => null }, {},
   ))
   return { state, route, captured, pushes, marks, warnings, guards, tagCalls, mount: () => mount?.(), unmount: () => unmount?.(), stop: () => scope.stop() }
@@ -137,6 +138,132 @@ test('a delayed native parse status cannot replace the error for another documen
     assert.equal(probes, 1)
     assert.equal(app.state.detailError.value, translate('workbench.errors.readOnly'))
   } finally { app.stop() }
+})
+
+const failedSample = { id: 'failed/file', knowledge_base_id: 'kb', parse_status: 'failed' }
+function mountParseRecovery(api: Record<string, unknown> = {}, lite = true, type = 'document') {
+  return mountSetup({
+    documentDetail: async () => { throw { $httpStatus: 404 } },
+    getKnowledgeDetails: async () => ({ success: true, data: failedSample }),
+    confirmAction: async () => true,
+    ...api,
+  }, { kb: 'kb' }, [{ id: 'kb', name: 'A', type }, { id: 'other', name: 'B', type: 'document' }], undefined, lite)
+}
+async function openFailedSample(app: ReturnType<typeof mountSetup>) {
+  await app.state.loadKnowledgeBases()
+  await app.state.loadOverview()
+  await app.state.openDocument(failedSample.id, 'Failed sample', 'life', 'kb')
+}
+
+test('retry confirms then posts exactly once for the current failed native document', async () => {
+  const calls: unknown[][] = []
+  let done!: (result: unknown) => void
+  const pending = new Promise(resolve => { done = resolve })
+  const app = mountParseRecovery({ reparseKnowledge: (...args: unknown[]) => { calls.push(args); return pending } })
+  try {
+    await openFailedSample(app)
+    assert.equal(app.state.canRetryNativeParse.value, true)
+    const first = app.state.retryNativeParse()
+    await new Promise<void>(resolve => setImmediate(resolve))
+    assert.equal(app.state.retryingNativeParse.value, true)
+    await app.state.retryNativeParse()
+    assert.deepEqual(calls, [['failed%2Ffile']])
+    done({ success: true, data: { ...failedSample, parse_status: 'pending' } })
+    await first
+    assert.equal(app.state.detailError.value, translate('knowledgeBase.rebuildSubmitted'))
+    assert.equal(app.state.canRetryNativeParse.value, false)
+    app.state.openParseFailureInNative()
+    assert.deepEqual(app.pushes, [nativeKnowledgeLocation('kb', failedSample.id)])
+  } finally { app.unmount(); app.stop() }
+})
+
+test('read-only, non-Lite and FAQ views only retain the native link', async () => {
+  for (const [lite, type, writable] of [[true, 'document', false], [false, 'document', true], [true, 'faq', true]] as const) {
+    const app = mountParseRecovery({}, lite, type)
+    try {
+      await openFailedSample(app)
+      app.state.data.value.can_write = writable
+      assert.equal(app.state.canRetryNativeParse.value, false)
+      app.state.openParseFailureInNative()
+      assert.deepEqual(app.pushes, [nativeKnowledgeLocation('kb', failedSample.id)])
+    } finally { app.unmount(); app.stop() }
+  }
+})
+
+test('cancel or a changed document during confirmation never posts a reparse', async () => {
+  for (const outcome of ['cancel', 'switch', 'unmount'] as const) {
+    let answer!: (value: boolean) => void
+    let posts = 0
+    const app = mountParseRecovery({
+      confirmAction: () => new Promise<boolean>(resolve => { answer = resolve }),
+      reparseKnowledge: () => { posts++; return { success: true } },
+    })
+    try {
+      await openFailedSample(app)
+      const task = app.state.retryNativeParse()
+      if (outcome === 'switch') await app.state.openDocument('other-id', 'Other', 'life', 'kb')
+      if (outcome === 'unmount') app.unmount()
+      answer(outcome !== 'cancel')
+      await task
+      assert.equal(posts, 0, outcome)
+    } finally { app.unmount(); app.stop() }
+  }
+})
+
+test('fresh native status changed, moved, or forbidden stops before a POST', async () => {
+  for (const native of [
+    () => ({ success: true, data: { ...failedSample, parse_status: 'processing' } }),
+    () => ({ success: true, data: { ...failedSample, knowledge_base_id: 'other' } }),
+    () => { throw { $httpStatus: 403 } },
+  ]) {
+    let reads = 0
+    let posts = 0
+    const app = mountParseRecovery({
+      getKnowledgeDetails: async () => ++reads === 1 ? { success: true, data: failedSample } : native(),
+      reparseKnowledge: () => { posts++; return { success: true } },
+    })
+    try {
+      await openFailedSample(app)
+      await app.state.retryNativeParse()
+      assert.equal(reads, 2)
+      assert.equal(posts, 0)
+      assert.equal(app.state.detailError.value, translate('workbench.errors.nativeReparseNotCurrent'))
+      assert.equal(app.state.canRetryNativeParse.value, false)
+    } finally { app.unmount(); app.stop() }
+  }
+})
+
+test('a late successful POST cannot overwrite a newly opened document’s details', async () => {
+  let finish!: (result: unknown) => void
+  const pending = new Promise(resolve => { finish = resolve })
+  const app = mountParseRecovery({
+    documentDetail: async (_kb: string, id: string) => { throw { $httpStatus: id === failedSample.id ? 404 : 403 } },
+    reparseKnowledge: () => pending,
+  })
+  try {
+    await openFailedSample(app)
+    const submit = app.state.retryNativeParse()
+    await new Promise<void>(resolve => setImmediate(resolve))
+    await app.state.openDocument('other-id', 'Other', 'life', 'kb')
+    finish({ success: true, data: { ...failedSample, parse_status: 'pending' } })
+    await submit
+    assert.equal(app.state.detailError.value, translate('workbench.errors.readOnly'))
+  } finally { app.unmount(); app.stop() }
+})
+
+test('an unconfirmed POST tells the user to refresh and does not auto-retry', async () => {
+  let posts = 0
+  const app = mountParseRecovery({ reparseKnowledge: () => { posts++; throw new Error('connection lost') } })
+  try {
+    await openFailedSample(app)
+    await app.state.retryNativeParse()
+    await app.state.retryNativeParse()
+    assert.equal(posts, 1)
+    assert.equal(app.state.detailError.value, translate('workbench.errors.nativeReparseVerify'))
+    assert.equal(app.state.canRetryNativeParse.value, false)
+    await app.state.reloadDocument()
+    assert.equal(app.state.canRetryNativeParse.value, true)
+  } finally { app.unmount(); app.stop() }
 })
 
 test('search, library changes and unmount abort superseded Overview requests', async () => {

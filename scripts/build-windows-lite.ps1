@@ -15,6 +15,25 @@ function Invoke-BuildStep {
     }
 }
 
+# Stage the icon only for the two official Lite builds. Normal Wails builds
+# keep managing their own resources, and a concurrent build cannot overwrite this file.
+function Invoke-LiteIconBuild {
+    param([string] $PackageDirectory, [string[]] $Arguments)
+    $resource = Join-Path (Join-Path $root $PackageDirectory) 'lanrag_lite_icon_windows_amd64.syso'
+    $icon = [IO.File]::ReadAllBytes((Join-Path $root 'deploy/windows-lite-icon_windows_amd64.syso'))
+    $stream = [IO.File]::Open($resource, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
+    try {
+        try {
+            $stream.Write($icon, 0, $icon.Length)
+        } finally {
+            $stream.Dispose()
+        }
+        Invoke-BuildStep go ($Arguments + $PackageDirectory)
+    } finally {
+        Remove-Item -LiteralPath $resource -Force
+    }
+}
+
 $root = Split-Path -Parent $PSScriptRoot
 $output = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory)
 if (Test-Path -LiteralPath $output) {
@@ -59,6 +78,9 @@ try {
     [IO.File]::WriteAllBytes((Join-Path $llamaRuntime 'LICENSE-llama.cpp'), [Convert]::FromBase64String($llamaLicense.content))
     $env:GOWORK = 'off'
     $env:GOFLAGS = '-mod=readonly'
+    if ((Invoke-BuildStep go @('env', 'GOOS', 'GOARCH')) -join '/' -ne 'windows/amd64') {
+        throw 'Windows Lite requires the windows/amd64 build target.'
+    }
     $env:EDITION = 'lite'
     $env:VITE_FRONTEND_COMMIT = $revision
 
@@ -99,7 +121,7 @@ window.__RUNTIME_CONFIG__ = { ...window.__RUNTIME_CONFIG__, LANRAG_LITE_PRODUCT:
     Set-Content -LiteralPath (Join-Path $resources 'SOURCE_STATUS') -Value ($status -join [Environment]::NewLine) -Encoding utf8
 
     $env:CGO_ENABLED = '0'
-    Invoke-BuildStep go @('build', '-trimpath', '-ldflags=-H=windowsgui', '-o', (Join-Path $app 'LanRAG Lite.exe'), './cmd/desktop-launcher')
+    Invoke-LiteIconBuild './cmd/desktop-launcher' @('build', '-trimpath', '-ldflags=-H=windowsgui', '-o', (Join-Path $app 'LanRAG Lite.exe'))
     Push-Location (Join-Path $root 'extensions')
     try {
         Invoke-BuildStep go @('build', '-trimpath', '-ldflags=-H=windowsgui', '-o', (Join-Path $app 'extension-host.exe'), './cmd/extension-host')
@@ -115,8 +137,8 @@ window.__RUNTIME_CONFIG__ = { ...window.__RUNTIME_CONFIG__, LANRAG_LITE_PRODUCT:
     $env:CGO_CFLAGS = "-I `"$includeSlash`" -Wno-deprecated-declarations"
     $coreModule = 'github.com/Tencent/WeKnora/internal/handler'
     $ldflags = "-H=windowsgui -X $coreModule.Edition=lite -X $coreModule.Version=$(Get-Content -LiteralPath VERSION) -X $coreModule.CommitID=$revision -X google.golang.org/protobuf/reflect/protoregistry.conflictPolicy=warn"
-    Invoke-BuildStep go @('build', '-trimpath', '-tags', 'desktop,sqlite_fts5,production', '-ldflags', $ldflags,
-        '-o', (Join-Path $app 'LanRAG Desktop.exe'), './cmd/desktop')
+    Invoke-LiteIconBuild './cmd/desktop' @('build', '-trimpath', '-tags', 'desktop,sqlite_fts5,production', '-ldflags', $ldflags,
+        '-o', (Join-Path $app 'LanRAG Desktop.exe'))
     if (!$PortableOnly) {
         $installer = Join-Path $output 'LanRAG-Lite-windows-amd64-setup.exe'
         Invoke-BuildStep makensis @("-DPAYLOAD_DIR=$app", "-DINSTALLER_OUT=$installer", (Join-Path $root 'deploy/windows-lite.nsi'))

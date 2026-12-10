@@ -41,10 +41,10 @@
     </t-alert>
     <div v-if="filesEmpty" role="status"><t-empty :description="$t('reader.pickerEmpty')" /></div>
 
-    <nav v-if="session.tabs.length" class="reader-tabs" :aria-label="$t('reader.tabs')">
-      <div v-for="tab in session.tabs" :key="readerKey(tab.doc)" class="reader-tab">
+    <nav v-if="visibleTabs.length" class="reader-tabs" :aria-label="$t('reader.tabs')">
+      <div v-for="tab in visibleTabs" :key="readerKey(tab.doc)" class="reader-tab">
         <t-button size="small" :variant="left && readerKey(left) === readerKey(tab.doc) ? 'outline' : 'text'" :title="tab.title || $t('reader.original')"
-          :aria-current="left && readerKey(left) === readerKey(tab.doc) ? 'page' : undefined" @click="open(tab.doc)">
+          :aria-current="left && readerKey(left) === readerKey(tab.doc) ? 'page' : undefined" @click="tab.doc.kind ? activeSide = 'B' : open(tab.doc)">
           <span class="reader-tab-title">{{ tab.title || $t('reader.original') }}<template v-if="tab.doc.version"> · {{ tab.doc.version.slice(0, 8) }}</template></span>
         </t-button>
         <t-button variant="text" shape="square" size="small" :aria-label="$t('reader.closeTab', { title: tab.title || $t('reader.original') })" @click="closeTab(tab.doc)">
@@ -69,7 +69,7 @@
         </div>
         <div v-if="right" class="reader-compare-actions">
           <t-button v-if="!right.kind" size="small" variant="text" @click="swap">{{ $t('reader.swap') }}</t-button>
-          <t-button size="small" variant="text" @click="open(left)">{{ $t('reader.exitCompare') }}</t-button>
+          <t-button size="small" variant="text" @click="exitCompare">{{ $t('reader.exitCompare') }}</t-button>
           <t-radio-group v-model="activeSide" size="small" variant="primary-filled" :aria-label="$t('reader.pane')">
             <t-radio-button value="A" :title="leftTitle">A<span class="reader-sr-only"> · {{ leftTitle }}</span></t-radio-button>
             <t-radio-button value="B" :title="rightTitle">B<span class="reader-sr-only"> · {{ rightTitle }}</span></t-radio-button>
@@ -78,10 +78,15 @@
       </div>
       <div class="reader-layout" :class="{ 'reader-layout--relations': panel, 'reader-layout--narrow': narrow }">
         <t-card v-if="panel" :bordered="true" class="reader-relations" role="region"
-          :aria-label="$t('reader.panelOwner', { title: leftTitle })">
+          :aria-label="$t(relationSide === 'B' ? 'reader.panelOwnerB' : 'reader.panelOwner', { title: panelOwnerTitle })">
           <div class="reader-panel-owner">
-            <t-tag size="small" theme="primary" variant="light" aria-hidden="true">A</t-tag>
-            <span class="reader-panel-owner__title" :title="leftTitle">{{ leftTitle }}</span>
+            <t-radio-group v-if="relationPairKey" v-model="relationSide" class="reader-panel-owner__choice"
+              size="small" variant="outline" name="reader-relation-side" role="radiogroup" :aria-label="$t('reader.sidebar.documentSide')">
+              <t-radio-button value="A" :title="leftTitle">A<span class="reader-sr-only"> · {{ leftTitle }}</span></t-radio-button>
+              <t-radio-button value="B" :title="rightTitle">B<span class="reader-sr-only"> · {{ rightTitle }}</span></t-radio-button>
+            </t-radio-group>
+            <t-tag v-else size="small" theme="primary" variant="light" aria-hidden="true">A</t-tag>
+            <span class="reader-panel-owner__title" :title="panelOwnerTitle">{{ panelOwnerTitle }}</span>
             <t-button class="reader-panel-owner__close" variant="text" size="small" shape="square"
               :aria-label="$t('reader.closePanel')" :title="$t('reader.closePanel')" @click="closePanel">
               <t-icon name="close" />
@@ -90,48 +95,65 @@
           <ReaderHistory v-if="panel === 'history' || panel === 'sources'" :doc="left" :mode="panel" @open="openHistoryRecord" @compare="open" />
           <ReaderAttachments v-else-if="panel === 'attachments'" :doc="left" :side="right ? 'A' : undefined" @open="open($event)" @compare="open(left, $event)" />
           <template v-else>
-            <h3>{{ $t('reader.relations') }}</h3>
-          <t-alert v-if="left.version" theme="info">{{ $t('reader.relationStatus.outsideScope') }}</t-alert>
-          <div v-else-if="relationStatus === 'loading'" role="status">
-            <t-loading size="small" :text="$t('reader.loadingRelations')" />
-          </div>
-          <t-alert v-else-if="relationStatus !== 'ready' && relationStatus !== 'empty'" theme="warning">
-            {{ $t(`reader.relationStatus.${relationStatus}`) }}
-            <t-button variant="text" size="small" @click="relationRetry++">{{ $t('workbench.common.retry') }}</t-button>
-          </t-alert>
-          <t-empty v-else-if="relationStatus === 'empty'" :description="$t('reader.relationStatus.empty')" role="status" />
-          <t-collapse v-if="groupedRelations.length" :default-value="relationGroups">
-            <t-collapse-panel v-for="group in groupedRelations" :key="group.key" :value="group.key" :header="$t(`reader.groups.${group.key}`)">
-              <ul class="reader-relation-list">
-                <li v-for="item in group.items" :key="item.key">
-                  <p>{{ item.label }}</p>
-                  <t-tag size="small" theme="success" variant="light">{{ $t('reader.relationStatus.confirmed') }}</t-tag>
-                  <t-button variant="text" size="small" :disabled="!!relationOpening" @click="openRelation(item, false)">{{ $t('reader.openCurrentFile') }}</t-button>
-                  <t-button variant="text" size="small" :disabled="!!relationOpening" @click="openRelation(item, true)">{{ $t('reader.compareCurrentFiles') }}</t-button>
-                </li>
-              </ul>
-            </t-collapse-panel>
-          </t-collapse>
-          <div v-if="relationSourceTitle">
-            <t-button variant="text" size="small" :disabled="relationOpening" @click="openRelationRecords">{{ $t('reader.relationRecordLink') }}</t-button>
-          </div>
+            <h3 class="reader-relation-heading">{{ $t('reader.relations') }}</h3>
+            <t-alert v-if="relationDocument?.version" theme="info">{{ $t('reader.relationStatus.outsideScope') }}</t-alert>
+            <div v-else-if="relationStatus === 'loading'" role="status">
+              <t-loading size="small" :text="$t('reader.loadingRelations')" />
+            </div>
+            <t-alert v-else-if="relationStatus !== 'ready' && relationStatus !== 'empty'" theme="warning">
+              {{ $t(`reader.relationStatus.${relationStatus}`) }}
+              <t-button variant="text" size="small" @click="relationRetry++">{{ $t('workbench.common.retry') }}</t-button>
+            </t-alert>
+            <t-empty v-else-if="relationStatus === 'empty'" :description="$t('reader.relationStatus.empty')" role="status" />
+            <div v-if="groupedRelations.length" class="reader-relation-groups">
+              <details v-for="(group, index) in groupedRelations" :key="group.key" class="reader-relation-group" :open="index === 0">
+                <summary class="reader-relation-group-toggle">
+                  <t-icon class="reader-relation-chevron" name="chevron-right" aria-hidden="true" />
+                  <span>{{ $t(`reader.sidebar.${group.hasOther ? 'companionOther' : group.key}`) }}</span>
+                  <span class="reader-relation-count" :aria-label="$t('reader.sidebar.verifiedCount', { count: group.documents.length })">
+                    {{ group.documents.length }}
+                  </span>
+                </summary>
+                <ul class="reader-relation-list">
+                  <li v-for="item in group.documents" :key="item.id" class="reader-relation-row">
+                    <button type="button" class="reader-relation-title" :title="item.title" :disabled="relationOpening"
+                      @click="openRelation(item.edges[0], false)"><span>{{ item.title }}</span></button>
+                    <details name="reader-relation-actions" class="reader-relation-actions" @keydown.esc="closeRelationActions">
+                      <summary class="reader-relation-more" :aria-label="$t('reader.sidebar.more', { title: item.title })">
+                        <t-icon name="ellipsis" aria-hidden="true" />
+                      </summary>
+                      <div class="reader-relation-actions-body">
+                        <t-button variant="text" size="small" :disabled="relationOpening"
+                          @click="openRelation(item.edges[0], true)">{{ $t('reader.compare') }}</t-button>
+                        <div v-for="edge in item.edges" :key="edge.key" class="reader-relation-record">
+                          <span v-if="item.edges.length > 1 || group.key === 'companion'">{{ relationLabel(edge) }}</span>
+                          <t-button v-if="readerID(edge.row.relation_id)" variant="text" size="small" :disabled="relationOpening"
+                            @click="openRelation(edge, 'evidence')">{{ $t('reader.sidebar.evidence') }}</t-button>
+                        </div>
+                      </div>
+                    </details>
+                    <small v-if="group.key === 'history'" class="reader-relation-direction">
+                      {{ [...new Set(item.edges.map(edge => relationLabel(edge, true)))].join(' · ') }}
+                    </small>
+                  </li>
+                </ul>
+              </details>
+            </div>
+            <div v-if="relationSourceTitle">
+              <t-button variant="text" size="small" :disabled="relationOpening"
+                @click="openRelationRecords">{{ $t('reader.sidebar.allRecords') }}</t-button>
+            </div>
           </template>
         </t-card>
         <div ref="panes" class="reader-panes" :class="{ 'reader-panes--compare': right && !narrow }" :style="{ '--reader-split': split + 'fr', '--reader-rest': 100 - split + 'fr' }">
-          <ReaderPane v-show="!right || !narrow || activeSide === 'A'" :doc="left" :side="right ? 'A' : undefined"
-            :fullscreen-owner="!right || activeSide === 'A'" :refresh="refresh" :citation="citationFor(left)"
-            :question-origin="comparisonQuestion" source-mode @activate="activeSide = 'A'" @ready="onPaneReady">
-            <template #actions="{ metadata }"><t-button v-if="metadata && canDownload(left.kb)" variant="text" size="small" :loading="downloading.includes(readerKey(left))" @click="download(left, metadata)">{{ $t('reader.download') }}</t-button></template>
+          <ReaderPane v-for="pane in readerPanes" :key="pane.key" v-show="!right || !narrow || activeSide === pane.side"
+            :doc="pane.doc" :side="right ? pane.side : undefined" :fullscreen-owner="!right || activeSide === pane.side"
+            :refresh="refresh" :citation="citationFor(pane.doc)" :question-origin="comparisonQuestion" source-mode
+            @activate="activeSide = pane.side" @ready="onPaneReady">
+            <template #actions="{ metadata }"><t-button v-if="metadata && !pane.doc.kind && canDownload(pane.doc.kb)" variant="text" size="small" :loading="downloading.includes(readerKey(pane.doc))" @click="download(pane.doc, metadata)">{{ $t('reader.download') }}</t-button></template>
           </ReaderPane>
           <PanelResizeHandle v-if="right && !narrow" edge="right" :label="$t('reader.split')"
             :value="split" :min="40" :max="60" @start="splitAtStart = split" @resize="resizeSplit" />
-          <template v-if="right">
-            <ReaderPane v-show="!narrow || activeSide === 'B'" :doc="right" side="B"
-              :fullscreen-owner="activeSide === 'B'" :refresh="refresh" :citation="citationFor(right)"
-              :question-origin="comparisonQuestion" source-mode @activate="activeSide = 'B'" @ready="onPaneReady">
-              <template #actions="{ metadata }"><t-button v-if="metadata && !right.kind && canDownload(right.kb)" variant="text" size="small" :loading="downloading.includes(readerKey(right))" @click="download(right, metadata)">{{ $t('reader.download') }}</t-button></template>
-            </ReaderPane>
-          </template>
         </div>
       </div>
     </template>
@@ -156,15 +178,14 @@ import { relationSentence } from '../business/model'
 import ReaderPane from './ReaderPane.vue'
 import ReaderHistory from './ReaderHistory.vue'
 import ReaderAttachments from './ReaderAttachments.vue'
-import { readerIntent, readerKey, readerQuestion, readerRoute, relationGroup, relationGroups, type ReaderDocument } from './model'
+import { readerID, readerIntent, readerKey, readerQuestion, readerRoute, type ReaderDocument } from './model'
 import { readerNarrow } from './readerLayout'
 import { useReaderQuickAnswer } from './useReaderQuickAnswer'
 import { ReaderError, readerError, readerMetadata, readerTitles, sameReaderFile, type NativeReaderDocument } from './readerApi'
 import { useReaderPickerFiles } from './readerPicker'
-import { relationIdentity, sameKBRelations, verifyRelationTargets, type VerifiedRelation } from './readerRelations'
+import { groupReaderRelations, relationIdentity, sameKBRelations, verifyRelationTargets, type VerifiedRelation } from './readerRelations'
 
 interface KnowledgeBase { id: string; name: string; permission?: string; effective_permission?: string }
-type PresentedRelation = VerifiedRelation & { label: string }
 type RelationFailure = 'forbidden' | 'conflict' | 'unavailable' | 'stale'
 const { t } = useI18n()
 const router = useRouter()
@@ -183,6 +204,28 @@ const refresh = ref(0)
 const intent = computed(() => readerIntent(route.query))
 const left = computed(() => intent.value?.left)
 const right = computed(() => intent.value?.right)
+type ReaderPaneEntry = { key: string; doc: ReaderDocument; side: 'A' | 'B' }
+const readerPanes = computed<ReaderPaneEntry[]>((previous) => {
+  // Keep both the mounted viewer and its document prop stable across a side change.
+  const entries: ReaderPaneEntry[] = []
+  function append(doc: ReaderDocument | undefined, side: ReaderPaneEntry['side']) {
+    if (!doc) return
+    const id = readerKey(doc)
+    // Older links can compare the exact same pinned version on both sides.
+    const key = side === 'B' && entries[0]?.key === id ? `${id}:B` : id
+    entries.push({ key, doc: previous?.find(pane => pane.key === key)?.doc ?? doc, side })
+  }
+  append(left.value, 'A')
+  append(right.value, 'B')
+  return entries
+})
+const visibleTabs = computed(() => {
+  const comparison = right.value
+  const comparisonKey = comparison && readerKey(comparison)
+  const tabs = session.tabs.filter(tab => !tab.doc.kind || readerKey(tab.doc) === comparisonKey)
+  // B must be closable even while loading or when a pinned preview is unavailable.
+  return comparison && !tabs.some(tab => readerKey(tab.doc) === comparisonKey) ? [...tabs, { doc: comparison, title: undefined }] : tabs
+})
 function docTitle(doc?: ReaderDocument) {
   if (!doc) return ''
   return session.tabs.find(tab => readerKey(tab.doc) === readerKey(doc))?.title || doc.id
@@ -212,7 +255,7 @@ const pickerKB = ref('')
 const keyword = ref('')
 const kbReload = ref(0)
 const kbOptions = computed(() => knowledgeBases.value.map(kb => ({ label: kb.name, value: kb.id })))
-const panel = ref<'relations' | 'history' | 'sources' | 'attachments' | ''>('relations')
+const panel = ref<'relations' | 'history' | 'sources' | 'attachments' | ''>(right.value ? '' : 'relations')
 const isLiteProduct = isPackagedDesktop()
 const panelActions = computed(() => ([
   { id: 'relations', label: 'reader.relations' },
@@ -221,6 +264,19 @@ const panelActions = computed(() => ([
   { id: 'attachments', label: 'reader.groups.attachments' },
 ] as const).filter(item =>
   (!isLiteProduct || item.id !== 'sources') && (item.id !== 'attachments' || !left.value?.version)))
+const relationPairKey = computed(() => {
+  const a = left.value, b = right.value
+  return auth.isLoggedIn && panel.value === 'relations' && !narrow.value && a && b
+    ? JSON.stringify([readerKey(a), readerKey(b), session.scope, auth.effectiveTenantId]) : undefined
+})
+const relationBPair = ref<string>()
+const relationSide = computed<'A' | 'B'>({
+  get: () => relationPairKey.value && relationBPair.value === relationPairKey.value ? 'B' : 'A',
+  set: side => { relationBPair.value = side === 'B' ? relationPairKey.value : undefined },
+})
+watch(relationPairKey, () => { relationBPair.value = undefined }, { flush: 'sync' })
+const relationDocument = computed(() => relationSide.value === 'B' ? right.value : left.value)
+const panelOwnerTitle = computed(() => relationSide.value === 'B' ? rightTitle.value : leftTitle.value)
 const relationRetry = ref(0)
 const relationStatus = ref<'loading' | 'ready' | 'empty' | 'partial' | RelationFailure>('unavailable')
 const relationItems = ref<VerifiedRelation[]>([])
@@ -299,19 +355,15 @@ watch(() => route.fullPath, () => {
 watch(() => intent.value?.view, view => {
   if (view) panel.value = isLiteProduct && view === 'sources' ? 'history' : view
 }, { immediate: true })
-watch(() => !!right.value, (comparing, wasComparing) => {
-  if (comparing && panel.value === 'relations') panel.value = ''
-  else if (!comparing && wasComparing && !panel.value) panel.value = 'relations'
-}, { immediate: true })
 watch(panel, () => {
   if (pageWidth.value) narrow.value = readerNarrow(pageWidth.value, !!panel.value, narrow.value)
 })
 
 watch([
-  () => left.value && readerKey(left.value), () => right.value && readerKey(right.value),
-  panel, relationRetry, refresh, () => session.scope, () => auth.isLoggedIn,
+  () => relationDocument.value && readerKey(relationDocument.value),
+  panel, relationRetry, refresh, () => session.scope, () => auth.isLoggedIn, () => auth.effectiveTenantId,
 ], async (_, __, onCleanup) => {
-  const doc = left.value
+  const doc = relationDocument.value
   const request = new AbortController()
   const { signal } = request
   onCleanup(() => { request.abort() })
@@ -338,16 +390,26 @@ watch([
   }
 }, { immediate: true, flush: 'sync' })
 
-const groupedRelations = computed(() => {
-  const current = relationSourceTitle.value
-  const items = relationItems.value.map((item): PresentedRelation => ({
-    ...item,
-    label: item.row.direction === 'incoming'
-      ? relationSentence(item.row.edge_type, item.title, current, t)
-      : relationSentence(item.row.edge_type, current, item.title, t),
-  }))
-  return relationGroups.map(key => ({ key, items: items.filter(item => relationGroup(item.row.edge_type) === key) })).filter(group => group.items.length)
-})
+const groupedRelations = computed(() => groupReaderRelations(relationItems.value))
+
+function relationLabel(item: VerifiedRelation, compact = false) {
+  const { direction, edge_type: type } = item.row
+  const incoming = direction === 'incoming'
+  if (compact && (type === 'supersedes' || type === 'repeals')) {
+    return t(`reader.sidebar.${type}${incoming ? 'In' : 'Out'}`)
+  }
+  const source = relationSourceTitle.value
+  return relationSentence(type, incoming ? item.title : source, incoming ? source : item.title, t)
+}
+
+function closeRelationActions(event: KeyboardEvent) {
+  const details = event.currentTarget as HTMLDetailsElement
+  if (!details.open) return
+  event.preventDefault()
+  event.stopPropagation()
+  details.open = false
+  details.querySelector('summary')?.focus()
+}
 
 function relationFailure(error: unknown, onOpen = false): RelationFailure {
   const code = readerError(error)
@@ -382,10 +444,31 @@ function openSelection(compare: boolean) {
   else if (!duplicateSelection.value) { open(left.value, doc); activeSide.value = 'B' }
 }
 function swap() { if (left.value && right.value) open(right.value, left.value) }
+function finishCompare(keep: ReaderDocument) {
+  activeSide.value = 'A'
+  open(keep)
+}
+function exitCompare() {
+  if (left.value && right.value)
+    finishCompare(activeSide.value === 'B' && !right.value.kind ? right.value : left.value)
+}
 function closeTab(doc: ReaderDocument) {
+  const key = readerKey(doc)
+  const primary = left.value
+  const comparison = right.value
+  const closingPrimary = primary && readerKey(primary) === key
+  if (primary && comparison && closingPrimary && comparison.kind) {
+    // Correction material is only readable alongside its pinned original.
+    finishCompare(primary)
+    return
+  }
   session.close(doc)
-  if (!left.value || readerKey(left.value) !== readerKey(doc)) return
-  const next = session.tabs.at(-1)
+  if (primary && comparison && (closingPrimary || readerKey(comparison) === key)) {
+    finishCompare(closingPrimary ? comparison : primary)
+    return
+  }
+  if (!closingPrimary) return
+  const next = session.tabs.filter(tab => !tab.doc.kind).at(-1)
   if (next) open(next.doc)
   else replaceReader({ name: 'document-reader' })
 }
@@ -423,25 +506,35 @@ async function onQuestionAction({ value }: { value?: string | number }) {
     if (route.fullPath === path && session.scope === account) MessagePlugin.error(t(`reader.error.${readerError(error)}`))
   } finally { questionOpening.value = false }
 }
-async function openRelation(item: PresentedRelation, compare: boolean) {
-  const doc = left.value
+async function openRelation(item: VerifiedRelation, action: boolean | 'evidence') {
+  const doc = relationDocument.value
   const signal = relationRequest?.signal
   if (!doc || doc.version || !signal || signal.aborted || relationOpening.value ||
     !relationItems.value.some(row => row.key === item.key)) return
 
+  const routeAtStart = route.fullPath
+  const current = () => !signal.aborted && route.fullPath === routeAtStart
   relationOpening.value = true
   try {
     const rows = sameKBRelations(doc, await related(doc.kb, doc.id))
-    if (signal.aborted) return
+    if (!current()) return
     const row = rows.find(candidate => relationIdentity(candidate) === item.key)
     if (!row) throw new ReaderError('stale')
     const target = { kb: row.knowledge_base_id, id: row.document_id }
     await readerMetadata(target)
-    if (signal.aborted) return
-    if (compare) { open(doc, target); activeSide.value = 'B' }
-    else open(target)
+    if (!current()) return
+    if (action === 'evidence') {
+      const record = readerID(row.relation_id)
+      if (!record) throw new ReaderError('stale')
+      void router.push({ name: 'documents', query: { kb: doc.kb, view: 'associations', relationEndpoint: doc.id, record } })
+    } else if (action) {
+      const oppositeSide = relationSide.value === 'B' ? 'A' : 'B'
+      const opposite = oppositeSide === 'A' ? left.value : right.value
+      if (opposite && readerKey(opposite) === readerKey(target)) activeSide.value = oppositeSide
+      else { open(doc, target); activeSide.value = 'B' }
+    } else open(target)
   } catch (error) {
-    if (!signal.aborted) {
+    if (current()) {
       relationItems.value = []
       relationSourceTitle.value = ''
       relationStatus.value = relationFailure(error, true)
@@ -451,7 +544,7 @@ async function openRelation(item: PresentedRelation, compare: boolean) {
   }
 }
 function openRelationRecords() {
-  const doc = left.value
+  const doc = relationDocument.value
   if (!doc || doc.version || !relationSourceTitle.value || relationOpening.value) return
   void router.push({ name: 'documents', query: { kb: doc.kb, view: 'associations', relationEndpoint: doc.id } })
 }
@@ -508,7 +601,7 @@ h3 { font-size: var(--td-font-size-title-medium); }
 .reader-compare-hint:empty { position: absolute; }
 .reader-panel-owner { display: flex; align-items: center; gap: var(--td-comp-margin-xs); min-width: 0; }
 .reader-panel-owner__title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--td-font-size-body-medium); font-weight: 600; }
-.reader-panel-owner__close { flex: 0 0 auto; }
+.reader-panel-owner__close, .reader-panel-owner__choice { flex: 0 0 auto; }
 .reader-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .reader-search__actions :deep(.t-button) { margin-inline-start: 0; }
 @container (max-width: 64rem) {
@@ -538,9 +631,73 @@ h3 { font-size: var(--td-font-size-title-medium); }
 .reader-relations { min-width: 0; min-height: 0; overflow: auto; }
 .reader-relations > :deep(.t-card__body) { display: grid; gap: var(--td-comp-margin-s); padding: var(--td-comp-paddingTB-m) var(--td-comp-paddingLR-m); }
 .reader-layout--narrow .reader-relations { max-height: min(14rem, 32vh); }
-.reader-relation-list { display: grid; gap: var(--td-comp-margin-m); list-style: none; padding: 0; margin: 0; overflow-wrap: anywhere; }
+.reader-relation-heading { margin: 0; font: var(--td-font-title-small); }
+.reader-relation-groups { min-width: 0; }
+.reader-relation-group + .reader-relation-group { border-top: 1px solid var(--td-component-stroke); }
+.reader-relation-group-toggle, .reader-relation-more {
+  display: flex;
+  align-items: center;
+  border-radius: var(--td-radius-default);
+  cursor: pointer;
+  list-style: none;
+  transition: background-color var(--app-motion-fast) ease-out;
+}
+.reader-relation-group-toggle::-webkit-details-marker, .reader-relation-more::-webkit-details-marker { display: none; }
+.reader-relation-group-toggle { min-height: 36px; gap: var(--td-comp-margin-xs); padding-inline: var(--td-comp-paddingLR-xs); font-weight: 600; }
+.reader-relation-group-toggle:hover, .reader-relation-more:hover { background: var(--td-bg-color-container-hover); }
+.reader-relation-group-toggle:focus-visible, .reader-relation-more:focus-visible, .reader-relation-title:focus-visible {
+  outline: 2px solid var(--td-brand-color);
+  outline-offset: -2px;
+}
+.reader-relation-count { margin-inline-start: auto; color: var(--td-text-color-secondary); font-weight: 400; font-variant-numeric: tabular-nums; }
+.reader-relation-chevron { flex: none; transition: transform var(--app-motion-fast) ease-out; }
+.reader-relation-group[open] > .reader-relation-group-toggle .reader-relation-chevron { transform: rotate(90deg); }
+.reader-relation-list { list-style: none; padding: 0 0 var(--td-comp-paddingTB-xs); margin: 0; }
+.reader-relation-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0 var(--td-comp-margin-xs);
+  padding-inline: var(--td-comp-paddingLR-xs);
+}
+.reader-relation-title {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  border-radius: var(--td-radius-default);
+  color: var(--td-brand-color);
+  cursor: pointer;
+  font: inherit;
+  min-width: 0;
+  min-height: 32px;
+  overflow-wrap: anywhere;
+  padding: 4px 6px;
+  text-align: start;
+}
+.reader-relation-title > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.reader-relation-title:not(:disabled):hover { text-decoration: underline; }
+.reader-relation-title:disabled { color: var(--td-text-color-disabled); cursor: default; }
+.reader-relation-actions { display: contents; }
+.reader-relation-more { grid-column: 2; grid-row: 1; width: 32px; height: 32px; justify-content: center; }
+.reader-relation-actions-body {
+  grid-column: 1 / -1;
+  grid-row: 3;
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  padding: var(--td-comp-paddingTB-xs) var(--td-comp-paddingLR-s);
+  background: var(--td-bg-color-secondarycontainer);
+  border-radius: var(--td-radius-default);
+}
+.reader-relation-actions-body :deep(.t-button) { max-width: 100%; min-height: 24px; height: auto; white-space: normal; text-align: start; }
+.reader-relation-record:empty { display: none; }
+.reader-relation-record { min-width: 0; overflow-wrap: anywhere; color: var(--td-text-color-secondary); }
+.reader-relation-direction { grid-column: 1; grid-row: 2; color: var(--td-text-color-secondary); padding: 0 6px 4px; overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) {
+  .reader-relation-group-toggle, .reader-relation-more, .reader-relation-chevron { transition: none; }
+}
 .reader-panes { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); gap: var(--td-comp-margin-s); min-height: 0; }
 .reader-panes--compare { position: relative; grid-template-columns: minmax(0, var(--reader-split)) minmax(0, var(--reader-rest)); }
-.reader-panes--compare > :deep(.panel-resize-handle) { position: absolute; grid-column: 1; right: 0; }
+.reader-panes--compare > :deep(.panel-resize-handle) { position: absolute; grid-column: 1; grid-row: 1; right: 0; }
 @media (max-width: 760px) { .reader-page { padding: 16px 20px; } .reader-search__actions :deep(.t-button) { flex: 1 1 auto; } }
 </style>

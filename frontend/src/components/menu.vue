@@ -1,10 +1,11 @@
 <template>
     <div class="aside_box" :class="{ 'aside_box--collapsed': sidebarCollapsed, 'aside_box--resizing': uiStore.sidebarResizing }">
         <div class="logo_row">
-            <div v-if="!sidebarCollapsed" class="logo_box" @click="router.push('/platform/knowledge-bases')" style="cursor: pointer;">
-                <img class="logo" src="@/assets/img/weknora.png" alt="">
+            <router-link v-if="!sidebarCollapsed" class="logo_box" to="/platform/knowledge-bases" aria-label="LanRAG">
+                <img class="logo logo--light" src="@/assets/img/lanrag-wordmark-light.svg" alt="">
+                <img class="logo logo--dark" src="@/assets/img/lanrag-wordmark-dark.svg" alt="">
                 <sup v-if="isLiteEdition" class="lite-badge">Lite</sup>
-            </div>
+            </router-link>
             <div class="logo_actions">
                 <t-tooltip v-if="!sidebarCollapsed && assistantStore.entry === 'sidebar'" :content="assistantName" placement="bottom">
                     <AssistantButton data-guide="assistant-entry" icon-only :icon-size="18" :label="assistantName"
@@ -1395,16 +1396,24 @@ const resizeSidebar = (delta: number, keyboard: boolean) => {
     .logo_box {
         display: flex;
         align-items: center;
-        flex: 1;
         min-width: 0;
-        overflow: hidden;
+        text-decoration: none;
+
+        &:focus-visible {
+            outline: 2px solid var(--td-brand-color);
+            outline-offset: 2px;
+            border-radius: var(--td-radius-default);
+        }
 
         .logo {
+            display: block;
             width: 108px;
+            min-width: 0;
             height: auto;
         }
 
         .lite-badge {
+            flex-shrink: 0;
             margin-left: 2px;
             align-self: flex-start;
             margin-top: 2px;
@@ -2015,9 +2024,14 @@ const resizeSidebar = (delta: number, keyboard: boolean) => {
 }
 </style>
 <style lang="less">
-// Dark mode: invert dark logo to light
-html[theme-mode="dark"] .aside_box .logo_box .logo {
-    filter: invert(1) hue-rotate(180deg);
+// Use the approved palette for each theme, without recoloring the artwork.
+.aside_box .logo_box .logo.logo--dark {
+    display: none;
+}
+
+html[theme-mode="dark"] .aside_box .logo_box {
+    .logo--light { display: none; }
+    .logo--dark { display: block; }
 }
 
 // Dark mode: 滚动条在深色背景下需要更亮的颜色才看得见

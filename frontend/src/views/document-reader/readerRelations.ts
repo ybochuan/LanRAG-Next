@@ -1,11 +1,43 @@
 import type { RelatedDocument } from '@/api/business'
-import { readerID, type ReaderDocument } from './model'
+import { readerID, relationGroup, type ReaderDocument } from './model'
 import { httpStatus } from '../business/model'
 
 export interface VerifiedRelation {
   key: string
   row: RelatedDocument
   title: string
+}
+
+const sidebarGroups = ['citesOut', 'citesIn', 'history', 'companion'] as const
+type SidebarGroup = typeof sidebarGroups[number]
+
+interface SidebarDocument {
+  id: string
+  title: string
+  edges: VerifiedRelation[]
+}
+
+export function groupReaderRelations(items: readonly VerifiedRelation[]) {
+  const groups = new Map<SidebarGroup, { documents: Map<string, SidebarDocument>; hasOther: boolean }>()
+  for (const item of items) {
+    const category = relationGroup(item.row.edge_type)
+    const key = category === 'references' ? (item.row.direction === 'incoming' ? 'citesIn' : 'citesOut')
+      : category === 'history' ? 'history' : 'companion'
+    let group = groups.get(key)
+    if (!group) {
+      group = { documents: new Map(), hasOther: false }
+      groups.set(key, group)
+    }
+    if (category === 'reading' || category === 'other') group.hasOther = true
+    const id = item.row.document_id
+    const existing = group.documents.get(id)
+    if (existing) existing.edges.push(item)
+    else group.documents.set(id, { id, title: item.title, edges: [item] })
+  }
+  return sidebarGroups.flatMap(key => {
+    const group = groups.get(key)
+    return group ? [{ key, documents: [...group.documents.values()], hasOther: group.hasOther }] : []
+  })
 }
 
 export function relationIdentity(row: RelatedDocument): string {

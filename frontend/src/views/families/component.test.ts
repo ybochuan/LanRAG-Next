@@ -17,10 +17,12 @@ function setup(workspace: (kb:string,id:string) => Promise<unknown>, loseFirstRe
   let approved = false
   let overviewCalls = 0
   const prompts: string[] = []
+  const warnings: string[] = []
   const events: unknown[][] = []
   const routes: {path?:string;query?:Record<string,unknown>}[] = []
   const modules: Record<string,unknown> = {
     vue: {...vue,onMounted(){},onBeforeUnmount(){}},
+    'tdesign-vue-next': {MessagePlugin: {warning: (message: string) => warnings.push(message)}},
     'vue-router': {useRoute:()=>({query:{}}),useRouter:()=>({push(route:{path?:string;query?:Record<string,unknown>}){routes.push(route)}}),onBeforeRouteLeave(){}},
     '@/api/modelSupervisor': { isPackagedDesktop: () => lite },
     '@/stores/auth': {useAuthStore:()=>({effectiveTenantId:7})},
@@ -41,7 +43,7 @@ function setup(workspace: (kb:string,id:string) => Promise<unknown>, loseFirstRe
   const state = scope.run(()=>new Function('require','exports','window','defineProps','defineEmits','defineExpose',`${code}
     return {isLiteProduct,kb,familyId,family,canWrite,members,recoverDocument,recoverReason,loadFamilies,loadView,recoverHead,approve,confirmSuggestions,perform,pending,compareReplacement,readHistory,openVersionHistory,relations,openRelationRecord,readerState,restoreReaderFocus,workspace,tab};
   `)((id:string)=>modules[id],{},window,()=>props,()=>(...args:unknown[])=>events.push(args),()=>{}))
-  return {state,calls,prompts,events,routes,allow:()=>{approved=true},overviewCalls:()=>overviewCalls,stop:()=>scope.stop()}
+  return {state,calls,prompts,warnings,events,routes,allow:()=>{approved=true},overviewCalls:()=>overviewCalls,stop:()=>scope.stop()}
 }
 
 test('Lite version families keep reader history and suppress the graph shortcut', async () => {
@@ -255,4 +257,29 @@ test('family relation entries reopen the original record through the local endpo
     assert.equal(view.routes.length,2)
     assert.equal(view.calls.length,0)
   } finally {view.stop()}
+})
+
+test('opening the original relation keeps an unsaved family recovery draft in place', async () => {
+  const view = setup(async (_, id) => snapshot(id), false, {scope:'kb-a'})
+  try {
+    view.state.kb.value = 'kb-a'; await vue.nextTick()
+    view.state.relations.value = [{
+      id:'e-17', document_id:'old-notice', target_document_id:'b-old',
+      knowledge_base_id:'kb-b', target_knowledge_base_id:'kb-a',
+    }]
+    const row = view.state.relations.value[0]
+    view.state.recoverDocument.value = 'b-old'
+    view.state.recoverReason.value = 'unsaved recovery reason'
+    view.state.openRelationRecord(row)
+    assert.deepEqual(view.routes, [])
+    assert.deepEqual(view.warnings, [translate('common.unsavedChanges.title')])
+    assert.equal(view.state.recoverDocument.value, 'b-old')
+    assert.equal(view.state.recoverReason.value, 'unsaved recovery reason')
+    view.state.recoverDocument.value = ''; view.state.recoverReason.value = ''
+    view.state.openRelationRecord(row)
+    assert.deepEqual(view.routes, [{
+      name:'documents', query:{kb:'kb-a',view:'associations',relationEndpoint:'b-old',record:'e-17'},
+    }])
+    assert.equal(view.calls.length, 0)
+  } finally { view.stop() }
 })

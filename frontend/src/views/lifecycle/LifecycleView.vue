@@ -343,8 +343,9 @@
    </template>
    <div ref="drawerBody" class="detail-drawer-body" id="panel-document-detail" role="tabpanel" :aria-labelledby="'detail-tab-'+detailTab" tabindex="0">
      <div v-if="detailBusy && !detail" role="status" class="wb-loading"><t-loading size="small" :loading="true" /> <span>{{ $t('workbench.lifecycle.loadingDocument') }}</span></div>
-     <t-alert v-if="detailError" theme="error" role="alert">
+     <t-alert v-if="detailError" :theme="nativeReparseSubmitted ? 'success' : 'error'" :role="nativeReparseSubmitted ? 'status' : 'alert'">
       {{ detailError }}
+      <t-button v-if="canRetryNativeParse" variant="outline" size="small" :loading="retryingNativeParse" :disabled="retryingNativeParse || !allowNavigation()" @click="retryNativeParse">{{ $t('workbench.lifecycle.retryNativeParse') }}</t-button>
       <t-button v-if="detailParseFailureTarget" variant="text" size="small" :disabled="!allowNavigation()" @click="openParseFailureInNative">{{ $t('workbench.lifecycle.openNativeLibrary') }}</t-button>
       <t-button variant="text" size="small" :disabled="detailLocked" @click="reloadDocument">{{ $t('workbench.common.reload') }}</t-button>
      </t-alert>
@@ -436,7 +437,7 @@ import { loadLineageGraph } from '@/api/lineage'
 import { isPackagedDesktop } from '@/api/modelSupervisor'
 import { correctionRoute } from '../feedback/model'
 import { actionLabel, actionsFor, edgeLabel, httpStatus, shortID, statusLabel } from '../business/model'
-import { getKnowledgeDetails, listKnowledgeBases } from '@/api/knowledge-base'
+import { getKnowledgeDetails, listKnowledgeBases, reparseKnowledge } from '@/api/knowledge-base'
 import * as api from '@/api/lifecycle'
 import { detailLifecycleState, verifiedLifecycleState } from '@/utils/governanceDisplay'
 import ResourceIcon from '@/components/icons/ResourceIcon.vue'
@@ -793,6 +794,13 @@ const supplementBusy=ref(false), childLocked=ref(false), viewLocked=ref(false)
 const supplementRevision=ref(0)
 const detailLocked=computed(()=>savingDocument.value||supplementBusy.value||childLocked.value)
 const detailCanWrite=computed(()=>detail.value?.can_write ?? (selectedKB.value===kb.value ? !!data.value?.can_write : false))
+const retryingNativeParse=ref(false),nativeReparseSubmitted=ref(false),nativeReparseNeedsReload=ref(false)
+const canRetryNativeParse=computed(()=>isLiteProduct && !nativeReparseNeedsReload.value &&
+ detailParseFailureTarget.value?.params.kbId===selectedKB.value &&
+ detailParseFailureTarget.value?.query.knowledge_id===selectedID.value &&
+ selectedKB.value===kb.value && detailCanWrite.value &&
+ knowledgeBases.value.some(row=>row.id===selectedKB.value && row.type==='document'))
+let workbenchMounted=true
 const detailTab=ref<DetailTab>('life')
 const workspaceScroller=ref<HTMLElement>(),drawerBody=ref<HTMLElement>()
 const detailScroller=()=>drawerBody.value?.closest<HTMLElement>('.t-drawer__body')
@@ -1375,18 +1383,54 @@ function openParseFailureInNative(){
  const target=detailParseFailureTarget.value
  if(target && target.params.kbId===selectedKB.value && target.query.knowledge_id===selectedID.value && allowNavigation())void router.push(target)
 }
+type NativeParseResponse={success?:boolean;data?:{id?:string;knowledge_base_id?:string;parse_status?:string}}
+function isSameNativeDocument(result:NativeParseResponse,scope:string,id:string){
+ return result?.success===true && result.data?.id===id && result.data.knowledge_base_id===scope
+}
 async function nativeParseFailed(scope:string,id:string):Promise<boolean>{
  try{
-  const result=await getKnowledgeDetails(encodeURIComponent(id)) as {
-   success?:boolean
-   data?:{id?:string;knowledge_base_id?:string;parse_status?:string}
-  }
-  return result?.success===true && result.data?.id===id && result.data.knowledge_base_id===scope && result.data.parse_status==='failed'
+  const result=await getKnowledgeDetails(encodeURIComponent(id)) as NativeParseResponse
+  return isSameNativeDocument(result,scope,id) && result.data?.parse_status==='failed'
  }catch{return false}
+}
+async function retryNativeParse(){
+ const target=detailParseFailureTarget.value,scope=selectedKB.value,id=selectedID.value,tenant=auth.effectiveTenantId
+ if(!target || !canRetryNativeParse.value || retryingNativeParse.value || !allowNavigation())return
+ const current=()=>workbenchMounted && auth.effectiveTenantId===tenant && detailParseFailureTarget.value===target &&
+  scope===selectedKB.value && id===selectedID.value && canRetryNativeParse.value
+ retryingNativeParse.value=true
+ try{
+  const confirmed=await confirmAction({
+   title:t('workbench.lifecycle.retryNativeParse'),
+   body:t('knowledgeBase.rebuildConfirm',{fileName:selectedTitle.value||id}),
+   confirmText:t('workbench.lifecycle.retryNativeParse'),
+   cancelText:t('common.cancel'),
+  })
+  if(!confirmed || !current() || !allowNavigation())return
+  // Recheck this document after confirmation. Core retains its normal write checks.
+  const stillFailed=await nativeParseFailed(scope,id)
+  if(!current() || !allowNavigation())return
+  if(!stillFailed){
+   nativeReparseNeedsReload.value=true
+   detailError.value=t('workbench.errors.nativeReparseNotCurrent')
+   return
+  }
+  // No overrides: use the original document and its stored parsing configuration.
+  const result=await reparseKnowledge(encodeURIComponent(id)) as NativeParseResponse
+  if(!current())return
+  nativeReparseNeedsReload.value=true
+  nativeReparseSubmitted.value=isSameNativeDocument(result,scope,id)
+  detailError.value=t(nativeReparseSubmitted.value?'knowledgeBase.rebuildSubmitted':'workbench.errors.nativeReparseVerify')
+ }catch(e){
+  if(!current())return
+  nativeReparseNeedsReload.value=true
+  detailError.value=t(httpStatus(e)===403 ? 'workbench.errors.readOnly' : 'workbench.errors.nativeReparseVerify')
+ }finally{retryingNativeParse.value=false}
 }
 async function loadDocument(fresh=false){
  const token=detailFence.begin(),scope=selectedKB.value,id=selectedID.value,key=detailKey(scope,id)
  detail.value=undefined;detailError.value='';detailParseFailureTarget.value=undefined;documentSuccess.value='';detailBusy.value=true
+ nativeReparseSubmitted.value=false;nativeReparseNeedsReload.value=false
  if(fresh)detailCache.delete(key)
  try{
   const hit=detailCache.get(key)
@@ -1556,7 +1600,7 @@ onMounted(async()=>{
   if(snapshot.source.kind==='document')scroller?.closest('.t-drawer')?.querySelector<HTMLElement>('[data-reader-origin="document"]')?.focus({preventScroll:true})
  }
 })
-onBeforeUnmount(()=>{clearTimeout(searchTimer);attachmentQueryVersion++;kbFence.invalidate();cancelListRequest();detailFence.invalidate();reviewFence.invalidate();cleanupFence.invalidate();cleanupMutationFence.invalidate();ruleFence.invalidate();taskCleanupFence.invalidate();taskFeedbackFence.invalidate();taskRevisionFence.invalidate();revisionImpactFence.invalidate()})
+onBeforeUnmount(()=>{workbenchMounted=false;clearTimeout(searchTimer);attachmentQueryVersion++;kbFence.invalidate();cancelListRequest();detailFence.invalidate();reviewFence.invalidate();cleanupFence.invalidate();cleanupMutationFence.invalidate();ruleFence.invalidate();taskCleanupFence.invalidate();taskFeedbackFence.invalidate();taskRevisionFence.invalidate();revisionImpactFence.invalidate()})
 </script>
 
 <style scoped>
