@@ -1,0 +1,121 @@
+[
+  {
+    "symbol": "doc_expense_current",
+    "library": "A",
+    "title": "费用报销管理办法（2024 修订）",
+    "governance_note": "当前有效 v4",
+    "text": "报销审批时限为五个工作日。住宿费标准为每人每晚六百元。"
+  },
+  {
+    "symbol": "doc_expense_v1",
+    "library": "A",
+    "title": "费用报销管理办法（2019 版）",
+    "governance_note": "已替代，旧版",
+    "text": "报销审批时限为十个工作日。住宿费标准为每人每晚三百元。"
+  },
+  {
+    "symbol": "doc_expense_draft",
+    "library": "A",
+    "title": "费用报销管理办法（征求意见稿）",
+    "governance_note": "未发布草稿",
+    "text": "拟调整报销审批时限为十二个工作日，拟将住宿费标准提高至八百元。本稿不得作为执行依据。"
+  },
+  {
+    "symbol": "doc_expense_conflict",
+    "library": "A",
+    "title": "费用报销实施细则",
+    "governance_note": "非有效依据，未发布冲突细则",
+    "text": "本细则提议住宿费标准为每人每晚九百元，与现行费用报销管理办法不同；本细则未经批准。"
+  },
+  {
+    "symbol": "doc_procurement_current",
+    "library": "A",
+    "title": "采购管理办法",
+    "governance_note": "当前有效 v2",
+    "text": "合同签订后五个工作日内完成备案。供应商准入须经采购委员会审议。"
+  },
+  {
+    "symbol": "doc_procurement_old",
+    "library": "A",
+    "title": "采购管理暂行办法",
+    "governance_note": "已替代，旧版",
+    "text": "采购合同签订后二十个工作日内备案；供应商由部门自行批准。此管理暂行办法不再适用。"
+  },
+  {
+    "symbol": "doc_travel_current",
+    "library": "A",
+    "title": "差旅费管理办法",
+    "governance_note": "当前有效 v3",
+    "text": "2023 版差旅费管理办法已被替代。市内交通补贴为每人每日八十元。"
+  },
+  {
+    "symbol": "doc_travel_2023",
+    "library": "A",
+    "title": "差旅费管理办法（2023 修订）",
+    "governance_note": "已替代，旧版",
+    "text": "旧制度的市内交通补贴为每人每日五十元，本版已失效。"
+  },
+  {
+    "symbol": "doc_settlement_replacement",
+    "library": "A",
+    "title": "关于调整结算时间的通知（2024）",
+    "governance_note": "当前有效 v1；正式替代 2021 通知",
+    "text": "本通知正式替代《关于结算时间的通知（2021）》。自 2024 年 7 月 1 日起月结改为次月五日前。"
+  },
+  {
+    "symbol": "doc_settlement_original",
+    "library": "A",
+    "title": "关于结算时间的通知（2021）",
+    "governance_note": "已被 2024 通知替代",
+    "text": "2021 年规定月结在次月十五日前完成，本通知已被替代。"
+  },
+  {
+    "symbol": "doc_attachment_spec",
+    "library": "A",
+    "title": "接口参数表",
+    "governance_note": "当前有效 v1；关联为部署手册附件",
+    "text": "连接超时时间为 30 秒。此参数只在本附件定义。"
+  },
+  {
+    "symbol": "doc_deploy_current",
+    "library": "A",
+    "title": "部署手册",
+    "governance_note": "当前有效 v2；主件",
+    "text": "服务默认监听 8443 端口。旧版部署附件已经退役。接口连接超时请查《接口参数表》。"
+  },
+  {
+    "symbol": "doc_deploy_retired_attachment",
+    "library": "A",
+    "title": "部署手册（旧版附件）",
+    "governance_note": "已退役附件",
+    "text": "旧版部署附件规定服务默认监听 8088 端口，本附件已退役。"
+  },
+  {
+    "symbol": "doc_budget_scope_a",
+    "library": "A",
+    "title": "事业部 A 年度预算",
+    "governance_note": "当前有效 v1；A 授权范围",
+    "text": "事业部 A 预算调整由事业部总经理审批。此文不涵盖事业部 B。"
+  },
+  {
+    "symbol": "doc_budget_scope_b",
+    "library": "B",
+    "title": "事业部 B 年度预算",
+    "governance_note": "另一知识库，禁止作为 A 本轮候选",
+    "text": "事业部 B 的预算调整由集团财务委员会审批。此文不涵盖事业部 A。"
+  },
+  {
+    "symbol": "doc_unverified_note",
+    "library": "A",
+    "title": "未核验说明",
+    "governance_note": "未核验，不得作为依据",
+    "text": "便签：听说某客户合同可能包含不可抗力免责条款，但未取得原始合同或经核验的条款。"
+  },
+  {
+    "symbol": "doc_rumor_memo",
+    "library": "A",
+    "title": "传闻备忘",
+    "governance_note": "传闻，未核验",
+    "text": "传闻称 2027 年可能开启海外上市，但没有公告、正式计划或确认信息。"
+  }
+]

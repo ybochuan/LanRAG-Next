@@ -399,6 +399,9 @@ def validate_binding(document: Any, gold: Any) -> list[str]:
         title = spec.get("title")
         if not isinstance(title, str) or not title.strip():
             errors.append(f"corpus binding.documents[{symbol!r}].title: non-empty string required")
+        library = spec.get("knowledge_base_id")
+        if "knowledge_base_id" in spec and (not isinstance(library, str) or not library.strip()):
+            errors.append(f"corpus binding.documents[{symbol!r}].knowledge_base_id: non-empty string required")
         chunks = spec.get("chunks", {})
         if not isinstance(chunks, dict):
             errors.append(f"corpus binding.documents[{symbol!r}].chunks: object required")
@@ -574,11 +577,15 @@ def build_runtime_map(
     documents: dict[str, str] = {}
     chunks: dict[str, str] = {}
     unresolved: list[dict[str, Any]] = []
+    document_libraries: dict[str, str] = {}
     for symbol, spec in binding["documents"].items():
-        document_id = _resolve_document(connection, resolved_kb, symbol, spec, unresolved)
+        explicit_library = spec.get("knowledge_base_id")
+        document_kb = _resolve_knowledge_base(connection, binding, explicit_library) if explicit_library else resolved_kb
+        document_id = _resolve_document(connection, document_kb, symbol, spec, unresolved)
         if document_id is None:
             continue
         documents[symbol] = document_id
+        document_libraries[symbol] = document_kb
         for chunk_symbol, chunk_spec in (spec.get("chunks") or {}).items():
             chunk_id = _resolve_chunk(connection, document_id, chunk_symbol, chunk_spec, unresolved)
             if chunk_id is not None:
@@ -589,6 +596,7 @@ def build_runtime_map(
         "agent_id": binding["agent"]["id"],
         "model_id": binding["agent"].get("model_id", ""),
         "documents": documents,
+        "document_knowledge_bases": document_libraries,
         "chunks": chunks,
         "document_versions": {},
         "corpus_mode": "synthetic" if synthetic else "database",

@@ -459,6 +459,26 @@ class CorpusBindingTest(unittest.TestCase):
         self.assertEqual(mapping["chunks"]["chunk_active"], "real-chunk-chunk_active")
         self.assertEqual(mapping["corpus_mode"], "database")
 
+    def test_explicit_other_library_is_mapped_but_not_used_as_run_scope(self) -> None:
+        gold = valid_gold()
+        binding = corpus_binding(gold)
+        binding["documents"]["doc_active"]["knowledge_base_id"] = "kb-other"
+        with tempfile.TemporaryDirectory() as tmp:
+            database = Path(tmp) / "native.db"
+            fixture_database(database, binding)
+            with sqlite3.connect(str(database)) as connection:
+                connection.execute("INSERT INTO knowledge_bases (id, name) VALUES ('kb-other', 'Other fixture')")
+                connection.execute("UPDATE knowledges SET knowledge_base_id='kb-other' WHERE id='real-doc-doc_active'")
+            connection = goldset._connect_readonly(str(database))
+            try:
+                mapping, unresolved = goldset.build_runtime_map(binding, connection)
+            finally:
+                connection.close()
+        self.assertEqual(unresolved, [])
+        self.assertEqual(mapping["knowledge_base_id"], "kb_demo_a")
+        self.assertEqual(mapping["document_knowledge_bases"]["doc_active"], "kb-other")
+        self.assertEqual(mapping["documents"]["doc_active"], "real-doc-doc_active")
+
     def test_ambiguous_title_is_reported_not_guessed(self) -> None:
         gold = valid_gold()
         binding = corpus_binding(gold)
