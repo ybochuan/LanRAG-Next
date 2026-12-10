@@ -1387,11 +1387,14 @@ type NativeParseResponse={success?:boolean;data?:{id?:string;knowledge_base_id?:
 function isSameNativeDocument(result:NativeParseResponse,scope:string,id:string){
  return result?.success===true && result.data?.id===id && result.data.knowledge_base_id===scope
 }
-async function nativeParseFailed(scope:string,id:string):Promise<boolean>{
+async function nativeParseStatus(scope:string,id:string):Promise<string|undefined>{
  try{
   const result=await getKnowledgeDetails(encodeURIComponent(id)) as NativeParseResponse
-  return isSameNativeDocument(result,scope,id) && result.data?.parse_status==='failed'
- }catch{return false}
+  return isSameNativeDocument(result,scope,id) ? result.data?.parse_status : undefined
+ }catch{return undefined}
+}
+async function nativeParseFailed(scope:string,id:string):Promise<boolean>{
+ return await nativeParseStatus(scope,id)==='failed'
 }
 async function retryNativeParse(){
  const target=detailParseFailureTarget.value,scope=selectedKB.value,id=selectedID.value,tenant=auth.effectiveTenantId
@@ -1443,11 +1446,13 @@ async function loadDocument(fresh=false){
  }catch(e){
   if(!detailFence.current(token))return
   // Missing governance records do not prove the native document is gone.
-  const parseFailed=httpStatus(e)===404 && await nativeParseFailed(scope,id)
+  const nativeStatus=httpStatus(e)===404 ? await nativeParseStatus(scope,id) : undefined
   if(!detailFence.current(token))return
-  if(parseFailed){
+  if(nativeStatus==='failed'){
    detailParseFailureTarget.value=nativeKnowledgeLocation(scope,id)
    detailError.value=t('workbench.errors.nativeParseFailed')
+  }else if(nativeStatus==='processing'||nativeStatus==='pending'){
+   detailError.value=t('workbench.errors.nativeParseProcessing')
   }else detailError.value=errorMessage(e,t)
  }
  finally{if(detailFence.current(token))detailBusy.value=false}

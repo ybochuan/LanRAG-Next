@@ -121,6 +121,21 @@ test('detail errors do not infer parse failure for inaccessible, mismatched or h
   }
 })
 
+test('detail 404 maps a still-processing native document to parse-in-progress, not not found', async () => {
+  for (const parseStatus of ['processing', 'pending']) {
+    const app = mountSetup({
+      documentDetail: async () => { throw { $httpStatus: 404 } },
+      getKnowledgeDetails: async () => ({ success: true, data: { id: 'doc', knowledge_base_id: 'kb', parse_status: parseStatus } }),
+    })
+    try {
+      await app.state.openDocument('doc', 'Parsing sample', 'life', 'kb')
+      assert.equal(app.state.detailError.value, translate('workbench.errors.nativeParseProcessing'))
+      app.state.openParseFailureInNative()
+      assert.deepEqual(app.pushes, [])
+    } finally { app.stop() }
+  }
+})
+
 test('a delayed native parse status cannot replace the error for another document', async () => {
   let resolveNative!: (response: object) => void
   let probes = 0
