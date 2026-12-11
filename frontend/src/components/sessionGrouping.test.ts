@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import process from 'node:process'
 import test from 'node:test'
 
 import {
@@ -100,6 +101,23 @@ test('groupSessions date mode keeps pinned sessions in their own bucket', () => 
 
 test('classifyDateBucket buckets recent sessions as today', () => {
   assert.equal(classifyDateBucket(new Date().toISOString()), 'today')
+})
+
+test('classifyDateBucket uses local days across daylight-saving boundaries', t => {
+  const previousTZ = process.env.TZ
+  process.env.TZ = 'America/New_York'
+  t.after(() => {
+    if (previousTZ === undefined) delete process.env.TZ
+    else process.env.TZ = previousTZ
+  })
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-11-02T12:00:00-05:00') })
+  assert.equal(classifyDateBucket('2026-11-01T12:00:00-05:00'), 'yesterday')
+  assert.equal(classifyDateBucket('2026-10-26T00:30:00-04:00'), 'last7Days')
+  assert.equal(classifyDateBucket('2026-10-03T00:30:00-04:00'), 'last30Days')
+  assert.equal(classifyDateBucket('2025-11-02T12:00:00-05:00'), 'lastYear')
+  t.mock.timers.setTime(new Date('2026-03-09T12:00:00-04:00').getTime())
+  assert.equal(classifyDateBucket('2026-03-08T12:00:00-04:00'), 'yesterday')
+  assert.equal(classifyDateBucket('2026-03-01T23:30:00-05:00'), 'last30Days')
 })
 
 test('shouldShowSessionSourceBadge is off when channels use separate folders', () => {
