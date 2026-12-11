@@ -189,6 +189,9 @@ func TestReconcileContextCancellationDuringReadinessBackoff(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("readiness failure was not reported")
 	}
+	if state := reconciler.Progress(Scope{TenantID: 7, KnowledgeBaseID: "kb-a"}); state.State != "core_waiting" || state.Phase != "core" || state.NextRetryAt == "" || state.LastSuccessAt != "" {
+		t.Fatalf("Core wait status = %+v", state)
+	}
 	cancel()
 	select {
 	case err := <-done:
@@ -333,5 +336,87 @@ func TestReconcileReportsFailureAndRetriesOnNextTick(t *testing.T) {
 		}
 	case <-time.After(3 * time.Second):
 		t.Fatal("reconciliation did not stop")
+	}
+}
+
+func TestReconcileIsolatesLibraryFailuresAndRecovers(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	a := Scope{TenantID: 7, KnowledgeBaseID: "kb-a"}
+	b := Scope{TenantID: 7, KnowledgeBaseID: "kb-b"}
+	var attempts int
+	firstB := make(chan int, 1)
+	recovered := make(chan struct{}, 1)
+	allowRecovery := make(chan struct{})
+	r := Reconciler{
+		Interval: 20 * time.Millisecond,
+		Backoff:  []time.Duration{100 * time.Millisecond},
+		Source: sourceFunc(func(ctx context.Context, scope Scope, page int) (Page, error) {
+			if scope == a && page == 1 {
+				attempts++
+				if attempts == 2 {
+					select {
+					case <-allowRecovery:
+					case <-ctx.Done():
+						return Page{}, ctx.Err()
+					}
+				}
+				return Page{Documents: []Snapshot{{Scope: a, DocumentID: "a1", ParseStatus: "completed"}}, NextPage: 2}, nil
+			}
+			if scope == a && attempts == 1 {
+				return Page{}, errors.New("bad second page")
+			}
+			return Page{Documents: []Snapshot{{Scope: scope, DocumentID: "last", ParseStatus: "completed"}}}, nil
+		}),
+		Sink: observerFunc(func(_ context.Context, obs Observation) error {
+			if obs.Scope == b {
+				select {
+				case firstB <- attempts:
+				default:
+				}
+			} else if attempts < 2 {
+				t.Error("partial failed scan wrote observation")
+			} else if obs.DocumentID == "last" {
+				select {
+				case recovered <- struct{}{}:
+				default:
+				}
+			}
+			return nil
+		}),
+		Report: func(error) {},
+	}
+	done := make(chan error, 1)
+	go func() { done <- r.Run(ctx, []Scope{a, b}) }()
+	defer func() { cancel(); <-done }()
+	select {
+	case n := <-firstB:
+		if n != 1 {
+			t.Fatalf("healthy KB did not run in same cycle: failed KB attempts=%d", n)
+		}
+		if state := r.Progress(a); state.State != "retrying" || state.Phase != "listing" || state.NextRetryAt == "" || state.LastSuccessAt != "" {
+			t.Fatalf("invalid failed scope status: %+v", state)
+		}
+	case <-ctx.Done():
+		t.Fatal("healthy KB never scanned")
+	}
+	close(allowRecovery)
+	select {
+	case <-recovered:
+	case <-ctx.Done():
+		t.Fatal("failed KB never recovered")
+	}
+	for r.Progress(a).State != "observed" {
+		select {
+		case <-time.After(time.Millisecond):
+		case <-ctx.Done():
+			t.Fatal("complete sweep was not published")
+		}
+	}
+	if p := r.Progress(a); p.LastSuccessAt == "" || p.NextRetryAt != "" || p.Phase != "" {
+		t.Fatalf("invalid recovered scope status: %+v", p)
+	}
+	if p := r.Progress(b); p.LastSuccessAt == "" || p.State != "observed" {
+		t.Fatalf("invalid healthy scope status: %+v", p)
 	}
 }

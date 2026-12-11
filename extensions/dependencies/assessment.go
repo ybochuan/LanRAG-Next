@@ -115,27 +115,34 @@ func LoadTx(ctx context.Context, tx *sql.Tx, s Scope) (Assessment, error) {
 		seen[key] = true
 		path[key] = true
 		defer delete(path, key)
+		var latest sql.NullInt64
+		var hasHead bool
+		args := scoped(sc, sc.DocumentID)
+		// A document without a declaration is common. Check the two scoped
+		// keys without joining the head/body. A missing or dangling head
+		// remains an integrity error, never a dependency-free document.
+		e := tx.QueryRowContext(ctx, `SELECT
+			(SELECT MAX(revision) FROM ext_supplement_declarations WHERE tenant_id=?1 AND knowledge_base_id=?2 AND document_id=?3),
+			EXISTS(SELECT 1 FROM ext_supplement_current WHERE tenant_id=?1 AND knowledge_base_id=?2 AND document_id=?3)`, args...).Scan(&latest, &hasHead)
+		if e != nil {
+			return e
+		}
+		if !latest.Valid && !hasHead {
+			return nil
+		}
+		if !latest.Valid || !hasHead {
+			return errors.New("inconsistent dependency current declaration")
+		}
 		var id, status, childVersion string
 		var revision int64
-		e := tx.QueryRowContext(ctx, `SELECT d.declaration_id,d.status,d.child_version_node_id,d.revision FROM ext_supplement_current c JOIN ext_supplement_declarations d ON d.tenant_id=c.tenant_id AND d.knowledge_base_id=c.knowledge_base_id AND d.document_id=c.document_id AND d.declaration_id=c.declaration_id AND d.revision=c.revision WHERE c.tenant_id=? AND c.knowledge_base_id=? AND c.document_id=?`, scoped(sc, sc.DocumentID)...).Scan(&id, &status, &childVersion, &revision)
+		e = tx.QueryRowContext(ctx, `SELECT d.declaration_id,d.status,d.child_version_node_id,d.revision FROM ext_supplement_current c JOIN ext_supplement_declarations d ON d.tenant_id=c.tenant_id AND d.knowledge_base_id=c.knowledge_base_id AND d.document_id=c.document_id AND d.declaration_id=c.declaration_id AND d.revision=c.revision WHERE c.tenant_id=? AND c.knowledge_base_id=? AND c.document_id=?`, args...).Scan(&id, &status, &childVersion, &revision)
 		if errors.Is(e, sql.ErrNoRows) {
-			var exists bool
-			if e = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM ext_supplement_declarations WHERE tenant_id=? AND knowledge_base_id=? AND document_id=?) OR EXISTS(SELECT 1 FROM ext_supplement_current WHERE tenant_id=? AND knowledge_base_id=? AND document_id=?)`, append(scoped(sc, sc.DocumentID), scoped(sc, sc.DocumentID)...)...).Scan(&exists); e != nil {
-				return e
-			}
-			if exists {
-				return errors.New("inconsistent dependency current declaration")
-			}
-			return nil
+			return errors.New("inconsistent dependency current declaration")
 		}
 		if e != nil {
 			return e
 		}
-		var latest int64
-		if e = tx.QueryRowContext(ctx, "SELECT MAX(revision) FROM ext_supplement_declarations WHERE tenant_id=? AND knowledge_base_id=? AND document_id=?", scoped(sc, sc.DocumentID)...).Scan(&latest); e != nil {
-			return e
-		}
-		if latest != revision {
+		if latest.Int64 != revision {
 			return errors.New("dependency head is not latest declaration")
 		}
 		if sc.KnowledgeBaseID == s.KnowledgeBaseID && sc.DocumentID == s.DocumentID {

@@ -16,10 +16,11 @@ function mount(api: Record<string, unknown> = {}) {
     'vue-i18n': { useI18n: () => ({ t: (key: string) => key }) },
     '@/api/attachmentWorkbench': { attachmentWorkbench: async () => ({ parent_id: 'parent', items: [] }), ...api },
     '@/api/knowledge-base': api, '@/api/business': api, '@/api/relatedAttachments': {}, '@/router/documentLocations': {},
+    '@/utils/confirm': { confirmAction: async () => true, ...api }, '@/stores/auth': { useAuthStore: () => ({ effectiveTenantId: 'tenant' }) },
     '../business/model': { httpStatus: () => 409 },
   }
   const state = scope.run(() => new Function('exports','require','defineProps','defineEmits','defineExpose',code +
-    ';return { error, message, upload, selectUpload, uploadFile, showUpload, showPicker, searchFiles, picked, movePicked, executeAction, pendingAction, selected, showPreview, importSelected, archiveIDs, showArchive, archive, showEdit, editTitle, editing, referenceID, save, linkPicked }'
+    ';return { error, message, upload, selectUpload, uploadFile, showUpload, showPicker, searchFiles, picked, movePicked, executeAction, pendingAction, selected, showPreview, importSelected, archiveIDs, showArchive, archive, showEdit, editTitle, editing, referenceID, save, linkPicked, attachmentParseLabel, canRetryParse, retryParse, load }'
   )({}, (key: string) => modules[key], () => props, () => () => {}, () => {}))
   return { state, props, stop: () => scope.stop() }
 }
@@ -117,4 +118,103 @@ test('scope change during a link never archives the selected file in another lib
   const pending = s.linkPicked()
   props.kb = 'next'; await tick(); complete(); await pending
   assert.equal(moves, 0); assert.equal(s.message.value, ''); assert.equal(s.error.value, '')
+})
+
+const failedAttachment = {
+  id: 'existing-id', file_hash: 'same-content', managed: true, relation_type: 'attachment_of',
+  state: 'current', parse_status: 'failed', title: '附件一',
+}
+const nativeFailed = { success: true, data: { id: failedAttachment.id, knowledge_base_id: 'test', parse_status: 'failed' } }
+
+test('saved managed file and native parsing are independent, including completed and unknown', async t => {
+  const { state: s, stop } = mount()
+  t.after(stop); await tick()
+  assert.match(descriptor.template!.content, /attachmentWorkbench\.parse\.saved/)
+  for (const [status, label] of [
+    ['pending', 'parse.pending'], ['processing', 'parse.processing'], ['finalizing', 'parseStatusFinalizing'],
+    ['completed', 'parse.completed'], ['failed', 'parse.failed'], ['unexpected', 'parse.unknown'], ['', 'parse.unknown'],
+  ]) assert.ok(s.attachmentParseLabel({ ...failedAttachment, parse_status: status }).endsWith(label), status)
+  assert.equal(s.attachmentParseLabel({ ...failedAttachment, state: 'historical' }), '')
+  assert.equal(s.canRetryParse({ ...failedAttachment, managed: false }), false)
+  assert.equal(s.canRetryParse({ ...failedAttachment, relation_type: 'template_for' }), false)
+})
+
+test('confirmed retry posts once to the existing attachment with no overrides and cannot double submit before refresh', async t => {
+  const posts: unknown[][] = []
+  const { state: s, stop } = mount({
+    attachmentWorkbench: async () => ({ parent_id: 'parent', parent_version: 'p1', items: [failedAttachment] }),
+    getKnowledgeDetails: async () => nativeFailed,
+    reparseKnowledge: async (...args: unknown[]) => { posts.push(args); return nativeFailed },
+  })
+  t.after(stop); await tick()
+  await Promise.all([s.retryParse(failedAttachment), s.retryParse(failedAttachment)])
+  await s.retryParse(failedAttachment)
+  assert.deepEqual(posts, [[failedAttachment.id]])
+  assert.equal(s.canRetryParse(failedAttachment), false)
+})
+
+test('retry declines cancellation, stale native status, wrong library and switching away mid-check', async t => {
+  let confirm = false, reads = 0, posts = 0
+  let reply = nativeFailed
+  let resolveRead: ((value: typeof nativeFailed) => void) | undefined
+  const { state: s, props, stop } = mount({
+    attachmentWorkbench: async () => ({ parent_id: 'parent', parent_version: 'p1', items: [failedAttachment] }),
+    confirmAction: async () => confirm,
+    getKnowledgeDetails: async () => { reads++; return reads < 3 ? reply : new Promise(r => { resolveRead = r }) },
+    reparseKnowledge: async () => { posts++; return nativeFailed },
+  })
+  t.after(stop); await tick()
+  await s.retryParse(failedAttachment)
+  assert.equal(reads, 0)
+  confirm = true
+  reply = { ...nativeFailed, data: { ...nativeFailed.data, parse_status: 'processing' } }
+  await s.retryParse(failedAttachment)
+  reply = { ...nativeFailed, data: { ...nativeFailed.data, knowledge_base_id: 'other' } }
+  await s.retryParse(failedAttachment)
+  const request = s.retryParse(failedAttachment)
+  await tick()
+  props.documentId = 'other-parent'
+  resolveRead!(nativeFailed)
+  await request
+  assert.equal(posts, 0)
+})
+
+test('uncertain retry does not resubmit until a successful explicit refresh', async t => {
+  let reads = 0, posts = 0
+  const { state: s, stop } = mount({
+    attachmentWorkbench: async () => {
+      if (++reads === 3) throw Error('refresh failed')
+      return { parent_id: 'parent', parent_version: 'p1', items: [failedAttachment] }
+    },
+    getKnowledgeDetails: async () => nativeFailed,
+    reparseKnowledge: async () => { posts++; throw Error('timeout') },
+  })
+  t.after(stop); await tick()
+  await s.retryParse(failedAttachment)
+  assert.match(s.message.value, /nativeReparseVerify$/)
+  await s.load()
+  await s.retryParse(failedAttachment)
+  assert.equal(posts, 1)
+  await s.load()
+  await s.retryParse(failedAttachment)
+  assert.equal(posts, 2)
+})
+
+test('retry does not act on replaced content or a changed parent version', async t => {
+  let reads = 0, nativeReads = 0, posts = 0
+  let parentVersion = 'p2'
+  const { state: s, stop } = mount({
+    attachmentWorkbench: async () => ({
+      parent_id: 'parent', parent_version: ++reads === 1 ? 'p1' : parentVersion,
+      items: [reads < 3 ? failedAttachment : { ...failedAttachment, file_hash: 'new-content' }],
+    }),
+    getKnowledgeDetails: async () => { nativeReads++; return nativeFailed },
+    reparseKnowledge: async () => { posts++; return nativeFailed },
+  })
+  t.after(stop); await tick()
+  await s.retryParse(failedAttachment)
+  parentVersion = 'p1'
+  await s.retryParse(failedAttachment)
+  assert.equal(nativeReads, 0)
+  assert.equal(posts, 0)
 })

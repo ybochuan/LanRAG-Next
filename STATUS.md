@@ -2,7 +2,18 @@
 
 本文件由 extensions/scripts/status_doc.py 生成，请勿手工编辑。
 任务与验收事实仍以 TASK_BACKLOG.md 和 docs/evidence/ 为准；本文件只汇总当前条目状态。
-生成来源：TASK_BACKLOG.md（共 171 个去重条目）。校验命令：python extensions/scripts/status_doc.py --check。
+生成来源：TASK_BACKLOG.md（共 177 个去重条目）。校验命令：python extensions/scripts/status_doc.py --check。
+
+## Windows Lite 晚间补丁与验收（2026-12-11）
+
+| ID | 状态 | 能力／期望结果 | 验证日期 | 证据 |
+|---|---|---|---|---|
+| WLE-HOST | 真实 Windows Core 对照已测 | 前四份 Host 补丁对照仅多第 5 份的候选，隔离 Shared SQLite，万文档目录 | 2026-12-11 | [windows-evening-patches-2026-12-11.md](docs/evidence/windows-evening-patches-2026-12-11.md)<br>[windows-real-core-host-reconciliation-2026-12-11.md](docs/evidence/windows-real-core-host-reconciliation-2026-12-11.md) |
+| WLE-PREFS | Windows 路径断言基线已复现 | 同一 Windows 环境对照四项 prefs_test.go | 2026-12-11 | [windows-real-core-host-reconciliation-2026-12-11.md](docs/evidence/windows-real-core-host-reconciliation-2026-12-11.md) |
+| WLE-REVIEW | 正式铃铛与合成 Shared 重启验证通过 | 原生铃铛、Shared 到期通知与重启去重 | 2026-12-11 | [windows-lite-inplace-upgrade-2026-12-11.md](docs/evidence/windows-lite-inplace-upgrade-2026-12-11.md) |
+| WLE-UPSTREAM | 候选桌面 Core SSE 已测 | #6433 本地日历分组和 #6848 桌面请求头／空闲连接预算 | 2026-12-11 | [windows-nsis-candidate-2026-12-11.md](docs/evidence/windows-nsis-candidate-2026-12-11.md) |
+| WLE-ATTACH | 原生合成下载历史已测 | 附件补标、问答卡、换版、解析进度、下载历史、刷新、分页、待办批读 | 2026-12-11 | [windows-evening-patches-2026-12-11.md](docs/evidence/windows-evening-patches-2026-12-11.md)<br>[windows-lite-inplace-upgrade-2026-12-11.md](docs/evidence/windows-lite-inplace-upgrade-2026-12-11.md) |
+| WLE-NSIS | Windows 日用原位升级已验 | 正式 NSIS 原位安装、匹配回滚点、原生 WebView2 | 2026-12-11 | [windows-lite-inplace-upgrade-2026-12-11.md](docs/evidence/windows-lite-inplace-upgrade-2026-12-11.md) |
 
 ## 原生标签治理专项（2026-12-02）
 

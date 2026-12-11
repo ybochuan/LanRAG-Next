@@ -25,12 +25,13 @@ const (
 
 // DownloadMeta is the business identity of a file the user is saving.
 type DownloadMeta struct {
-	FileName    string `json:"fileName"`
-	SourceType  string `json:"sourceType"`
-	SourceID    string `json:"sourceId"`
-	SourceTitle string `json:"sourceTitle"`
-	Link        string `json:"link"`
-	Size        int64  `json:"size"`
+	FileName      string `json:"fileName"`
+	SourceType    string `json:"sourceType"`
+	SourceID      string `json:"sourceId"`
+	SourceTitle   string `json:"sourceTitle"`
+	SourceVersion string `json:"sourceVersion,omitempty"`
+	Link          string `json:"link"`
+	Size          int64  `json:"size"`
 }
 
 // DownloadSession is the result of opening the native save dialog.
@@ -50,6 +51,7 @@ type DownloadRecord struct {
 	SourceType     string    `json:"sourceType"`
 	SourceID       string    `json:"sourceId"`
 	SourceTitle    string    `json:"sourceTitle"`
+	SourceVersion  string    `json:"sourceVersion,omitempty"`
 	Link           string    `json:"link"`
 	CreatedAt      time.Time `json:"createdAt"`
 	Unread         bool      `json:"unread,omitempty"`
@@ -60,17 +62,18 @@ type DownloadRecord struct {
 }
 
 type businessDownloadSession struct {
-	id          string
-	fileName    string
-	sourceType  string
-	sourceID    string
-	sourceTitle string
-	link        string
-	targetPath  string
-	tempPath    string
-	size        int64
-	written     int64
-	file        *os.File
+	id            string
+	fileName      string
+	sourceType    string
+	sourceID      string
+	sourceTitle   string
+	sourceVersion string
+	link          string
+	targetPath    string
+	tempPath      string
+	size          int64
+	written       int64
+	file          *os.File
 }
 
 type downloadStore struct {
@@ -190,7 +193,7 @@ func (a *App) BeginBusinessDownload(meta DownloadMeta) (DownloadSession, error) 
 	}
 	session := &businessDownloadSession{
 		id: id, fileName: filepath.Base(target),
-		sourceType: meta.SourceType, sourceID: meta.SourceID, sourceTitle: meta.SourceTitle, link: meta.Link,
+		sourceType: meta.SourceType, sourceID: meta.SourceID, sourceTitle: meta.SourceTitle, sourceVersion: meta.SourceVersion, link: meta.Link,
 		targetPath: target, tempPath: tempPath, size: meta.Size, file: file,
 	}
 	a.downloadMu.Lock()
@@ -259,7 +262,7 @@ func (a *App) FinishBusinessDownload(sessionID string) (DownloadRecord, error) {
 	}
 	record := DownloadRecord{
 		ID: newDownloadID(), FileName: session.fileName, Size: session.written,
-		SourceType: session.sourceType, SourceID: session.sourceID, SourceTitle: session.sourceTitle, Link: session.link,
+		SourceType: session.sourceType, SourceID: session.sourceID, SourceTitle: session.sourceTitle, SourceVersion: session.sourceVersion, Link: session.link,
 		CreatedAt: time.Now().UTC(), Unread: true, SyncState: "pending", SavedPath: session.targetPath,
 	}
 	a.downloadRecordsMu.Lock()

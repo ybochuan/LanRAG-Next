@@ -3,7 +3,9 @@ package attachment
 import (
 	"context"
 	"crypto/md5"
+	"errors"
 	"fmt"
+	"log"
 	"path"
 	"strconv"
 	"strings"
@@ -168,6 +170,15 @@ func (i *Importer) Upload(ctx context.Context, tenant uint64, kb, parent, versio
 	}
 	if err = i.db.BindManualAttachment(ctx, tenant, kb, parent, version, store.AttachmentBinding{ImportID: importID, AttachmentID: id}); err != nil {
 		return out, err
+	}
+	// Do not tag or queue an unbound native upload. A replay can reuse its
+	// receipt and satisfy an earlier pending task without another upload.
+	if i.tagger != nil {
+		if task := i.tryAttachmentTag(ctx, tenant, kb, parent, id); task != nil {
+			i.recordTagFailures(ctx, []store.AttachmentTagTask{*task})
+		} else if err := i.db.ResolveAttachmentTagTask(ctx, tenant, kb, id, store.AttachmentTagTaskApplied, ""); err != nil && !errors.Is(err, store.ErrAttachmentConflict) {
+			log.Printf("attachment tag task close: %v", err)
+		}
 	}
 	return Receipt{FileName: name, DocumentID: id}, nil
 }

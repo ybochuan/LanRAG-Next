@@ -15,6 +15,7 @@ import (
 	"github.com/ybochuan/LanRAG-Next/extensions/business"
 	"github.com/ybochuan/LanRAG-Next/extensions/cleanup"
 	"github.com/ybochuan/LanRAG-Next/extensions/corrections"
+	"github.com/ybochuan/LanRAG-Next/extensions/ingest"
 	"github.com/ybochuan/LanRAG-Next/extensions/lifecycle"
 	"github.com/ybochuan/LanRAG-Next/extensions/lineage"
 	"github.com/ybochuan/LanRAG-Next/extensions/store"
@@ -22,19 +23,20 @@ import (
 
 // Server serves only server-authorized scopes; its credential never reaches a browser.
 type Server struct {
-	db             *store.DB
-	key            string
-	scopes         map[lifecycle.PolicyScope]bool
-	sources        *lineage.Registry
-	business       *business.Service
-	corrections    *corrections.Service
-	cleanup        *cleanup.Service
-	attachments    *attachmentworkbench.Service
-	renditions     *lineage.Renditions
-	nativeDB       string
-	titles         func(context.Context, string, []string) (map[string]string, error)
-	feedbackNotify func(context.Context, uint64, string, string)
-	tagHealth      TagHealth
+	db                     *store.DB
+	key                    string
+	scopes                 map[lifecycle.PolicyScope]bool
+	sources                *lineage.Registry
+	business               *business.Service
+	corrections            *corrections.Service
+	cleanup                *cleanup.Service
+	attachments            *attachmentworkbench.Service
+	renditions             *lineage.Renditions
+	nativeDB               string
+	titles                 func(context.Context, string, []string) (map[string]string, error)
+	feedbackNotify         func(context.Context, uint64, string, string)
+	tagHealth              TagHealth
+	reconciliationProgress func(ingest.Scope) ingest.Progress
 }
 
 // WithNativeSQLite supplies the read-only join and its scoped API fallback.
@@ -59,6 +61,12 @@ func (s *Server) WithAttachments(a *attachmentworkbench.Service) *Server { s.att
 
 // WithTagHealth enables the read-only governance health summary.
 func (s *Server) WithTagHealth(h TagHealth) *Server { s.tagHealth = h; return s }
+
+// WithReconciliationProgress adds the selected scope's in-memory observation status.
+func (s *Server) WithReconciliationProgress(read func(ingest.Scope) ingest.Progress) *Server {
+	s.reconciliationProgress = read
+	return s
+}
 
 // WithSources enables explicit declarations using the real native snapshot reader.
 func (s *Server) WithSources(r *lineage.Registry) *Server { s.sources = r; return s }

@@ -26,6 +26,16 @@
     </div>
 
     <div v-if="health" class="health-grid">
+      <t-card v-if="health.reconciliation" :bordered="true" :title="$t('workbench.workspace.reconcileTitle')">
+        <div class="health-tag-row">
+          <t-tag :theme="health.reconciliation.state === 'observed' ? 'success' : 'warning'" variant="light">{{ $t(reconciliationLabel) }}</t-tag>
+        </div>
+        <p v-if="reconciliationPhase" class="health-hint">{{ $t(reconciliationPhase) }}</p>
+        <p v-if="health.reconciliation.last_success_at" class="health-hint">{{ $t('workbench.workspace.reconcileLastSuccess') }}: {{ formatTime(health.reconciliation.last_success_at) }}</p>
+        <p v-if="health.reconciliation.next_retry_at" class="health-hint">{{ $t('workbench.workspace.reconcileNextRetry') }}: {{ formatTime(health.reconciliation.next_retry_at) }}</p>
+        <p class="health-hint">{{ $t('workbench.workspace.reconcileHint') }}</p>
+      </t-card>
+
       <t-card :bordered="true" :title="$t('workbench.workspace.tagHealthTitle')">
         <div class="health-tag-row">
           <t-tag :theme="health.tags.ready ? 'success' : 'warning'" variant="light">{{ health.tags.ready ? $t('workbench.workspace.tagsReady') : $t('workbench.workspace.tagsMissing') }}</t-tag>
@@ -93,12 +103,29 @@ const metrics = computed(() => health.value ? [
   { key: 'dead', labelKey: 'workbench.workspace.outboxDead', value: health.value.outbox.dead, alert: health.value.outbox.dead > 0 },
 ] : [])
 
-const lastOccurred = computed(() => {
-  const value = health.value?.tag_failures.last_occurred_at
+const reconciliationLabels = {
+  waiting: 'workbench.workspace.reconcileWaiting',
+  observed: 'workbench.workspace.reconcileObserved',
+  retrying: 'workbench.workspace.reconcileRetrying',
+  core_waiting: 'workbench.workspace.reconcileCoreWaiting',
+} as const
+const reconciliationPhases = {
+  core: 'workbench.workspace.reconcileCore',
+  listing: 'workbench.workspace.reconcileListing',
+  observing: 'workbench.workspace.reconcileObserving',
+} as const
+const reconciliationLabel = computed(() => reconciliationLabels[health.value?.reconciliation?.state ?? 'waiting'] ?? reconciliationLabels.waiting)
+const reconciliationPhase = computed(() => {
+  const phase = health.value?.reconciliation?.phase
+  return phase ? reconciliationPhases[phase] ?? '' : ''
+})
+
+function formatTime(value?: string) {
   if (!value) return ''
   const parsed = new Date(value)
   return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString(locale.value)
-})
+}
+const lastOccurred = computed(() => formatTime(health.value?.tag_failures.last_occurred_at))
 
 async function load() {
   const token = ++fence

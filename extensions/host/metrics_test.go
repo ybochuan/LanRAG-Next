@@ -73,3 +73,11 @@ func TestHostMetricsReportsUnavailableSnapshotAndQueryErrors(t *testing.T) {
 		t.Fatalf("error snapshot must report unavailable: %s", body)
 	}
 }
+
+func TestReviewFailurePhasesKeepExistingCounterKey(t *testing.T) {
+	for _, phase := range []string{"scope", "candidate_read", "document_check", "unknown"} {
+		if got := normalizeHostEvent("review_scan_failed phase=" + phase); got != "review_scan_failed" {
+			t.Fatalf("phase %q changed metric key to %q", phase, got)
+		}
+	}
+}

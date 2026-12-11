@@ -1,9 +1,11 @@
 package attachment
 
 import (
+	"context"
 	"crypto/md5"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -162,5 +164,91 @@ func TestSelectedImportReturnsEveryOutcomeAndRetriesOnlyRejectedFile(t *testing.
 	}
 	if f.posts["ok.pdf"] != 1 || f.posts["retry.pdf"] != 2 {
 		t.Fatalf("native posts = %v", f.posts)
+	}
+}
+
+type tagFunc func(context.Context, uint64, string, string, string) error
+
+func (f tagFunc) TagAttachment(ctx context.Context, tenant uint64, kb, doc, operation string) error {
+	return f(ctx, tenant, kb, doc, operation)
+}
+
+func TestManualUploadTagsOnlyAfterBindingAndRecoversPendingTask(t *testing.T) {
+	f := newImportFixture(t, office(t, "word/document.xml", nil))
+	version := fmt.Sprintf("%x", md5.Sum(f.data))
+	ctx := t.Context()
+	content := pdf()
+	id := "file-" + sha256Hex(content)[:12]
+	calls := 0
+	f.importer.WithTagger(tagFunc(func(ctx context.Context, tenant uint64, kb, doc, op string) error {
+		calls++
+		if tenant != 7 || kb != "kb" || doc != id || op != "attachment-import:"+id {
+			t.Fatalf("unexpected tag request: %v %s %s %s", tenant, kb, doc, op)
+		}
+		if err := f.db.View(ctx, func(tx *sql.Tx) error {
+			owners, err := store.AttachmentOwnershipsTx(ctx, tx, tenant, []string{doc})
+			if err == nil {
+				owner := owners[doc]
+				if owner.ParentDocumentID != "parent" || owner.KnowledgeBaseID != kb || owner.ParentFileHash != version || owner.Historical {
+					t.Errorf("tag attempted without current durable ownership: %+v", owner)
+				}
+			}
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if calls < 3 {
+			return errors.New("fixture tag unavailable")
+		}
+		return nil
+	}))
+	for n, want := range []string{store.AttachmentTagTaskPending, store.AttachmentTagTaskPending, store.AttachmentTagTaskApplied} {
+		got, err := f.importer.Upload(ctx, 7, "kb", "parent", version, "manual.pdf", content)
+		if err != nil || got.DocumentID != id || got.FileName != "manual.pdf" {
+			t.Fatalf("upload %d: receipt=%+v error=%v", n+1, got, err)
+		}
+		task, err := f.db.AttachmentTagTask(ctx, 7, "kb", id)
+		if err != nil || task.Status != want || task.ParentDocumentID != "parent" {
+			t.Fatalf("upload %d: task=%+v error=%v; want %s under parent", n+1, task, err, want)
+		}
+		if want == store.AttachmentTagTaskPending && task.Error != "fixture tag unavailable" {
+			t.Errorf("missing failure reason: %+v", task)
+		}
+	}
+	if calls != 3 || f.posts["manual.pdf"] != 1 {
+		t.Fatalf("tag attempts=%d native posts=%v; want 3 tag attempts for one upload", calls, f.posts)
+	}
+}
+
+func TestManualUploadDoesNotTagUnauthorizedRejectedOrUnboundFile(t *testing.T) {
+	f := newImportFixture(t, office(t, "word/document.xml", nil))
+	version := fmt.Sprintf("%x", md5.Sum(f.data))
+	content := pdf()
+	ctx := t.Context()
+	f.importer.WithTagger(tagFunc(func(context.Context, uint64, string, string, string) error {
+		t.Error("attempted tag without a committed authorized bind")
+		return errors.New("unexpected tag")
+	}))
+	expectError := func(tenant uint64, kb, version string) {
+		t.Helper()
+		if _, err := f.importer.Upload(ctx, tenant, kb, "parent", version, "manual.pdf", content); err == nil {
+			t.Fatal("expected upload to fail")
+		}
+	}
+	expectError(8, "kb", version)
+	expectError(7, "other", version)
+	expectError(7, "kb", "stale")
+	f.reject["manual.pdf"] = http.StatusUnprocessableEntity
+	expectError(7, "kb", version)
+	// Force the ownership transaction to fail after Core accepts the upload.
+	if err := f.db.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, "CREATE TRIGGER reject_manual_bind BEFORE UPDATE OF attachment_id ON ext_attachment_links BEGIN SELECT RAISE(ABORT,'fixture bind rejected'); END")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	expectError(7, "kb", version)
+	if task, err := f.db.AttachmentTagTask(ctx, 7, "kb", "file-"+sha256Hex(content)[:12]); err != nil || task.Status != "" {
+		t.Fatalf("unexpected tag work: %+v %v", task, err)
 	}
 }

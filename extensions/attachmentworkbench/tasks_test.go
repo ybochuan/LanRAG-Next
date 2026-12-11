@@ -39,7 +39,7 @@ func TestTasksReportNameAndMappingWorkOnlyForCurrentAttachments(t *testing.T) {
 		send := func(data any) { _ = json.NewEncoder(w).Encode(map[string]any{"success": true, "data": data}) }
 		switch r.URL.Path {
 		case "/api/v1/knowledge-bases/" + kb + "/knowledge":
-			_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "data": rows, "total": len(rows), "page": 1, "page_size": 100})
+			_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "data": rows, "total": len(rows), "page": 1, "page_size": json.Number(r.URL.Query().Get("page_size"))})
 		case "/api/v1/knowledge/batch":
 			out := []map[string]any{}
 			for _, id := range r.URL.Query()["ids"] {

@@ -1595,15 +1595,18 @@ watch(summaryRef, () => checkSummaryOverflow());
 
 const downloadFile = async () => {
   try {
-    const result = await downKnowledgeDetails(props.details.id);
+    const { id, knowledge_base_id, display_name, title } = props.details;
+    const kb = knowledge_base_id || props.kbId;
+    const fallbackName = resolveKnowledgeDownloadFileName(props.details);
+    const result = await downKnowledgeDetails(id);
     if (!result) return;
-    const fileName = downloadResponseName(result, resolveKnowledgeDownloadFileName(props.details));
+    const fileName = downloadResponseName(result, fallbackName);
     await saveBusinessDownload(result, {
       fileName,
       sourceType: 'knowledge_document',
-      sourceId: props.details.id,
-      sourceTitle: props.details.display_name || props.details.title || fileName,
-      link: `/platform/knowledge-bases/${encodeURIComponent(props.details.knowledge_base_id || props.kbId)}?knowledge_id=${encodeURIComponent(props.details.id)}`,
+      sourceId: id,
+      sourceTitle: display_name || title || fileName,
+      link: `/platform/knowledge-bases/${encodeURIComponent(kb)}?knowledge_id=${encodeURIComponent(id)}`,
     });
   } catch (err) {
     MessagePlugin.error(t('file.downloadFailed'));

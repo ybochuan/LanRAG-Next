@@ -23,6 +23,8 @@ const (
 	UpstreamInvalidResponse = "upstream_invalid_response"
 )
 
+var errUpstreamResponseTooLarge = errors.New("upstream response exceeds size limit")
+
 // UpstreamError classifies transport and response failures without exposing
 // credentials, request URLs, response bodies, or the underlying network error.
 type UpstreamError struct {
@@ -195,7 +197,7 @@ func (c *Client) json(ctx context.Context, method, path string, query url.Values
 		return &UpstreamError{Code: UpstreamInvalidResponse, detail: "upstream body read failed"}
 	}
 	if len(data) > limit {
-		return &UpstreamError{Code: UpstreamInvalidResponse, detail: "upstream response exceeds size limit"}
+		return &UpstreamError{Code: UpstreamInvalidResponse, detail: errUpstreamResponseTooLarge.Error(), cause: errUpstreamResponseTooLarge}
 	}
 	var ack struct {
 		Success bool `json:"success"`

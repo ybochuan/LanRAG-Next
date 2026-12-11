@@ -524,7 +524,7 @@ func TestFamilyReplacementChecksNativeEvidenceAndKeepsAttachmentHistory(t *testi
 			}
 			data = append(data, doc)
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "data": data, "total": len(data), "page": 1, "page_size": 100})
+		_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "data": data, "total": len(data), "page": 1, "page_size": json.Number(r.URL.Query().Get("page_size"))})
 	}))
 	defer native.Close()
 	client, err := weknora.NewClient(native.URL, "test-api-key", 7)

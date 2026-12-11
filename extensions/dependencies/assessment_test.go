@@ -190,3 +190,45 @@ func TestMissingDeclarationHeadIsNotUnconfigured(t *testing.T) {
 		t.Fatal("lost current declaration silently permitted")
 	}
 }
+
+func TestDeclarationHeadFastPathPreservesLatestAndRevocation(t *testing.T) {
+	db := fixture(t)
+	ctx := t.Context()
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO ext_supplement_declarations(
+			declaration_id, tenant_id, knowledge_base_id, document_id, revision,
+			child_version_node_id, child_event_id, actor_id, operation_id, payload_hash, status, created_at)
+			SELECT 'decl-child-2', tenant_id, knowledge_base_id, document_id, 2, child_version_node_id,
+				child_event_id, actor_id, 'op-child-2', payload_hash, 'revoked', created_at
+			FROM ext_supplement_declarations WHERE declaration_id='decl-child'`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	scope := dependencies.Scope{TenantID: 7, KnowledgeBaseID: "kb", DocumentID: "child"}
+	read := func(s dependencies.Scope) (a dependencies.Assessment, err error) {
+		err = db.View(ctx, func(tx *sql.Tx) error {
+			var e error
+			a, e = dependencies.LoadTx(ctx, tx, s)
+			return e
+		})
+		return
+	}
+	if _, err := read(scope); err == nil || !strings.Contains(err.Error(), "not latest") {
+		t.Fatalf("stale declaration head was not rejected: %v", err)
+	}
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `UPDATE ext_supplement_current SET declaration_id='decl-child-2', revision=2
+			WHERE tenant_id='7' AND knowledge_base_id='kb' AND document_id='child'`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if a, err := read(scope); err != nil || a.Configured || a.Revision != 2 || len(a.Parents) != 0 || len(a.Sources) != 0 {
+		t.Fatalf("revoked declaration should not regain parents: %+v %v", a, err)
+	}
+	scope.KnowledgeBaseID = "other"
+	if a, err := read(scope); err != nil || a.Configured || a.Revision != 0 || a.Parents == nil || a.Sources == nil {
+		t.Fatalf("empty foreign library differs from empty assessment: %+v %v", a, err)
+	}
+}

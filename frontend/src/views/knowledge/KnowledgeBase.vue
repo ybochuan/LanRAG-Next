@@ -2582,14 +2582,17 @@ const confirmCancelParseKnowledge = async (item: KnowledgeCard) => {
 const downloadKnowledge = async (item: KnowledgeCard) => {
   if (!item?.id) return;
   try {
-    const file = await downKnowledgeDetails(item.id);
-    const fileName = downloadResponseName(file, resolveKnowledgeDownloadFileName(item));
+    const { id, knowledge_base_id, display_name, title } = item;
+    const kb = knowledge_base_id || kbId.value;
+    const fallbackName = resolveKnowledgeDownloadFileName(item);
+    const file = await downKnowledgeDetails(id);
+    const fileName = downloadResponseName(file, fallbackName);
     await saveBusinessDownload(file, {
       fileName,
       sourceType: 'knowledge_document',
-      sourceId: item.id,
-      sourceTitle: item.display_name || item.title || fileName,
-      link: `/platform/knowledge-bases/${encodeURIComponent(item.knowledge_base_id || kbId.value)}?knowledge_id=${encodeURIComponent(item.id)}`,
+      sourceId: id,
+      sourceTitle: display_name || title || fileName,
+      link: `/platform/knowledge-bases/${encodeURIComponent(kb)}?knowledge_id=${encodeURIComponent(id)}`,
     });
   } catch {
     MessagePlugin.error(t('file.downloadFailed'));

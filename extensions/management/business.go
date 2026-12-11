@@ -167,6 +167,18 @@ func (s *Server) executeBusiness(ctx context.Context, r Request) (any, error) {
 		}
 		return out, nil
 	case "revision_list":
+		if r.State == "workbench-revision-attachments" {
+			if !r.CanWrite {
+				return nil, errScopeNotConfigured
+			}
+			compareCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+			defer cancel()
+			pins, err := b.RevisionAttachmentPins(compareCtx, c.Scope, c.ID)
+			if err != nil {
+				return nil, err
+			}
+			return s.attachments.CompareRevision(compareCtx, pins, s.relationKnowledgeBases(r))
+		}
 		if c.ID == "" && r.State == business.WorkbenchActionable {
 			c.ListStatus = r.State
 			items, err := b.List(ctx, c)

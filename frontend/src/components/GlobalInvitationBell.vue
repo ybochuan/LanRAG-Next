@@ -47,14 +47,15 @@
                 <span class="notification-item__heading">
                   <span class="notification-item__title">{{ item.fileName }}</span>
                 </span>
-                <span class="notification-item__text">{{ item.sourceTitle }} · {{ formatDownloadSize(item.size) }}</span>
+                <span class="notification-item__text">{{ item.sourceTitle && item.sourceTitle !== item.fileName ? item.sourceTitle + ' · ' : '' }}{{ formatDownloadSize(item.size) }}</span>
+                <span v-if="item.sourceVersion" class="notification-item__text">{{ t('workbench.correction.version', { version: item.sourceVersion }) }}</span>
                 <span class="notification-item__footer">
                   <span class="notification-item__status">
                     <t-icon name="download" size="14px" class="notification-item__icon" />
                     {{ item.syncState === 'failed' ? t('notifications.downloadsSyncFailed') : t('notifications.downloadsLabel') }}
                   </span>
                   <span class="notification-download__actions">
-                    <t-button variant="text" size="small" @click.stop="openDownload(item)">{{ t('notifications.downloadsOpen') }}</t-button>
+                    <t-button variant="text" size="small" @click.stop="openDownload(item)">{{ t('notifications.downloadsOpenLocal') }}</t-button>
                     <t-button variant="text" size="small" @click.stop="revealDownload(item)">{{ t('notifications.downloadsReveal') }}</t-button>
                   </span>
                 </span>
@@ -81,6 +82,7 @@
                     {{ kindLabel(item.kind) }}
                   </span>
                   <time class="notification-item__time" :datetime="item.created_at">{{ formatTime(item.created_at) }}</time>
+                  <span v-if="item.kind === 'download.completed' && item.link" class="notification-task__action">{{ t('notifications.downloadsViewSource') }}</span>
                   <span v-if="item.kind === 'lifecycle.attachment_due'" class="notification-task__action">{{ t('notifications.handle') }}<t-icon name="chevron-right" size="12px" /></span>
                 </span>
               </span>

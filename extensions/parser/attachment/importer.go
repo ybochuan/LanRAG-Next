@@ -166,28 +166,11 @@ func (i *Importer) process(ctx context.Context, tenant uint64, kb, parent, name 
 		if importID != "" {
 			bindings = append(bindings, store.AttachmentBinding{ImportID: importID, AttachmentID: id})
 		}
-		if i.tagger != nil {
-			if tagErr := i.tagger.TagAttachment(ctx, tenant, kb, id, "attachment-import:"+id); tagErr != nil {
-				tagTasks = append(tagTasks, store.AttachmentTagTask{
-					TenantID:         tenant,
-					KnowledgeBaseID:  kb,
-					DocumentID:       id,
-					ParentDocumentID: parent,
-					Status:           store.AttachmentTagTaskPending,
-					Error:            tagErr.Error(),
-				})
-			}
+		if task := i.tryAttachmentTag(ctx, tenant, kb, parent, id); task != nil {
+			tagTasks = append(tagTasks, *task)
 		}
 	}
-	if len(tagTasks) > 0 {
-		if i.db == nil {
-			log.Printf("attachment tag tasks: %v", tagTasks)
-		} else if err := i.db.RecordAttachmentTagTasks(ctx, tagTasks); err != nil {
-			// Tagging is an enhancement: never turn a successful upload into a
-			// failed import because the task queue is unavailable.
-			log.Printf("attachment tag tasks: %v", err)
-		}
-	}
+	i.recordTagFailures(ctx, tagTasks)
 	if managedSource && (uploadErr == nil || len(bindings) > 0) {
 		isChild, _, currentHash, err := i.client.AttachmentParent(ctx, kb, parent)
 		if err != nil || isChild || currentHash != parentFileHash {
@@ -235,6 +218,33 @@ func (i *Importer) process(ctx context.Context, tenant uint64, kb, parent, name 
 		}
 	}
 	return result, uploadErr
+}
+
+// tryAttachmentTag returns pending work only when the governed write failed.
+// Both import paths use the same stable operation key for the same native file.
+func (i *Importer) tryAttachmentTag(ctx context.Context, tenant uint64, kb, parent, id string) *store.AttachmentTagTask {
+	if i.tagger == nil {
+		return nil
+	}
+	if err := i.tagger.TagAttachment(ctx, tenant, kb, id, "attachment-import:"+id); err != nil {
+		return &store.AttachmentTagTask{
+			TenantID: tenant, KnowledgeBaseID: kb, DocumentID: id,
+			ParentDocumentID: parent, Status: store.AttachmentTagTaskPending, Error: err.Error(),
+		}
+	}
+	return nil
+}
+
+func (i *Importer) recordTagFailures(ctx context.Context, tasks []store.AttachmentTagTask) {
+	if len(tasks) == 0 {
+		return
+	}
+	if i.db == nil {
+		log.Printf("attachment tag tasks: %v", tasks)
+	} else if err := i.db.RecordAttachmentTagTasks(ctx, tasks); err != nil {
+		// A queue failure must never invalidate a confirmed upload receipt.
+		log.Printf("attachment tag tasks: %v", err)
+	}
 }
 
 func (i *Importer) upload(ctx context.Context, tenant uint64, kb, parent, parentHash string, file File) (string, string, error) {

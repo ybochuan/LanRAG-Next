@@ -179,6 +179,47 @@ func (db *DB) AttachmentImportState(ctx context.Context, tenant uint64, kb, pare
 	return result, err
 }
 
+// AttachmentRemovalFingerprints returns only states that the single-parent
+// importer reports as "removed" for the supplied current native parent hashes.
+func (db *DB) AttachmentRemovalFingerprints(ctx context.Context, tenant uint64, kb string, parentVersions map[string]string) (map[string]map[string]bool, error) {
+	out := make(map[string]map[string]bool)
+	if len(parentVersions) == 0 {
+		return out, ctx.Err()
+	}
+	keys, err := json.Marshal(parentVersions)
+	if err != nil {
+		return nil, err
+	}
+	err = db.View(ctx, func(tx *sql.Tx) error {
+		// Look up each requested parent via the existing tenant/KB/parent index.
+		rows, err := tx.QueryContext(ctx, `SELECT a.parent_document_id,a.attachment_sha256
+			FROM json_each(?) p CROSS JOIN ext_attachment_links a
+			WHERE a.tenant_id=? AND a.knowledge_base_id=? AND a.parent_document_id=p.key AND a.parent_file_hash=p.value
+			AND (a.detached_at IS NOT NULL OR a.removed_at IS NOT NULL OR EXISTS(
+				SELECT 1 FROM ext_attachment_delete_intents d WHERE d.tenant_id=a.tenant_id AND d.knowledge_base_id=a.knowledge_base_id
+				AND d.document_id=a.attachment_id))`, string(keys), fmt.Sprint(tenant), kb)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var parent, sha string
+			if err := rows.Scan(&parent, &sha); err != nil {
+				return err
+			}
+			if out[parent] == nil {
+				out[parent] = map[string]bool{}
+			}
+			out[parent][sha] = true
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // BindManualAttachment preserves provenance for independently uploaded files.
 func (db *DB) BindManualAttachment(ctx context.Context, tenant uint64, kb, parent, parentHash string, binding AttachmentBinding) error {
 	return db.Write(ctx, func(tx *sql.Tx) error {

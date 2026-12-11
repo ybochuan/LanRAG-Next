@@ -61,7 +61,7 @@ export interface BusinessRecord {
   resolved_by?: string; resolved_at?: string | null; pins_current?: boolean; review_reason?: string
   proposed_patch?: string; guidance_ids?: string[]; publication_key?: string
   publish_error?: string; family_id?: string
-  record_kind?: 'split_batch' | 'split_part'
+  record_kind?: 'revision' | 'split_batch' | 'split_part'
   split_id?: string; split_title?: string; split_parts?: SplitPartRecord[]
   feedback_context?: AnswerFeedbackContext
   rating?: AnswerFeedbackContext['rating']; reason?: string; submitted_at?: string
@@ -106,6 +106,7 @@ export interface RevisionImpact {
   replacement_document_id: string
   replacement_title: string
   replacement_version_id: string
+  attachment_revision_id?: string
   review_reason: 'basis_version_changed'
 }
 export async function revisionImpact(kb: string, page: number, pageSize: number) {
@@ -113,6 +114,21 @@ export async function revisionImpact(kb: string, page: number, pageSize: number)
   const result = await unwrap<{ items: RevisionImpact[]; total: number }>(get(`${base(kb)}relation_list?${query}`))
   if (!Array.isArray(result.items) || !Number.isSafeInteger(result.total)) throw new Error('business_unavailable')
   return result
+}
+export type RevisionAttachmentStatus = 'retained' | 'replacement_candidate' | 'added' | 'review_removed' | 'unverified' | 'manual' | 'shared_template'
+export interface RevisionAttachmentComparison {
+  complete: boolean
+  changes: { status: RevisionAttachmentStatus; previous?: string; next?: string }[]
+  source_version_id: string
+  target_version_id: string
+}
+export async function revisionAttachmentComparison(kb: string, id: string) {
+  const query = new URLSearchParams({ state: 'workbench-revision-attachments', id })
+  const data = await unwrap<RevisionAttachmentComparison>(get(`${base(kb)}revision_list?${query}`))
+  const statuses = new Set(['retained', 'replacement_candidate', 'added', 'review_removed', 'unverified', 'manual', 'shared_template'])
+  if (typeof data.complete !== 'boolean' || !data.source_version_id || !data.target_version_id ||
+      !Array.isArray(data.changes) || data.changes.some(row => !row || !statuses.has(row.status))) throw new Error('business_unavailable')
+  return data
 }
 export type CorrectionState = 'active' | 'all' | 'withdrawn' | 'superseded' | 'inactive'
 export interface CorrectionDocumentSummary {

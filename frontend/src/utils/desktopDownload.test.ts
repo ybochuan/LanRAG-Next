@@ -35,3 +35,13 @@ test('a successful managed save raises a localized toast and local unread event'
   assert.match(source, /MessagePlugin\.success\(i18n\.global\.t\('notifications\.downloadsSaved', \{ fileName: record\.fileName \}\)\)/)
   assert.match(source, /export async function markBusinessDownloadsSeen\(ids: string\[\]\): Promise<void>/)
 })
+
+test('local history distinguishes saved files from source and does not invent version pins', () => {
+  const bell = readFileSync(new URL('../components/GlobalInvitationBell.vue', import.meta.url), 'utf8')
+  const correction = readFileSync(new URL('../views/feedback/CorrectionWorkspace.vue', import.meta.url), 'utf8')
+  const attachment = readFileSync(new URL('../api/relatedAttachments.ts', import.meta.url), 'utf8')
+  assert.match(bell, /v-if="item.sourceVersion"[\s\S]{0,130}version: item.sourceVersion/)
+  assert.match(correction, /result.version_id !== current.version[\s\S]*sourceVersion: current.version/)
+  assert.match(correction, /link: router.resolve\(correctionRoute\(current.kb, current.document, current.version, undefined, current.state\)\).fullPath/)
+  assert.doesNotMatch(attachment, /sourceVersion:/)
+})

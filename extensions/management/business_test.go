@@ -121,15 +121,16 @@ func TestWorkbenchRevisionImpactListsReadableFixedReferencesAfterPublication(t *
 		t.Fatal(err)
 	}
 	type impact struct {
-		RelationID    string `json:"relation_id"`
-		DocumentID    string `json:"document_id"`
-		DocumentTitle string `json:"document_title"`
-		Direction     string `json:"direction"`
-		BasisDocument string `json:"basis_document_id"`
-		BasisVersion  string `json:"basis_version_id"`
-		NewDocument   string `json:"replacement_document_id"`
-		NewVersion    string `json:"replacement_version_id"`
-		Reason        string `json:"review_reason"`
+		RelationID           string `json:"relation_id"`
+		DocumentID           string `json:"document_id"`
+		DocumentTitle        string `json:"document_title"`
+		Direction            string `json:"direction"`
+		BasisDocument        string `json:"basis_document_id"`
+		BasisVersion         string `json:"basis_version_id"`
+		NewDocument          string `json:"replacement_document_id"`
+		NewVersion           string `json:"replacement_version_id"`
+		Reason               string `json:"review_reason"`
+		AttachmentRevisionID string `json:"attachment_revision_id,omitempty"`
 	}
 	check := func(page, total int, want ...impact) {
 		t.Helper()
@@ -169,8 +170,8 @@ func TestWorkbenchRevisionImpactListsReadableFixedReferencesAfterPublication(t *
 	write(`UPDATE ext_revision_proposals SET status='published',published_at=? WHERE proposal_id='proposal'`, stamp)
 	check(1, 0)
 	write(`INSERT INTO ext_lineage_edge VALUES('edge','7','kb','v-b-new','v-b-old','supersedes','governance_critical',?)`, stamp)
-	a := impact{"a-ref", "a", "Title a", "outgoing", "b-old", "v-b-old", "b-new", "v-b-new", "basis_version_changed"}
-	c := impact{"c-ref", "c", "Title c", "outgoing", "b-old", "v-b-old", "b-new", "v-b-new", "basis_version_changed"}
+	a := impact{"a-ref", "a", "Title a", "outgoing", "b-old", "v-b-old", "b-new", "v-b-new", "basis_version_changed", ""}
+	c := impact{"c-ref", "c", "Title c", "outgoing", "b-old", "v-b-old", "b-new", "v-b-new", "basis_version_changed", ""}
 	check(1, 2, a)
 	check(2, 2, c)
 	check(3, 2)
@@ -186,6 +187,15 @@ func TestWorkbenchRevisionImpactListsReadableFixedReferencesAfterPublication(t *
 		if _, err := native.Exec(`UPDATE knowledges SET deleted_at=NULL WHERE id=?`, doc); err != nil {
 			t.Fatal(err)
 		}
+	}
+	// Binary proposals link to the compare view only with the exact published target pin.
+	write(`UPDATE ext_revision_proposals SET proposed_patch='',target_content_hash='v-b-new' WHERE proposal_id='proposal'`)
+	a.AttachmentRevisionID, c.AttachmentRevisionID = "proposal", "proposal"
+	check(1, 2, a)
+	check(2, 2, c)
+	w = call(s, `{"action":"business_revision_list","tenant_id":7,"knowledge_base_id":"kb","state":"workbench-revision-attachments","business":{"id":"proposal"}}`, s.key)
+	if w.Code != 403 {
+		t.Fatalf("read-only comparison accepted: %d", w.Code)
 	}
 	write(`UPDATE ext_document_relations SET status='revoked' WHERE relation_id='a-ref'`)
 	check(1, 1, c)

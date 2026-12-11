@@ -87,15 +87,49 @@ var defaultReconcileBackoff = []time.Duration{
 // Reconciler serializes scans and reports transient failures before the next retry.
 // It never infers deletion from absence or invents unobserved historical stages.
 type Reconciler struct {
-	Source   Source
-	Sink     Observer
-	Interval time.Duration
-	Ready    func(context.Context) error
-	Backoff  []time.Duration
-	Wake     <-chan struct{} // Coalesced event notifications only expedite healthy scans.
-	Report   func(error)
-	mu       sync.Mutex
+	Source      Source
+	Sink        Observer
+	Interval    time.Duration
+	Ready       func(context.Context) error
+	Backoff     []time.Duration
+	Wake        <-chan struct{} // Coalesced event notifications only expedite healthy scans.
+	Report      func(error)
+	mu          sync.Mutex
+	progressMu  sync.RWMutex
+	progress    map[Scope]Progress
+	coreWaiting Progress
 }
+
+// Progress describes completed native observation, not tag parity or Host readiness.
+type Progress struct {
+	State         string `json:"state"`
+	Phase         string `json:"phase,omitempty"`
+	LastSuccessAt string `json:"last_success_at,omitempty"`
+	NextRetryAt   string `json:"next_retry_at,omitempty"`
+}
+
+// Progress returns only the requested scope's status. The global Core wait
+// overrides current status without erasing its previous successful scan.
+func (r *Reconciler) Progress(scope Scope) Progress {
+	r.progressMu.RLock()
+	defer r.progressMu.RUnlock()
+	p := r.progress[scope]
+	if p.State == "" {
+		return Progress{State: "waiting"}
+	}
+	if r.coreWaiting.State != "" {
+		waiting := r.coreWaiting
+		waiting.LastSuccessAt = p.LastSuccessAt
+		return waiting
+	}
+	return p
+}
+
+type observationError struct{ error }
+
+func (e observationError) Unwrap() error { return e.error }
+
+func progressTime(t time.Time) string { return t.UTC().Format(time.RFC3339Nano) }
 
 func (r *Reconciler) retryDelay(failures int) time.Duration {
 	delays := r.Backoff
@@ -123,26 +157,20 @@ func reconcileErrorCode(err error) string {
 	return "reconciliation_internal_error"
 }
 
-func waitFor(ctx context.Context, delay time.Duration, wake <-chan struct{}) bool {
-	if delay <= 0 {
-		select {
-		case <-ctx.Done():
-			return false
-		default:
-			return true
-		}
-	}
+// waitFor reports whether an event advanced the next sweep. Events never
+// advance a retry deadline for a failing library or an unavailable Core.
+func waitFor(ctx context.Context, delay time.Duration, wake <-chan struct{}) (alive, advanced bool) {
 	start := time.Now()
 	timer := time.NewTimer(delay)
 	defer timer.Stop()
 	select {
 	case <-ctx.Done():
-		return false
+		return false, false
 	case <-timer.C:
-		return true
+		return true, false
 	case <-wake:
-		// Avoid scanning all KBs for each notification in a large ingest batch.
-		return waitFor(ctx, min(delay, 5*time.Second)-time.Since(start), nil)
+		alive, _ := waitFor(ctx, min(delay, 5*time.Second)-time.Since(start), nil)
+		return alive, alive
 	}
 }
 
@@ -182,12 +210,28 @@ func (r *Reconciler) Sweep(ctx context.Context, scope Scope) error {
 		}
 		page = result.NextPage
 	}
+	if sink, ok := r.Sink.(observationBatchSink); ok {
+		for offset := 0; offset < len(documents); offset += observationBatchSize {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			part := documents[offset:min(offset+observationBatchSize, len(documents))]
+			batch := make([]Observation, len(part))
+			for i, doc := range part {
+				batch[i] = Observation{Snapshot: doc, Origin: "reconcile", ObservedAt: time.Now().UTC()}
+			}
+			if err := sink.ObserveBatch(ctx, batch); err != nil {
+				return observationError{fmt.Errorf("observe reconciled batch: %w", err)}
+			}
+		}
+		return nil
+	}
 	for _, document := range documents {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
 		if err := r.Sink.Observe(ctx, Observation{Snapshot: document, Origin: "reconcile", ObservedAt: time.Now().UTC()}); err != nil {
-			return fmt.Errorf("observe reconciled document %s: %w", document.DocumentID, err)
+			return observationError{fmt.Errorf("observe reconciled document: %w", err)}
 		}
 	}
 	return nil
@@ -200,57 +244,118 @@ func (r *Reconciler) Run(ctx context.Context, scopes []Scope) error {
 	if r.Interval <= 0 || r.Report == nil || r.Source == nil || r.Sink == nil || len(scopes) == 0 {
 		return fmt.Errorf("reconciliation requires interval, error reporter, services and scopes")
 	}
-	failures := 0
-	lastEvent := ""
+	type schedule struct {
+		failures    int
+		lastCode    string
+		next        time.Time
+		lastSuccess string
+	}
+	byScope := make(map[Scope]*schedule, len(scopes))
+	progress := make(map[Scope]Progress, len(scopes))
+	for _, scope := range scopes {
+		byScope[scope] = &schedule{}
+		progress[scope] = Progress{State: "waiting"}
+	}
+	r.progressMu.Lock()
+	r.progress, r.coreWaiting = progress, Progress{}
+	r.progressMu.Unlock()
+
+	coreFailures, coreCode := 0, ""
+	coreRecovered := false
 	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		if r.Ready != nil {
 			if err := r.Ready(ctx); err != nil {
 				if ctx.Err() != nil {
 					return ctx.Err()
 				}
-				failures++
-				delay := r.retryDelay(failures)
-				code := reconcileErrorCode(err)
-				if key := ReconcileWaiting + ":" + code; key != lastEvent {
-					lastEvent = key
-					r.Report(Notice{Kind: ReconcileWaiting, Code: code, Consecutive: failures, NextRetry: time.Now().UTC().Add(delay)})
+				coreFailures++
+				delay, code := r.retryDelay(coreFailures), reconcileErrorCode(err)
+				next := time.Now().Add(delay)
+				r.progressMu.Lock()
+				r.coreWaiting = Progress{State: "core_waiting", Phase: "core", NextRetryAt: progressTime(next)}
+				r.progressMu.Unlock()
+				if code != coreCode {
+					coreCode = code
+					r.Report(Notice{Kind: ReconcileWaiting, Code: code, Consecutive: coreFailures, NextRetry: next})
 				}
-				if !waitFor(ctx, delay, nil) {
+				if alive, _ := waitFor(ctx, time.Until(next), nil); !alive {
 					return ctx.Err()
 				}
 				continue
 			}
 		}
-		var cycleErr error
+		if coreFailures > 0 {
+			coreRecovered = true
+			coreFailures, coreCode = 0, ""
+			r.progressMu.Lock()
+			r.coreWaiting = Progress{}
+			r.progressMu.Unlock()
+		}
+
+		due := time.Now()
+		var next time.Time
+		var wake <-chan struct{}
 		for _, scope := range scopes {
-			if err := r.Sweep(ctx, scope); err != nil {
-				cycleErr = err
-				break
+			state := byScope[scope]
+			if !state.next.After(due) {
+				err := r.Sweep(ctx, scope)
+				var update Progress
+				var report *Notice
+				now := time.Now()
+				if err != nil {
+					if ctx.Err() != nil {
+						return ctx.Err()
+					}
+					state.failures++
+					state.next = now.Add(r.retryDelay(state.failures))
+					phase := "listing"
+					var observing observationError
+					if errors.As(err, &observing) {
+						phase = "observing"
+					}
+					update = Progress{State: "retrying", Phase: phase, LastSuccessAt: state.lastSuccess, NextRetryAt: progressTime(state.next)}
+					code := reconcileErrorCode(err)
+					if code != state.lastCode {
+						state.lastCode = code
+						report = &Notice{Kind: ReconcileFailed, Code: code, Consecutive: state.failures, NextRetry: state.next}
+					}
+				} else {
+					if state.failures != 0 || coreRecovered {
+						report = &Notice{Kind: ReconcileRecovered}
+						coreRecovered = false
+					}
+					state.failures, state.lastCode = 0, ""
+					state.next = now.Add(r.Interval)
+					state.lastSuccess = progressTime(now)
+					update = Progress{State: "observed", LastSuccessAt: state.lastSuccess}
+				}
+				r.progressMu.Lock()
+				r.progress[scope] = update
+				r.progressMu.Unlock()
+				if report != nil {
+					r.Report(*report)
+				}
+			}
+			if state.failures == 0 {
+				wake = r.Wake
+			}
+			if next.IsZero() || state.next.Before(next) {
+				next = state.next
 			}
 		}
-		if cycleErr != nil {
-			if ctx.Err() != nil {
-				return ctx.Err()
-			}
-			failures++
-			delay := r.retryDelay(failures)
-			code := reconcileErrorCode(cycleErr)
-			if key := ReconcileFailed + ":" + code; key != lastEvent {
-				lastEvent = key
-				r.Report(Notice{Kind: ReconcileFailed, Code: code, Consecutive: failures, NextRetry: time.Now().UTC().Add(delay)})
-			}
-			if !waitFor(ctx, delay, nil) {
-				return ctx.Err()
-			}
-			continue
-		}
-		if failures > 0 {
-			r.Report(Notice{Kind: ReconcileRecovered})
-			failures = 0
-			lastEvent = ""
-		}
-		if !waitFor(ctx, r.Interval, r.Wake) {
+		alive, advanced := waitFor(ctx, time.Until(next), wake)
+		if !alive {
 			return ctx.Err()
+		}
+		if advanced {
+			for _, state := range byScope {
+				if state.failures == 0 {
+					state.next = time.Time{}
+				}
+			}
 		}
 	}
 }

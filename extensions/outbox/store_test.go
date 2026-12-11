@@ -295,3 +295,52 @@ func TestLastSyncedAtReportsOnlyTheNewestCompletedProjection(t *testing.T) {
 		t.Fatal("blank aggregate accepted")
 	}
 }
+
+func TestLastSyncedAtIgnoresCompletedReviewSignals(t *testing.T) {
+	db, s := fixture(t)
+	ctx := t.Context()
+	scope := Scope{TenantID: 7, KnowledgeBaseID: "kb-a"}
+	insert := func(id, kb, projection string, at time.Time) {
+		t.Helper()
+		err := db.Write(ctx, func(tx *sql.Tx) error {
+			return EnqueueTx(ctx, tx, Item{ID: id, TenantID: 7, KnowledgeBaseID: kb, ProjectionType: projection,
+				AggregateType: "document", AggregateID: "doc-a", CausationType: "test", CausationID: id, Payload: []byte("{}"), CreatedAt: at})
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	finish := func(at time.Time) time.Time {
+		t.Helper()
+		item, err := s.Claim(ctx, at, time.Minute)
+		if err != nil || item == nil {
+			t.Fatalf("claim %v %v", item, err)
+		}
+		if err := s.Complete(ctx, item.ID, item.LeaseToken, at); err != nil {
+			t.Fatal(err)
+		}
+		return at
+	}
+	insert("only-review", "kb-a", "review_alert", testTime)
+	finish(testTime)
+	if _, ok, err := s.LastSyncedAt(ctx, scope, "doc-a"); ok || err != nil {
+		t.Fatalf("review treated as projection: %v %v", ok, err)
+	}
+	insert("tag", "kb-a", "tag_projection", testTime.Add(time.Second))
+	want := finish(testTime.Add(time.Second))
+	insert("blocked-tag", "kb-a", "relation_tag", testTime.Add(2*time.Second))
+	item, err := s.Claim(ctx, testTime.Add(2*time.Second), time.Minute)
+	if err != nil || item == nil {
+		t.Fatalf("claim %v %v", item, err)
+	}
+	if err := s.Block(ctx, item.ID, item.LeaseToken, testTime.Add(2*time.Second), errors.New("fixture block")); err != nil {
+		t.Fatal(err)
+	}
+	insert("other-tag", "kb-b", "family_tag", testTime.Add(3*time.Second))
+	finish(testTime.Add(3 * time.Second))
+	insert("later-review", "kb-a", "review_alert", testTime.Add(4*time.Second))
+	finish(testTime.Add(4 * time.Second))
+	if got, ok, err := s.LastSyncedAt(ctx, scope, "doc-a"); err != nil || !ok || !got.Equal(want) {
+		t.Fatalf("want %s, got %s (%v, %v)", want, got, ok, err)
+	}
+}

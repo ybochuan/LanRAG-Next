@@ -74,6 +74,8 @@ func normalizeHostEvent(event string) string {
 	switch {
 	case strings.HasPrefix(event, "reconciliation_waiting_for_core"):
 		return "reconciliation_waiting_for_core"
+	case strings.HasPrefix(event, "review_scan_failed phase="):
+		return "review_scan_failed"
 	case strings.HasPrefix(event, "reconciliation_failed"):
 		return "reconciliation_failed"
 	case strings.HasPrefix(event, "host_worker_exited worker="):

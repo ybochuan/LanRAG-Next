@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/ybochuan/LanRAG-Next/extensions/ingest"
 	"github.com/ybochuan/LanRAG-Next/extensions/outbox"
 )
 
@@ -74,7 +75,7 @@ func (s *Server) governanceHealth(ctx context.Context, r Request) (any, error) {
 	}); err != nil {
 		return nil, errDatabase
 	}
-	return map[string]any{
+	result := map[string]any{
 		"knowledge_base_id": r.KnowledgeBaseID,
 		"tags":              tagState,
 		"outbox": outboxHealthView{
@@ -82,5 +83,9 @@ func (s *Server) governanceHealth(ctx context.Context, r Request) (any, error) {
 			OldestPendingS: int64(stats.OldestPendingAge / time.Second),
 		},
 		"tag_failures": failures,
-	}, nil
+	}
+	if s.reconciliationProgress != nil {
+		result["reconciliation"] = s.reconciliationProgress(ingest.Scope{TenantID: r.TenantID, KnowledgeBaseID: r.KnowledgeBaseID})
+	}
+	return result, nil
 }

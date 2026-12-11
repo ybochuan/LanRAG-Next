@@ -76,7 +76,7 @@ func ListTx(ctx context.Context, tx *sql.Tx, scope outbox.Scope, limit int, now 
 		if !now.After(a.ReviewDue) {
 			continue
 		}
-		_, currentDue, e := deadlineTx(ctx, tx, lifecycle.Scope{TenantID: scope.TenantID, KnowledgeBaseID: scope.KnowledgeBaseID, DocumentID: a.DocumentID})
+		_, currentDue, e := deadlineTx(ctx, tx, lifecycle.Scope{TenantID: scope.TenantID, KnowledgeBaseID: scope.KnowledgeBaseID, DocumentID: a.DocumentID}, false)
 		if e != nil {
 			return nil, e
 		}

@@ -33,7 +33,8 @@ interface AttachmentPage {list_mode:'children'|'orphans';documents:DocumentRow[]
 export interface GovernanceTagHealth {ready:boolean;missing:string[];error?:string}
 export interface GovernanceOutboxHealth {pending:number;processing:number;dead:number;blocked:number;blocked_documents:number;oldest_pending_seconds:number}
 export interface GovernanceTagFailures {total:number;last_reason?:string;last_occurred_at?:string}
-export interface GovernanceHealth {knowledge_base_id:string;tags:GovernanceTagHealth;outbox:GovernanceOutboxHealth;tag_failures:GovernanceTagFailures}
+export interface GovernanceReconciliationHealth {state:'waiting'|'observed'|'retrying'|'core_waiting';phase?:'core'|'listing'|'observing';last_success_at?:string;next_retry_at?:string}
+export interface GovernanceHealth {knowledge_base_id:string;tags:GovernanceTagHealth;outbox:GovernanceOutboxHealth;tag_failures:GovernanceTagFailures;reconciliation?:GovernanceReconciliationHealth}
 export interface LifecycleEvent {event_id:string;from_state:string;to_state:string;reason:string;occurred_at:string;source_event_id?:string}
 export interface Detail {snapshot:{current:{state:LifecycleState;last_event_id:string};effective_state?:LifecycleState;annotations:Annotations;review_overdue:boolean;attachment_parent_document_id?:string};events:LifecycleEvent[];events_truncated:boolean;evaluation_status?:string;business_family?:DocumentFamily|null;can_write?:boolean;governance?:DocumentGovernanceView}
 export interface ReviewAlert {alert_id:string;document_id:string;review_due:string;delivery_state:string;delivered_at?:string;acknowledged_at?:string;unread?:boolean;title?:string;knowledge_base_id?:string}

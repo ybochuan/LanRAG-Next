@@ -7,6 +7,17 @@
 
 **AgentRAG MCP 两工具回归（2026-12-10）**：关联查询保留会话授权、当前两端版本和生命周期复核；回归覆盖跨库补充通知及失效关联挤占有效关联。现行审批、明确查旧版、有效补充与附件三题已准备，真实模型待跑。见 [MCP 三题验收](extensions/eval/mcp/README.md)。
 
+## Windows Lite 晚间补丁与验收（2026-12-11）
+
+| 任务／状态 | 范围 | 验证与待验 |
+| --- | --- | --- |
+| WLE-HOST／真实 Windows Core 对照已测 | 前四份 Host 补丁对照仅多第 5 份的候选，隔离 Shared SQLite，万文档目录 | 空闲和并行原生导入各重复两轮。全部 200 页／10,000 条观察一致，无权限库不阻塞健康库。对账缩短约 52.6%–55.5%，并行导入对照 21/24、候选 24/24。[Windows 实测](docs/evidence/windows-real-core-host-reconciliation-2026-12-11.md) · [此前夹具与构建](docs/evidence/windows-evening-patches-2026-12-11.md#host-对账与性能) |
+| WLE-PREFS／Windows 路径断言基线已复现 | 同一 Windows 环境对照四项 `prefs_test.go` | 冻结基线与工作区候选均退出 1，四项失败一致。[路径对照](docs/evidence/windows-real-core-host-reconciliation-2026-12-11.md#windows-桌面路径断言) |
+| WLE-REVIEW／正式铃铛与合成 Shared 重启验证通过 | 原生铃铛、Shared 到期通知与重启去重 | 实装日用 profile 左下铃铛已确认，无到期样本。同载荷原生合成 profile 到期通知可见，重启后仍为同一条已投递通知。[本轮原生证据](docs/evidence/windows-lite-inplace-upgrade-2026-12-11.md#原生-webview2-与验收样本) |
+| WLE-UPSTREAM／候选桌面 Core SSE 已测 | #6433 本地日历分组和 #6848 桌面请求头／空闲连接预算 | 既有 Edge 日期分组通过。本轮实际候选桌面 Core 配合回环模型夹具收到两段与终态，真实模型及 WebView2 流式呈现待验。#6717 跳过。[原生证据](docs/evidence/windows-nsis-candidate-2026-12-11.md#从候选解包载荷启动的原生验收) |
+| WLE-ATTACH／原生合成下载历史已测 | 附件补标、问答卡、换版、解析进度、下载历史、刷新、分页、待办批读 | 固定 ID 的原件字节与缺件拒绝已测；同载荷合成历史显示旧版号，打开缺件有提示。真模型三题待验。[本轮实装与合成证据](docs/evidence/windows-lite-inplace-upgrade-2026-12-11.md#原生-webview2-与验收样本) · [此前夹具](docs/evidence/windows-evening-patches-2026-12-11.md#附件-0110) |
+| WLE-NSIS／Windows 日用原位升级已验 | 正式 NSIS 原位安装、匹配回滚点、原生 WebView2 | 从 b731e0dc7 升级到 e61fc3bf6 加工作区源码的候选，882 个载荷文件匹配，Core／Host／Bridge 正常，2 库 56 篇及配置一致。干净首装与真实模型待验。[本轮实装和回滚](docs/evidence/windows-lite-inplace-upgrade-2026-12-11.md) |
+
 ## 原生标签治理专项（2026-12-02）
 
 依据 [原生标签治理 v1.0](docs/design/LanRAG-Next-Native-Tag-Governance-v1.0.md)，首批按桌面 Lite 和文档库实施。保留原生标签和现有消费者，按库切换并退役旧全量替换写法。既有 ID 和历史 v1 OR 语义继续保留。
@@ -42,6 +53,8 @@ R-01 本轮增量通过 Windows 双进程 WAL 兼容测试及候选的 Shared �
 - 删库或缩小纳管白名单后旧 Host 停止、旧密钥失效；撤销失败保留待撤销状态并重试（2026-12-06 已实现，见 [证据](docs/evidence/desktop-key-revoke-retry-2026-12-06.md)）。
 
 ## 联合路线图：工作台 v1.1 与架构治理 v3.1（2026-11-30）
+
+**2026-12-11 附件保存与解析状态／云端补丁通过定向验证，安装版待验。** 附件面板分别显示已保存与原生解析进度；托管附件失败时可对原文档单独重新解析，不重传、不改归属。解析完成不等于可检索。见[验收记录](docs/evidence/attachment-parse-status-2026-12-11.md)。
 
 **2026-12-10 Windows Lite 应用图标接入。** Lite 启动器、桌面窗口、NSIS 安装器和卸载器接入同一套蓝橙环带图标。光学比例更新已进入安装版 `b731e0dc7`，九档资源和快捷方式来源已核验，Windows 外壳显示待点验。 [接入说明](docs/operations/Windows-Lite-Desktop.md#windows-lite-应用图标) · [本轮证据](docs/evidence/windows-lite-six-ui-upgrade-2026-12-10.md)
 
@@ -132,6 +145,8 @@ R-01 本轮增量通过 Windows 双进程 WAL 兼容测试及候选的 Shared �
 | 任务／状态 | 范围和当前结果 | 依据及放行条件 |
 | --- | --- | --- |
 | HOST-WORKER-SUPERVISION／首批源码改造及 Windows 隔离验收完成（2026-11-29） | 拆分 Host 组件组装和运行控制。可选任务退出后带抖动退避重启，`/readyz` 保留原就绪字段并列出降级任务。关键任务退出时撤销就绪、取消在途请求，等其他任务退出后关闭存储。 | [Host 任务监督证据](docs/evidence/host-worker-supervision-2026-11-29.md)。Host 和 Bridge 回归通过。扩展全量回归最终退出 0；测试清理已补齐 042 迁移新增表。 |
+
+**Shared 复核扫描（2026-12-11）**：合成数据复现写事务读取 SQLite 系统表被拒；已改为直接访问迁移后的扩展表，不放开权限。空日期、逾期去重及投递回归通过，Windows 待验。[诊断与复现](docs/evidence/windows-lite-shared-review-scan-2026-12-11.md)
 
 ## 扩展模块依赖（2026-11-30）
 
@@ -228,14 +243,33 @@ R-01 本轮增量通过 Windows 双进程 WAL 兼容测试及候选的 Shared �
 | RAG-PERF-01／只读拆解完成（2026-11-08）；P2-E P1 RAG 阶段指标完成（2026-11-08）；RAG-ISOLATION-01／已完成（2026-11-08） | 解释 P2-B 混合负载 `knowledge_search` P50 11.8s：按日志将 `knowledge_search` 拆成 `chunk_search`/`chunk_rerank`/`chunk_merge`/`filter_top_k`，区分冷启动/并发排队与远程 rerank。证据：`docs/evidence/RAG-mixed-load-analysis-2026-11-08.md`。后续隔离实验已完成，见 `docs/evidence/RAG-isolation-experiment-2026-11-08.md`；P2-E P1 阶段指标已实现，见 `docs/evidence/P2-E-P1-rag-stage-metrics-2026-11-08.md`。 | 用户 2026-11-08 要求按 P2-B 建议继续定位 RAG 混合负载延迟，不改服务/数据库。 | 只读日志分析完成：第一波搜索 6.214–6.482s、rerank 6.557–7.021s、总 13.243–13.635s；第二波搜索 2.183–2.399s、rerank 5.581–7.772s、总 8.030–10.239s；merge/filter <0.25s；单请求 rerank 4.172–4.880s，离群 rerank 17.714s。后续 P2-E P1 已实现 `rag_stage_duration_seconds`/`rag_stage_errors_total`/`rag_stage_empty_total` 指标，`internal/metrics` 测试通过。隔离实验：预热后 `search_only` P50 6.21s、`search_list` 4.09s、`search_host_overview` 5.74s，三组搜索 P95 18–20s；列表 P50 18.24ms、Overview P50 26.88ms，未发现稳定额外拖慢。带指标复跑（run `mkZb0T`）：搜索 P50 3.51/4.96/5.11s，`chunk_rerank` 占搜索总耗时约 82.8%，`chunk_search` 约 15.9%，`SQLITE_BUSY`/`locked` 为 0；证据见 `docs/evidence/RAG-isolation-metrics-2026-11-08.md`。 |
 | SQLITE-ACCEPT／已完成（2026-11-07 先于 P2 的联合回归） | 完成 P0/P1 后做一次完整联合回归；验收基线：知识库列表 <500ms、文档列表 <1s、Overview 200、Rules/Reviews/Business 列表正常、后台对账稳定。证据：`docs/evidence/SQLITE-ACCEPT-2026-11-07.md`。 | 用户 2026-11-07 最终建议：先不要继续开发新的 M6 功能，先处理本专项再完整回归；并明确先做联合回归、再进入 P2。 | 六阶段回归结果见证据文档；P2-A A4 已完成（见 `docs/evidence/P2-A-reconciliation-fix-2026-11-07.md`）；MCP key/真实 XLSX 解析为已知限制。 |
 
+**Core／Host 联通首批（2026-12-11）**：单库对账故障独立退避；现有健康页区分原生扫描和标签写回；详情的最近投影不再受复核提醒影响。云端回归完成，Windows 安装版待验。[证据与验收](docs/evidence/host-scoped-reconciliation-health-2026-12-11.md)
+
 ## 关联文件MCP（2026-11-03）
 
 - 状态：代码接线（含 `relations` 同库/跨库关联元数据）与组件验证完成，部署/真实模型自主调用待验。
+
+**Host 生命周期快照读优化（2026-12-11）**：无依赖普通文档先同时核对声明历史和当前指针，不跳过生命周期检查；万文档稳定轮同机夹具 3.35 → 2.77 秒。Windows 与有依赖库性能待验。[快路径与证据](docs/evidence/host-dependency-snapshot-fast-path-2026-12-11.md)
+
 - 期望结果：Agent通过原生按需发现调用query_related_docs，返回active补充通知、关联元数据、附件及下载卡片；文件见`extensions/mcp/`、原生MCP薄白名单/运行范围DTO及前端结构化结果适配。
 - 依据：用户明确授权MCP白名单、/mcp、提示词和验证方法；attachment_of不在现有schema，沿用阶段一Metadata，不改迁移。
 - 何时重新审视：生产重编译与连接注册后，按`docs/operations/query-related-docs-MCP.md`验证真实模型；新增跨库/标签范围或attachment_of事实时重新审视。
 
+**Core／Host 对账性能基线（2026-12-11）**：万文档无变化仍刷新 10,000 条观察时间，不新增生命周期事实或意图。会先定位 Host 生命周期快照成本，再决定批处理；真实 Core 与 Windows 争用待验。[性能证据](docs/evidence/host-reconciliation-scale-baseline-2026-12-11.md)
+
+**Host 对账批写观察时间（2026-12-11）**：仅合并同 scope 未变化记录；有变化、陈旧或冲突则回滚小批再走原路径。万文档空闲夹具 2.74 → 1.69 秒；Windows 导入争用待验。[批写对照](docs/evidence/host-observation-touch-batch-2026-12-11.md)
+
+**Host 规则查询去临时排序（2026-12-11）**：同租户原主键选库覆盖／租户默认，保留事务内规则 token 与重验；本轮万文档稳定夹具 2.72 → 2.52 秒。Windows 待验。[对照证据](docs/evidence/host-rule-index-order-2026-12-11.md)
+
 ## 附件阶段二／三（2026-11-03）
+
+**附件优化第 5–7 项（2026-12-11）**：卡片区分标题、原文件名与来源，保存历史区分本地文件与来源版本；万文档回环基线已测，两条链路均有每次 100 次列表读取。真实 Windows Core/Host 性能和安装版交互待验。[容量基线与后续](docs/evidence/attachment-scale-baseline-2026-12-11.md)
+
+**附件解析进度刷新（2026-12-11）**：纯解析进度仅更新附件面板。解析终态、标题及归属等变化继续刷新概览；已复现旧行为并通过定向回归，Windows 安装版待验。[刷新回归](docs/evidence/attachment-overview-polling-2026-12-11.md)
+
+**附件大库分页（2026-12-11）**：原生附件列表每页 100 → 250，超出原响应预算才从第一页按 100 条重读；不改权限、不漏读尾页。万文档夹具和 Windows 实机口径分开。[分页证据](docs/evidence/attachment-native-pagination-budget-2026-12-11.md)
+
+**附件待办批读（2026-12-11）**：移除状态每组最多 128 个主件按当前版本批读，保留权限、归属、排序及截断；SQLite 与 Host 夹具通过，Windows 实机待验。[批读证据](docs/evidence/attachment-task-removal-batch-2026-12-11.md)
 
 | 任务／状态 | 期望结果＋文件 | 依据 | 验证及何时重新审视 |
 |---|---|---|---|

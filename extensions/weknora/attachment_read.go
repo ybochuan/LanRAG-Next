@@ -109,11 +109,26 @@ func (c *Client) AttachmentDocuments(ctx context.Context, kbs, ids []string) ([]
 	return result, nil
 }
 
+const (
+	attachmentListPageSize         = 250
+	attachmentListFallbackPageSize = 100
+)
+
 // ListAttachmentDocuments reads the native KB list without changing any records.
 func (c *Client) ListAttachmentDocuments(ctx context.Context, kb string) ([]AttachmentDocument, error) {
 	if !ValidID(kb) {
 		return nil, errors.New("invalid attachment KB")
 	}
+	result, err := c.listAttachmentDocuments(ctx, kb, attachmentListPageSize)
+	if errors.Is(err, errUpstreamResponseTooLarge) {
+		// Offsets depend on page size, so discard the first scan and restart.
+		// Do not retry authorization, identity or invalid pagination errors.
+		return c.listAttachmentDocuments(ctx, kb, attachmentListFallbackPageSize)
+	}
+	return result, err
+}
+
+func (c *Client) listAttachmentDocuments(ctx context.Context, kb string, pageSize int) ([]AttachmentDocument, error) {
 	result := []AttachmentDocument{}
 	seen := map[string]bool{}
 	for page := 1; page != 0; {
@@ -121,10 +136,10 @@ func (c *Client) ListAttachmentDocuments(ctx context.Context, kb string) ([]Atta
 			Pagination
 			Data []nativeAttachmentDocument `json:"data"`
 		}
-		if e := c.JSON(ctx, "GET", "/api/v1/knowledge-bases/"+url.PathEscape(kb)+"/knowledge", url.Values{"page": {strconv.Itoa(page)}, "page_size": {"100"}}, nil, &out); e != nil {
+		if e := c.JSON(ctx, "GET", "/api/v1/knowledge-bases/"+url.PathEscape(kb)+"/knowledge", url.Values{"page": {strconv.Itoa(page)}, "page_size": {strconv.Itoa(pageSize)}}, nil, &out); e != nil {
 			return nil, e
 		}
-		next, e := out.Pagination.Next(page, 100, len(out.Data))
+		next, e := out.Pagination.Next(page, pageSize, len(out.Data))
 		if e != nil {
 			return nil, e
 		}

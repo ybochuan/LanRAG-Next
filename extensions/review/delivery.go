@@ -52,7 +52,7 @@ func (s *Service) Handler(notify func(context.Context, Alert) error) func(contex
 			if err != nil {
 				return err
 			}
-			_, currentDue, err := deadlineTx(ctx, tx, scope)
+			_, currentDue, err := deadlineTx(ctx, tx, scope, true)
 			if err != nil {
 				return err
 			}

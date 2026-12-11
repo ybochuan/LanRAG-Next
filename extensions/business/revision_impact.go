@@ -22,6 +22,7 @@ type RevisionImpactItem struct {
 	ReplacementTitle      string `json:"replacement_title"`
 	ReplacementVersionID  string `json:"replacement_version_id"`
 	ReviewReason          string `json:"review_reason"`
+	AttachmentRevisionID  string `json:"attachment_revision_id,omitempty"`
 }
 
 // RevisionImpactPage counts only records with all three endpoints visible in the scoped library.
@@ -52,7 +53,15 @@ func (s *Service) RevisionImpact(ctx context.Context, c Command, nativePath stri
 	), impact AS (
 		SELECT r.relation_id,r.document_id,src.title AS document_title,r.edge_type,
 			r.target_document_id AS basis_document_id,basis.title AS basis_title,e.to_node_id AS basis_version_id,
-			v.document_id AS replacement_document_id,replacement.title AS replacement_title,e.from_node_id AS replacement_version_id
+			v.document_id AS replacement_document_id,replacement.title AS replacement_title,e.from_node_id AS replacement_version_id,COALESCE((
+				SELECT MIN(p.proposal_id) FROM ext_revision_proposals p
+				WHERE p.tenant_id=r.tenant_id AND p.knowledge_base_id=r.knowledge_base_id
+				  AND p.source_document_id=r.target_document_id AND p.source_version_id=e.to_node_id
+				  AND p.target_document_id=v.document_id AND p.status IN ('published','superseded')
+				  AND p.published_at IS NOT NULL AND p.proposed_patch='' AND p.target_content_hash=e.from_node_id
+				  AND NOT EXISTS (SELECT 1 FROM ext_revision_split_parts part
+				      WHERE part.tenant_id=p.tenant_id AND part.knowledge_base_id=p.knowledge_base_id AND part.proposal_id=p.proposal_id)
+			),'') AS attachment_revision_id
 		FROM ` + documentRelationRecords + ` r
 		JOIN scope s USING(tenant_id,knowledge_base_id)
 		JOIN ext_lineage_edge e ON e.tenant_id=r.tenant_id AND e.knowledge_base_id=r.knowledge_base_id
@@ -88,7 +97,7 @@ func (s *Service) RevisionImpact(ctx context.Context, c Command, nativePath stri
 			item := RevisionImpactItem{Direction: "outgoing", ReviewReason: "basis_version_changed"}
 			if err := rows.Scan(&item.RelationID, &item.DocumentID, &item.DocumentTitle, &item.EdgeType,
 				&item.BasisDocumentID, &item.BasisTitle, &item.BasisVersionID,
-				&item.ReplacementDocumentID, &item.ReplacementTitle, &item.ReplacementVersionID); err != nil {
+				&item.ReplacementDocumentID, &item.ReplacementTitle, &item.ReplacementVersionID, &item.AttachmentRevisionID); err != nil {
 				return err
 			}
 			result.Items = append(result.Items, item)

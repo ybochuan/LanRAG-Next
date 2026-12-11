@@ -302,6 +302,8 @@
               </template>
              </div>
              <t-button variant="outline" size="small" @click="openTaskRecord(queue.key,item)">{{ $t(item.impact ? 'workbench.revisionImpact.open' : queue.key==='feedback' ? 'workbench.tasks.openFeedback' : queue.key==='revisions' ? 'workbench.tasks.openRevision' : 'workbench.tasks.open') }}</t-button>
+             <t-button v-if="data?.can_write && item.impact?.attachment_revision_id" variant="text" size="small"
+               @click="openAttachmentImpact(item.impact.attachment_revision_id)">{{ $t('workbench.revisionAttachments.openRevision') }}</t-button>
             </article>
            </div>
           </template>
@@ -1145,6 +1147,10 @@ function moveTaskQueue(key:TaskQueueKey,delta:number){
  if(key==='feedback'){if(delta<0&&taskFeedbackPage.value<=1)return;void loadTaskFeedback(taskFeedbackPage.value+delta);return}
  if(delta<0&&taskRevisionPage.value<=1)return
  void loadTaskRevisions(taskRevisionPage.value+delta)
+}
+function openAttachmentImpact(id:string){
+ if(!data.value?.can_write||!kb.value||!id)return
+ void router.push({name:'documents',query:{kb:kb.value,view:'revisions',record:id}})
 }
 function openTaskRecord(queue:TaskQueueKey,item:TaskQueueCard){
  if(item.impact){void router.push({name:'documents',query:{kb:kb.value,view:'associations',relationEndpoint:item.impact.document_id,record:item.recordId}});return}

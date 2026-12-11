@@ -382,9 +382,8 @@ func (s *Store) Stats(ctx context.Context, scope Scope, now time.Time) (Stats, e
 	return stats, err
 }
 
-// LastSyncedAt reports when the newest projection for one aggregate was
-// acknowledged. It is a display-only read: a missing row means no projection has
-// completed yet, which is different from a failed or pending one.
+// LastSyncedAt reports the latest completed tag projection, not notification
+// handling or a guarantee that the current native tags still match.
 func (s *Store) LastSyncedAt(ctx context.Context, scope Scope, aggregateID string) (time.Time, bool, error) {
 	if err := scope.validate(); err != nil {
 		return time.Time{}, false, err
@@ -395,7 +394,8 @@ func (s *Store) LastSyncedAt(ctx context.Context, scope Scope, aggregateID strin
 	var processed sql.NullInt64
 	err := s.db.View(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, `SELECT MAX(processed_at) FROM ext_projection_outbox
-			WHERE tenant_id=? AND knowledge_base_id=? AND aggregate_type='document' AND aggregate_id=? AND status='done' AND processed_at IS NOT NULL`,
+			WHERE tenant_id=? AND knowledge_base_id=? AND aggregate_type='document' AND aggregate_id=? AND status='done' AND processed_at IS NOT NULL
+			AND projection_type IN ('tag_projection','family_tag','relation_tag')`,
 			strconv.FormatUint(scope.TenantID, 10), scope.KnowledgeBaseID, aggregateID).Scan(&processed)
 	})
 	if err != nil {

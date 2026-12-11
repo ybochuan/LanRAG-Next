@@ -169,7 +169,7 @@ import ChatArtifactsDrawer from './ChatArtifactsDrawer.vue';
 import RelatedAttachments from '@/components/RelatedAttachments.vue';
 import AnswerFeedback from './AnswerFeedback.vue';
 import { attachmentAtTarget } from '@/utils/relatedAttachments';
-import { downloadRelatedAttachment } from '@/api/relatedAttachments';
+import { attachmentDownloadErrorKey, downloadRelatedAttachment } from '@/api/relatedAttachments';
 import { isCollectingSkillArtifacts } from '@/utils/skillArtifacts';
 import { useArtifactArriveMotion } from '@/composables/useArtifactArriveMotion';
 import { useChatSandboxPanel } from '@/composables/useChatSandboxPanel';
@@ -527,7 +527,7 @@ const handleMarkdownImageClick = (e) => {
     const attachment = attachmentAtTarget(target, props.session);
     if (attachment) {
         e.preventDefault(); e.stopPropagation();
-        void downloadRelatedAttachment(attachment).catch(() => MessagePlugin.error('附件当前不可下载，所属制度可能已过期或访问权限已变化'));
+        void downloadRelatedAttachment(attachment).catch(error => MessagePlugin.error(t(attachmentDownloadErrorKey(error))));
         return;
     }
     const artifactIndex = artifactIndexFromEventTarget(target);

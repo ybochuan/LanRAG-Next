@@ -111,10 +111,15 @@ func (c *Configuration) ResolveForEdit(ctx context.Context, s PolicyScope) (r Re
 	})
 	return
 }
+
+// In the two-key candidate set (the requested KB and the empty tenant default),
+// descending primary-key order visits the explicit override first without a sort.
+const selectEffectiveRulesSQL = `SELECT knowledge_base_id,revision,rules_json FROM ext_lifecycle_rules WHERE tenant_id=? AND knowledge_base_id IN (?, '') ORDER BY knowledge_base_id DESC LIMIT 1`
+
 func resolveRulesTx(ctx context.Context, tx *sql.Tx, s PolicyScope) (ResolvedRules, error) {
 	r := ResolvedRules{Source: s}
 	var body []byte
-	err := tx.QueryRowContext(ctx, `SELECT knowledge_base_id,revision,rules_json FROM ext_lifecycle_rules WHERE tenant_id=? AND knowledge_base_id IN (?, '') ORDER BY CASE WHEN knowledge_base_id=? THEN 0 ELSE 1 END LIMIT 1`, strconv.FormatUint(s.TenantID, 10), s.KnowledgeBaseID, s.KnowledgeBaseID).Scan(&r.Source.KnowledgeBaseID, &r.Revision, &body)
+	err := tx.QueryRowContext(ctx, selectEffectiveRulesSQL, strconv.FormatUint(s.TenantID, 10), s.KnowledgeBaseID).Scan(&r.Source.KnowledgeBaseID, &r.Revision, &body)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return r, err
 	}

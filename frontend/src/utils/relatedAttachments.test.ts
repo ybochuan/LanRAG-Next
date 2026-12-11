@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { answerAttachments, relatedAttachments, attachmentAtTarget } from './relatedAttachments'
+import { answerAttachments, answerAttachmentCards, relatedAttachments, attachmentAtTarget } from './relatedAttachments'
 
 const child = { knowledge_id: 'child', knowledge_base_id: 'kb-a', parent_document_id: 'parent', file_name: '附件表格.docx', download_url: '/api/v1/knowledge/child/download' }
 test('parent and direct attachment hits produce one download card in RAG and Agent', () => {
@@ -59,4 +59,72 @@ test('answer attachments match a file stem without matching a longer annex numbe
   const session = { knowledge_references: [{ metadata: { related_attachments: [annex] } }] }
   assert.deepEqual(answerAttachments(session, 'annex-03 的表格').map(item => item.knowledge_id), ['annex'])
   assert.deepEqual(answerAttachments(session, 'annex-030 的表格'), [])
+})
+
+const numbered = { ...child, mapping_status: 'confirmed', reference_title: '费用申请表', reference_excerpt: '附件1：《费用申请表》', attachment_sequence: 7 }
+const parentHit = (...items: any[]) => ({ knowledge_id: child.parent_document_id, metadata: { related_attachments: items } })
+const answer = '请填写附件１。'
+const selection = (rows: any[], text = answer) => answerAttachmentCards({ knowledge_references: rows }, text)
+
+test('number uses verified reference tied to the title, not extractor order', () => {
+  assert.deepEqual(selection([parentHit(numbered)]).direct, [numbered])
+  for (const ref of ['另见附件1；本表为《费用申请表》', '附件1：《费用申请表》；附件2：另一张表']) {
+    assert.deepEqual(selection([parentHit({ ...numbered, reference_excerpt: ref })]).direct, [])
+  }
+  assert.equal(selection([parentHit(numbered)], '请填写附件7').direct.length, 0)
+  assert.equal(selection([parentHit({ ...numbered, mapping_status: 'manual', attachment_sequence: 1, reference_excerpt: '' })]).direct.length, 1)
+})
+
+test('duplicate, disputed, partial and unrelated parent hits never infer the intended file', () => {
+  const second = { ...numbered, knowledge_id: 'other', download_url: '/api/v1/knowledge/other/download' }
+  for (const rows of [
+    [parentHit(numbered, second)],
+    [parentHit(numbered, { ...second, mapping_status: 'candidate' })],
+    [parentHit(numbered), { knowledge_id: 'unrelated' }],
+    [{ ...parentHit(numbered), knowledge_id: 'child' }],
+    [parentHit(numbered), { knowledge_id: 'other-parent', metadata: { related_attachments: [{ ...second, parent_document_id: 'other-parent' }] } }],
+    [parentHit(...Array(32).fill(numbered))],
+  ]) {
+    const { direct, related } = selection(rows)
+    assert.deepEqual(direct, [])
+    assert.ok(related.length >= 1)
+    assert.equal(new Set(related.map(item => item.knowledge_id)).size, related.length)
+  }
+})
+
+test('a numeric-only filename stem must not bypass scope and mapping checks', () => {
+  const item = { ...numbered, file_name: '附件1.docx', mapping_status: 'candidate' }
+  assert.deepEqual(selection([parentHit(item)], '请填写附件1').direct, [])
+  assert.deepEqual(selection([parentHit(item)], '请下载附件1.docx').direct, [item])
+  for (const text of ['附件11', '附件1A', '附件1.2', '附件1-2']) assert.deepEqual(selection([parentHit(numbered)], text).direct, [])
+})
+
+test('fallback is opt-in for unresolved numbers, contains no forged link or duplicate direct card', () => {
+  const bad = { ...numbered, download_url: 'https://invalid.example/file' }
+  assert.deepEqual(selection([parentHit(bad)]), { direct: [], related: [] })
+  assert.deepEqual(selection([parentHit(numbered)], '一般事项'), { direct: [], related: [] })
+  assert.deepEqual(selection([parentHit(numbered)], '请填写附件1、另见附件9'), { direct: [numbered], related: [] })
+})
+
+test('only typed MCP supplements retain their role; supplements never resolve an ordinal', () => {
+  const row = { document_id: 'parent', supplements: [numbered], related_attachments: [numbered] }
+  const s = { agentEventStream: [{ tool_data: { structured_content: row } }] }
+  const cards = answerAttachmentCards(s, answer)
+  assert.deepEqual(cards.direct, [])
+  assert.equal(cards.related[0].kind, 'supplement')
+  assert.equal(relatedAttachments({ knowledge_references: [parentHit({ ...numbered, kind: 'supplement' })] })[0].kind, undefined)
+})
+
+test('foreign or extended URLs cannot vouch for a native card or numbered mention', () => {
+  for (const text of ['https://foreign.example' + child.download_url, child.download_url + '?sig=1', 'https://foreign.example/附件1']) {
+    assert.deepEqual(selection([parentHit(numbered)], text), { direct: [], related: [] })
+  }
+})
+
+test('ambiguous literal filename is not a definite citation; trusted explicit link still wins', () => {
+  const other = { ...numbered, knowledge_id: 'another', download_url: '/api/v1/knowledge/another/download' }
+  const rows = [parentHit(numbered, other)]
+  assert.deepEqual(selection(rows, numbered.file_name).direct, [])
+  assert.equal(selection(rows, numbered.file_name).related.length, 2)
+  assert.deepEqual(selection(rows, numbered.download_url).direct, [numbered])
 })

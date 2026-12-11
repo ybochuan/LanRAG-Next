@@ -66,6 +66,7 @@ type workerDependencies struct {
 	proofScopes     []provenance.Scope
 	outboxSnapshot  hostOutboxSnapshotFunc
 	ingestWake      chan struct{}
+	reconciler      *ingest.Reconciler
 	managedTags     *taggov.ManagedStore
 }
 
@@ -208,6 +209,7 @@ func (a *hostApplication) buildWorkerDependencies(ctx context.Context, cfg Confi
 		Source: source, Sink: ingest.NewLifecycleObserver(a.db, time.Now), Interval: cfg.ReconcileInterval,
 		Ready: client.Health, Wake: g.ingestWake, Report: func(err error) { report(err.Error()) },
 	}
+	g.reconciler = reconcile
 	projector := taggov.NewProjector(a.db, lifecycle.NewStore(a.db), taggov.NewMapping(a.db, catalog), a.writer)
 	reviewService := review.NewService(a.db, time.Now)
 	alert := newReviewNotifier(cfg.UpstreamURL, cfg.ManagementKey)
@@ -250,7 +252,7 @@ func (a *hostApplication) buildWorkerDependencies(ctx context.Context, cfg Confi
 			return runDependencyDaily(ctx, a.db, g.sources, g.machine, g.lifecycleScopes, report)
 		}},
 		hostWorker{name: "review_scan", run: func(ctx context.Context) error {
-			return reviewService.RunDaily(ctx, g.lifecycleScopes, func(error) { report("review_scan_failed") })
+			return reviewService.RunDaily(ctx, g.lifecycleScopes, func(err error) { report("review_scan_failed phase=" + review.ScanFailurePhase(err)) })
 		}},
 		hostWorker{name: "family_suggestions", run: func(ctx context.Context) error {
 			return g.business.RunFamilySuggestionScans(ctx, g.proofScopes, func(error) { report("family_suggestion_scan_failed") })
@@ -337,7 +339,7 @@ func (a *hostApplication) wireGovernance(cfg Config, g workerDependencies, corre
 	if err != nil {
 		return errors.New("retrieval handler initialization failed")
 	}
-	manager.WithTagHealth(g.tagHealth).WithSources(g.sources).WithBusiness(g.business).WithAttachments(attachments).WithFeedbackNotifier(g.feedback.Signal)
+	manager.WithTagHealth(g.tagHealth).WithReconciliationProgress(g.reconciler.Progress).WithSources(g.sources).WithBusiness(g.business).WithAttachments(attachments).WithFeedbackNotifier(g.feedback.Signal)
 	manager.WithNativeSQLite(cfg.NativeDBPath, g.upstream.DocumentTitles)
 	manager.WithRenditions(lineage.NewRenditions(g.sources, g.upstream.OriginalSHA256))
 	if cfg.NativeDBPath != "" {

@@ -35,10 +35,13 @@
         <div v-if="item.title_state === 'pending' || item.title_state === 'conflict'" class="attachment-meta">
           {{ $t(item.title_state === 'pending' ? 'workbench.attachmentWorkbench.labels.titlePending' : 'workbench.attachmentWorkbench.labels.titleConflict') }}
         </div>
-        <div v-if="item.parse_status && item.parse_status !== 'completed'" class="attachment-meta">{{ parseLabels[item.parse_status] || item.parse_status }}</div>
+        <div v-if="attachmentParseLabel(item)" class="attachment-meta">
+          <template v-if="isStoredAttachment(item)">{{ $t('workbench.attachmentWorkbench.parse.saved') }} · </template>{{ attachmentParseLabel(item) }}
+        </div>
         <div v-if="item.reclaim_error" class="attachment-meta" role="status">{{ reclaimErrors[item.reclaim_error] || reclaimErrors.storage_unavailable }}</div>
         <t-space size="small" break-line>
           <t-button v-if="item.state === 'current' && view?.parent_version" :data-reader-attachment="item.relation_id || item.id" variant="text" size="small" :disabled="busy" @click="compare(item)">{{ $t('reader.compare') }}</t-button>
+          <t-button v-if="canRetryParse(item)" variant="text" size="small" :disabled="busy" @click="retryParse(item)">{{ $t('workbench.lifecycle.retryNativeParse') }}</t-button>
           <t-button v-if="canWrite && item.state === 'current'" variant="text" size="small" :disabled="busy" @click="download(item)">{{ $t('workbench.attachmentWorkbench.actions.download') }}</t-button>
           <t-button v-if="canWrite && (item.managed || item.relation_type === 'template_for') && item.state === 'current'" variant="text" size="small" :disabled="busy" @click="edit(item)">{{ $t('workbench.attachmentWorkbench.actions.edit') }}</t-button>
           <t-button v-if="canWrite && item.managed && item.state === 'detached'" variant="text" size="small" :disabled="busy" @click="change(item, 'restore')">{{ $t('workbench.attachmentWorkbench.actions.restore') }}</t-button>
@@ -61,9 +64,9 @@
           <t-checkbox-group v-if="preview.length" v-model="selected">
             <div v-for="item in preview" :key="item.fingerprint" class="attachment-option">
               <t-checkbox :value="item.fingerprint" :disabled="busy || item.state === 'removed' || !!importResults[item.fingerprint]?.document_id">
-                {{ item.display_name || item.file_name }}
+                {{ item.display_name && item.display_name !== item.file_name ? $t('chat.attachmentSuggestedTitle', { title: item.display_name }) : item.file_name }}
               </t-checkbox>
-              <span class="attachment-meta" role="status">{{ item.file_name }} · {{ importLabel(item) }}</span>
+              <span class="attachment-meta" role="status"><template v-if="item.display_name && item.display_name !== item.file_name">{{ $t('chat.attachmentOriginalFile', { name: item.file_name }) }} · </template>{{ importLabel(item) }}</span>
             </div>
           </t-checkbox-group>
         </t-form-item>
@@ -146,16 +149,19 @@ import { useRouter } from 'vue-router'
 import { nativeKnowledgeLocation } from '@/router/documentLocations'
 import { useI18n } from 'vue-i18n'
 import type { UploadFile } from 'tdesign-vue-next'
-import { listKnowledgeFiles, moveKnowledgeToFolder, delKnowledgeDetails } from '@/api/knowledge-base'
+import { listKnowledgeFiles, moveKnowledgeToFolder, delKnowledgeDetails, getKnowledgeDetails, reparseKnowledge } from '@/api/knowledge-base'
 import { write as writeRelation } from '@/api/business'
-import { downloadRelatedAttachment } from '@/api/relatedAttachments'
+import { attachmentDownloadErrorKey, downloadRelatedAttachment } from '@/api/relatedAttachments'
 import { attachmentWorkbench, updateAttachment, uploadWorkbenchAttachment, type AttachmentItem, type AttachmentPreview, type AttachmentImportOutcome, type AttachmentExtractionIssue, type AttachmentWorkbench } from '@/api/attachmentWorkbench'
 import { httpStatus } from '../business/model'
+import { confirmAction } from '@/utils/confirm'
+import { useAuthStore } from '@/stores/auth'
 import type { ReaderSource, WorkbenchReaderRequest } from '@/stores/documentReader'
 
 const props = defineProps<{ kb: string; documentId: string; canWrite: boolean; parentState?: string; readerSource?: ReaderSource }>()
 const emit = defineEmits<{ locked: [value: boolean]; changed: []; read: [request: WorkbenchReaderRequest] }>()
 const router = useRouter()
+const auth = useAuthStore()
 const { t } = useI18n()
 const view = ref<AttachmentWorkbench>()
 const busy = ref(false)
@@ -195,6 +201,7 @@ watch(activeDialog, () => {
   searching.value = false
 }, { flush: 'sync' })
 const deletingIDs = new Set<string>()
+const retryNeedsRefresh = ref(new Set<string>())
 const deletionDeadlines = new Map<string, number>()
 let refreshTimer: ReturnType<typeof setTimeout> | undefined
 let disposed = false
@@ -240,8 +247,23 @@ const parseLabels = computed<Record<string, string>>(() => ({
   pending: t('workbench.attachmentWorkbench.parse.pending'),
   processing: t('workbench.attachmentWorkbench.parse.processing'),
   failed: t('workbench.attachmentWorkbench.parse.failed'),
+  finalizing: t('knowledgeBase.parseStatusFinalizing'),
+  cancelled: t('knowledgeBase.parseStatusCancelled'),
+  completed: t('workbench.attachmentWorkbench.parse.completed'),
   deleting: t('workbench.attachmentWorkbench.parse.deleting'),
 }))
+function isStoredAttachment(item: AttachmentItem) {
+  return item.state === 'current' && item.managed && item.relation_type === 'attachment_of'
+}
+function attachmentParseLabel(item: AttachmentItem) {
+  if (item.state !== 'current') return ''
+  return Object.hasOwn(parseLabels.value, item.parse_status) ? parseLabels.value[item.parse_status]
+    : isStoredAttachment(item) ? t('workbench.attachmentWorkbench.parse.unknown') : ''
+}
+function canRetryParse(item: AttachmentItem) {
+  return props.canWrite && props.parentState !== 'superseded' && isStoredAttachment(item)
+    && item.parse_status === 'failed' && !retryNeedsRefresh.value.has(item.id)
+}
 const previewStates = computed<Record<string, string>>(() => ({
   new: t('workbench.attachmentWorkbench.preview.new'),
   existing: t('workbench.attachmentWorkbench.preview.existing'),
@@ -300,6 +322,7 @@ watch(() => [props.kb, props.documentId], () => {
   message.value = ''
   view.value = undefined
   deletingIDs.clear()
+  retryNeedsRefresh.value.clear()
   deletionDeadlines.clear()
   void load()
 }, { immediate: true })
@@ -308,6 +331,24 @@ onBeforeUnmount(() => {
   revisionToken++
   clearTimeout(refreshTimer)
 })
+
+function parseInFlight(status: string) {
+  return status === 'pending' || status === 'processing' || status === 'finalizing'
+}
+
+function overviewChanged(before: AttachmentItem[], after: AttachmentItem[]) {
+  if (before.length !== after.length) return true
+  return after.some((item, index) => {
+    const previous = before[index]!
+    // A progress-only transition updates this panel, not the outer document list.
+    // Keep exact comparisons for membership, metadata and terminal transitions.
+    const comparable = parseInFlight(previous.parse_status) && parseInFlight(item.parse_status)
+      && previous.parse_status !== item.parse_status
+      ? { ...previous, parse_status: item.parse_status }
+      : previous
+    return JSON.stringify(comparable) !== JSON.stringify(item)
+  })
+}
 
 function scheduleRefresh() {
   clearTimeout(refreshTimer)
@@ -320,14 +361,14 @@ function scheduleRefresh() {
   }
   if (disposed || !(deletingIDs.size || view.value?.items.some(item =>
     item.state === 'deleting' || item.state === 'pending' || item.title_state === 'pending' ||
-    ['pending', 'processing'].includes(item.parse_status)))) return
+    parseInFlight(item.parse_status)))) return
   refreshTimer = setTimeout(async () => {
     if (!busy.value && !document.hidden) {
       const token = revisionToken
       try {
         const result = await attachmentWorkbench(props.kb, props.documentId)
         if (token !== revisionToken || disposed || busy.value) { scheduleRefresh(); return }
-        const changed = JSON.stringify(result.items) !== JSON.stringify(view.value?.items)
+        const changed = overviewChanged(view.value?.items ?? [], result.items)
         view.value = result
         if (changed) emit('changed')
       } catch { /* manual refresh remains available */ }
@@ -354,6 +395,7 @@ async function load() {
     const result = await attachmentWorkbench(props.kb, props.documentId)
     if (token === revisionToken) {
       view.value = result
+      retryNeedsRefresh.value.clear()
       void restoreReaderFocus()
     }
   } catch (err) { if (token === revisionToken) fail(err) }
@@ -579,9 +621,63 @@ function knowledgeRoute(id: string) {
   return nativeKnowledgeLocation(props.kb, id)
 }
 
+type NativeDocument = { success?: boolean; data?: { id?: string; knowledge_base_id?: string; parse_status?: string } }
+
+function retryParse(item: AttachmentItem) {
+  const { kb, documentId } = props
+  const parentVersion = view.value?.parent_version
+  const tenant = auth.effectiveTenantId
+  if (!parentVersion || view.value?.parent_id !== documentId || !canRetryParse(item)) return
+  const id = encodeURIComponent(item.id)
+  const matches = (result: NativeDocument) => result?.success === true
+    && result.data?.id === item.id && result.data.knowledge_base_id === kb
+  return run(async isCurrent => {
+    const current = () => isCurrent() && props.kb === kb && props.documentId === documentId
+      && auth.effectiveTenantId === tenant && props.canWrite && props.parentState !== 'superseded'
+    if (!(await confirmAction({
+      title: t('workbench.lifecycle.retryNativeParse'),
+      body: t('knowledgeBase.rebuildConfirm', { fileName: item.title || item.file_name }),
+      confirmText: t('workbench.lifecycle.retryNativeParse'),
+      cancelText: t('common.cancel'),
+    })) || !current()) return
+    const fresh = await attachmentWorkbench(kb, documentId)
+    if (!current()) return
+    const target = fresh.items.find(row => row.id === item.id && row.file_hash === item.file_hash)
+    if (fresh.parent_id !== documentId || fresh.parent_version !== parentVersion || !target || !canRetryParse(target)) {
+      notice(t('workbench.errors.nativeReparseNotCurrent'), 'warning')
+      return
+    }
+    const native = await getKnowledgeDetails(id) as NativeDocument
+    if (!current()) return
+    if (!matches(native) || native.data?.parse_status !== 'failed') {
+      notice(t('workbench.errors.nativeReparseNotCurrent'), 'warning')
+      return
+    }
+    retryNeedsRefresh.value.add(item.id)
+    let result: NativeDocument
+    try {
+      result = await reparseKnowledge(id) as NativeDocument
+    } catch (err) {
+      if (current()) notice(t(httpStatus(err) === 403 ? 'workbench.errors.readOnly' : 'workbench.errors.nativeReparseVerify'), 'warning')
+      return
+    }
+    if (!current()) return
+    if (!matches(result)) {
+      notice(t('workbench.errors.nativeReparseVerify'), 'warning')
+      return
+    }
+    notice(t('knowledgeBase.rebuildSubmitted'), 'info')
+    await reload()
+  })
+}
+
 function download(item: AttachmentItem) {
-  return run(async () => {
-    await downloadRelatedAttachment({ knowledge_id: item.id, knowledge_base_id: props.kb, parent_document_id: view.value?.parent_id || '', file_name: item.file_name, download_url: `/api/v1/knowledge/${item.id}/download` })
+  return run(async (isCurrent) => {
+    try {
+      await downloadRelatedAttachment({ knowledge_id: item.id, knowledge_base_id: props.kb, parent_document_id: view.value?.parent_id || '', file_name: item.file_name, download_url: `/api/v1/knowledge/${item.id}/download` })
+    } catch (cause) {
+      if (isCurrent()) error.value = t(attachmentDownloadErrorKey(cause))
+    }
   })
 }
 </script>

@@ -40,11 +40,12 @@ const all = (el: Host, predicate: (node: Host) => boolean): Host[] => [
   ...(predicate(el) ? [el] : []), ...el.children.flatMap(child => all(child, predicate)),
 ]
 
-async function fixture(options: { ready?: boolean; blocked?: number; returnedKB?: string; scope?: string } = {}) {
+async function fixture(options: { ready?: boolean; blocked?: number; returnedKB?: string; scope?: string; reconciliation?: { state: string; phase?: string; last_success_at?: string; next_retry_at?: string } } = {}) {
   const health = vue.reactive({
     knowledge_base_id: options.returnedKB ?? 'kb-1',
     tags: { ready: options.ready ?? true, missing: [] as string[], error: '' },
     outbox: { pending: 1, processing: 0, blocked: options.blocked ?? 2, blocked_documents: 2, dead: 0, oldest_pending_seconds: 90 },
+    reconciliation: options.reconciliation,
     tag_failures: { total: 0, last_reason: '', last_occurred_at: '' },
   })
   const reads: string[] = []
@@ -124,4 +125,16 @@ test('health signals report only this library and never fetch an empty scope', a
   assert.equal(valid.snapshots.length, 2)
   assert.equal(valid.snapshots[1][0], 'kb-1')
   assert.equal(valid.snapshots[1][1], valid.health)
+})
+
+test('health separates native observation failure from a ready tag catalog', async t => {
+  const f = await fixture({ ready: true, reconciliation: {
+    state: 'retrying', phase: 'listing', last_success_at: '2026-12-11T05:00:00Z', next_retry_at: '2026-12-11T05:01:00Z',
+  } }); t.after(f.close)
+  assert.match(textOf(f.root), /workbench\.workspace\.tagsReady/)
+  assert.match(textOf(f.root), /workbench\.workspace\.reconcileRetrying/)
+  assert.match(textOf(f.root), /workbench\.workspace\.reconcileListing/)
+  assert.match(textOf(f.root), /workbench\.workspace\.reconcileLastSuccess/)
+  assert.match(textOf(f.root), /workbench\.workspace\.reconcileNextRetry/)
+  assert.doesNotMatch(textOf(f.root), /workbench\.workspace\.reconcileObserved/)
 })

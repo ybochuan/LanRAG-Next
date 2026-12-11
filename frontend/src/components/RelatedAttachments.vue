@@ -1,17 +1,20 @@
 <template>
-  <section v-if="items.length" class="related-attachments" aria-label="相关附件">
-    <div class="related-attachments__title">相关附件 · {{ items.length }}</div>
-    <template v-for="group in groups" :key="group.id">
-      <div v-if="group.label" class="related-attachments__subtitle">{{ group.label }}</div>
+  <section v-if="groups.length" class="related-attachments" aria-label="相关附件">
+    <div v-if="cards.direct.length" class="related-attachments__title">相关附件 · {{ cards.direct.length }}</div>
+    <component :is="group.id === 'related' ? 'details' : 'div'" v-for="group in groups" :key="group.id">
+      <summary v-if="group.id === 'related'" class="related-attachments__disclosure">{{ t('chat.viewRelatedFiles', { count: group.items.length }) }}</summary>
+      <div v-else-if="group.label" class="related-attachments__subtitle">{{ group.label }}</div>
       <ul class="related-attachments__list">
-        <li v-for="item in group.items" :key="item.knowledge_id" class="related-attachments__row">
+        <li v-for="item in group.items" :key="JSON.stringify([item.knowledge_base_id, item.knowledge_id])" class="related-attachments__row">
           <t-icon name="file-attachment" class="related-attachments__icon" aria-hidden="true" />
           <div class="related-attachments__body">
             <div class="related-attachments__name" :title="item.original_filename || undefined">{{ displayName(item) }}</div>
-            <div v-if="item.parent_title" class="related-attachments__meta">来源：{{ item.parent_title }}</div>
+            <div v-if="originalName(item)" class="related-attachments__meta">{{ t('chat.attachmentOriginalFile', { name: originalName(item) }) }}</div>
+            <div v-if="item.parent_title" class="related-attachments__meta">{{ t('chat.attachmentParentTitle', { title: item.parent_title }) }}</div>
             <div class="related-attachments__detail">
               <span v-if="group.id === 'mapped' && referenceText(item)" class="related-attachments__meta">{{ referenceText(item) }}</span>
-              <t-tag v-if="item.mapping_status === 'candidate'" size="small" variant="light" theme="warning">对应关系待确认</t-tag>
+              <t-tag v-if="item.kind === 'supplement'" size="small" variant="light">{{ t('chat.supplementNotice') }}</t-tag>
+              <t-tag v-else-if="item.mapping_status === 'candidate'" size="small" variant="light" theme="warning">对应关系待确认</t-tag>
               <t-tag v-else-if="item.mapping_status === 'manual' || item.mapping_status === 'confirmed'"
                 size="small" variant="light" theme="success">对应关系已确认</t-tag>
               <t-tag v-else-if="item.mapping_status === 'template'" size="small" variant="light">共享模板</t-tag>
@@ -25,24 +28,31 @@
           </t-button>
         </li>
       </ul>
-    </template>
+    </component>
   </section>
 </template>
 <script setup lang="ts">
 import { computed, reactive } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { MessagePlugin } from 'tdesign-vue-next'
-import { answerAttachments, type RelatedAttachment } from '@/utils/relatedAttachments'
-import { downloadRelatedAttachment } from '@/api/relatedAttachments'
+import { answerAttachmentCards, type RelatedAttachment } from '@/utils/relatedAttachments'
+import { attachmentDownloadErrorKey, downloadRelatedAttachment } from '@/api/relatedAttachments'
 const props = defineProps<{ session: any; answer?: string }>()
-const items = computed(() => answerAttachments(props.session, props.answer ?? props.session?.content ?? ''))
+const { t } = useI18n()
+const cards = computed(() => answerAttachmentCards(props.session, props.answer ?? props.session?.content ?? ''))
 const mappedStates = new Set(['confirmed', 'candidate', 'manual', 'template'])
 const groups = computed(() => [
-  { id: 'mapped', label: '', items: items.value.filter(item => mappedStates.has(item.mapping_status || '')) },
-  { id: 'other', label: '其他附件', items: items.value.filter(item => !mappedStates.has(item.mapping_status || '')) },
+  { id: 'mapped', label: '', items: cards.value.direct.filter(item => mappedStates.has(item.mapping_status || '')) },
+  { id: 'other', label: '其他附件', items: cards.value.direct.filter(item => !mappedStates.has(item.mapping_status || '')) },
+  { id: 'related', label: '', items: cards.value.related },
 ].filter(group => group.items.length))
 const loading = reactive<Record<string, boolean>>({})
 function displayName(item: RelatedAttachment) {
   return item.display_name?.trim() || item.file_name
+}
+function originalName(item: RelatedAttachment) {
+  const name = item.original_filename?.trim() || item.file_name.trim()
+  return name === displayName(item) ? '' : name
 }
 function referenceText(item: RelatedAttachment) {
   const referenceTitle = item.reference_title?.trim()
@@ -58,12 +68,13 @@ async function download(item: RelatedAttachment) {
   if (loading[item.knowledge_id]) return
   loading[item.knowledge_id] = true
   try { await downloadRelatedAttachment(item) }
-  catch { MessagePlugin.error('附件当前不可下载，所属制度可能已过期或访问权限已变化') }
+  catch (error) { MessagePlugin.error(t(attachmentDownloadErrorKey(error))) }
   finally { loading[item.knowledge_id] = false }
 }
 </script>
 <style scoped>
 .related-attachments { display: grid; gap: 8px; margin-top: 12px; }
+.related-attachments__disclosure { color: var(--td-brand-color); cursor: pointer; padding-block: 4px; }
 .related-attachments__title {
   color: var(--td-text-color-primary);
   font-size: var(--td-font-size-title-medium);

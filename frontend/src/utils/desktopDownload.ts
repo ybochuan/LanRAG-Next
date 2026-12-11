@@ -12,6 +12,8 @@ export interface BusinessDownloadMeta {
   sourceType: DownloadNotificationSourceType
   sourceId: string
   sourceTitle: string
+  /** Only set from a response verified against an explicitly requested version. */
+  sourceVersion?: string
   link?: string
   /** Defaults to the blob size; callers never need to compute it. */
   size?: number
@@ -31,6 +33,8 @@ export interface BusinessDownloadRecord {
   sourceType: DownloadNotificationSourceType
   sourceId: string
   sourceTitle: string
+  /** Only set from a response verified against an explicitly requested version. */
+  sourceVersion?: string
   link?: string
   createdAt: string
   /** Local unread marker; old records without this field are treated as read. */

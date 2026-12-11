@@ -26,6 +26,10 @@ func (o *LifecycleObserver) Observe(ctx context.Context, obs Observation) error 
 	if err := o.observations.Observe(ctx, obs); err != nil {
 		return err
 	}
+	return o.applyCompleted(ctx, obs)
+}
+
+func (o *LifecycleObserver) applyCompleted(ctx context.Context, obs Observation) error {
 	if obs.ParseStatus != "completed" {
 		return nil
 	}

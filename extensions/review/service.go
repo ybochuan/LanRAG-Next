@@ -69,7 +69,7 @@ func validateScope(s lifecycle.Scope) error {
 	}
 	return nil
 }
-func reviewDocumentVisibleTx(ctx context.Context, tx *sql.Tx, scope lifecycle.Scope) (bool, error) {
+func reviewDocumentVisibleTx(ctx context.Context, tx *sql.Tx, scope lifecycle.Scope, migrated bool) (bool, error) {
 	var state string
 	var verified int
 	err := tx.QueryRowContext(ctx, `SELECT c.state, CASE WHEN `+store.LifecycleCurrentVerifiedSQL+` THEN 1 ELSE 0 END FROM ext_lifecycle_current c `+store.LifecycleEventJoinSQL+` WHERE c.tenant_id=? AND c.knowledge_base_id=? AND c.document_id=?`, scopeArgs(scope)...).Scan(&state, &verified)
@@ -82,9 +82,11 @@ func reviewDocumentVisibleTx(ctx context.Context, tx *sql.Tx, scope lifecycle.Sc
 
 	// Availability is a schema29 read projection. Older read-only inbox
 	// databases may not have it yet; absence must not hide the alert.
-	var availabilitySupported bool
-	if err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='ext_document_availability')").Scan(&availabilitySupported); err != nil {
-		return false, err
+	availabilitySupported := migrated
+	if !migrated {
+		if err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='ext_document_availability')").Scan(&availabilitySupported); err != nil {
+			return false, err
+		}
 	}
 	if availabilitySupported {
 		var status string
@@ -99,14 +101,16 @@ func reviewDocumentVisibleTx(ctx context.Context, tx *sql.Tx, scope lifecycle.Sc
 	return true, nil
 }
 
-func deadlineTx(ctx context.Context, tx *sql.Tx, scope lifecycle.Scope) (int64, *time.Time, error) {
+// All runtime stores are migrated before use. Shared writers can read extension
+// tables, not sqlite_master. Only the read-only inbox accepts older schema files.
+func deadlineTx(ctx context.Context, tx *sql.Tx, scope lifecycle.Scope, migrated bool) (int64, *time.Time, error) {
 	var revision int64
 	var raw sql.NullString
 	err := tx.QueryRowContext(ctx, `SELECT revision,review_due FROM ext_document_annotations WHERE tenant_id=? AND knowledge_base_id=? AND document_id=?`, scopeArgs(scope)...).Scan(&revision, &raw)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return 0, nil, err
 	}
-	visible, err := reviewDocumentVisibleTx(ctx, tx, scope)
+	visible, err := reviewDocumentVisibleTx(ctx, tx, scope, migrated)
 	if err != nil {
 		return 0, nil, err
 	}
@@ -123,9 +127,11 @@ func deadlineTx(ctx context.Context, tx *sql.Tx, scope lifecycle.Scope) (int64, 
 		due = &parsed
 	}
 	// Read-only schema5..8 inbox queries intentionally do not migrate tables.
-	var supported bool
-	if err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='ext_supplement_current')").Scan(&supported); err != nil {
-		return 0, nil, err
+	supported := migrated
+	if !migrated {
+		if err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='ext_supplement_current')").Scan(&supported); err != nil {
+			return 0, nil, err
+		}
 	}
 	if supported {
 		a, e := dependencies.LoadTx(ctx, tx, dependencies.Scope{TenantID: scope.TenantID, KnowledgeBaseID: scope.KnowledgeBaseID, DocumentID: scope.DocumentID})
@@ -161,7 +167,7 @@ func (s *Service) Check(ctx context.Context, scope lifecycle.Scope) error {
 		return errors.New("review database required")
 	}
 	return s.db.Write(ctx, func(tx *sql.Tx) error {
-		revision, due, err := deadlineTx(ctx, tx, scope)
+		revision, due, err := deadlineTx(ctx, tx, scope, true)
 		if err != nil {
 			return err
 		}
@@ -211,14 +217,35 @@ func (s *Service) Check(ctx context.Context, scope lifecycle.Scope) error {
 	})
 }
 
+type scanFailure struct {
+	phase string
+	err   error
+}
+
+func (e *scanFailure) Error() string { return e.err.Error() }
+func (e *scanFailure) Unwrap() error { return e.err }
+
+// ScanFailurePhase reports only fixed categories. Raw errors can contain SQL
+// metadata or rejected value text and must not be copied into worker logs.
+func ScanFailurePhase(err error) string {
+	var failure *scanFailure
+	if errors.As(err, &failure) {
+		switch failure.phase {
+		case "scope", "candidate_read", "document_check":
+			return failure.phase
+		}
+	}
+	return "unknown"
+}
+
 // Sweep covers all annotations in bounded pages within explicit configured KBs.
 func (s *Service) Sweep(ctx context.Context, scopes []lifecycle.PolicyScope) error {
 	if len(scopes) == 0 || len(scopes) > 1000 {
-		return errors.New("explicit review scan scopes required")
+		return &scanFailure{"scope", errors.New("explicit review scan scopes required")}
 	}
 	for _, scope := range scopes {
 		if scope.TenantID == 0 || scope.KnowledgeBaseID == "" {
-			return errors.New("explicit review tenant/KB required")
+			return &scanFailure{"scope", errors.New("explicit review tenant/KB required")}
 		}
 	}
 	var failures []error
@@ -242,7 +269,7 @@ func (s *Service) Sweep(ctx context.Context, scopes []lifecycle.PolicyScope) err
 				return rows.Err()
 			})
 			if err != nil {
-				return err
+				return &scanFailure{"candidate_read", err}
 			}
 			for _, id := range ids {
 				if ctx.Err() != nil {
@@ -250,7 +277,7 @@ func (s *Service) Sweep(ctx context.Context, scopes []lifecycle.PolicyScope) err
 				}
 				if err = s.Check(ctx, lifecycle.Scope{TenantID: scope.TenantID, KnowledgeBaseID: scope.KnowledgeBaseID, DocumentID: id}); err != nil {
 					if len(failures) < 16 {
-						failures = append(failures, err)
+						failures = append(failures, &scanFailure{"document_check", err})
 					}
 				}
 			}

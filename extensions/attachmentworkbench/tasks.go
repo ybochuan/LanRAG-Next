@@ -42,7 +42,10 @@ type TaskList struct {
 	Truncated bool           `json:"truncated"`
 }
 
-const taskItemLimit = 500
+const (
+	taskItemLimit    = 500
+	removalBatchSize = 128
+)
 
 // Tasks collects the current attachments whose native title is still generic
 // while an extracted Chinese name is available, whose mapping is still a
@@ -98,14 +101,24 @@ func (s *Service) Tasks(ctx context.Context, scope Scope) (TaskList, error) {
 	if err != nil {
 		return result, err
 	}
-	for _, parentID := range parentIDs {
+	var removed map[string]map[string]bool
+	for index, parentID := range parentIDs {
+		if index%removalBatchSize == 0 {
+			versions := make(map[string]string, removalBatchSize)
+			for _, id := range parentIDs[index:min(index+removalBatchSize, len(parentIDs))] {
+				parent := parents[id]
+				if parent.ID != "" && !parent.IsAttachment {
+					versions[parent.ID] = parent.FileHash
+				}
+			}
+			removed, err = s.db.AttachmentRemovalFingerprints(ctx, scope.Tenant, scope.KB, versions)
+			if err != nil {
+				return result, err
+			}
+		}
 		parent := parents[parentID]
 		if parent.ID == "" || parent.IsAttachment {
 			continue
-		}
-		states, err := s.db.AttachmentImportState(ctx, scope.Tenant, scope.KB, parent.ID, parent.FileHash)
-		if err != nil {
-			return result, err
 		}
 		type candidate struct {
 			child    weknora.AttachmentDocument
@@ -120,7 +133,7 @@ func (s *Service) Tasks(ctx context.Context, scope Scope) (TaskList, error) {
 				link.ParentFileHash == parent.FileHash && link.AttachmentFileHash == child.FileHash &&
 				((link.EvidenceKind == store.AttachmentUploadEvidence && link.ImportID == child.ImportID) ||
 					(link.EvidenceKind == store.AttachmentLegacyEvidence && child.ImportID == "" && child.ExtractedSHA256 == link.AttachmentSHA256))
-			if !managed || link.Historical || child.ParseStatus == "deleting" || states[link.AttachmentSHA256] == "removed" {
+			if !managed || link.Historical || child.ParseStatus == "deleting" || removed[parent.ID][link.AttachmentSHA256] {
 				continue
 			}
 			sem := semantics[child.ID]

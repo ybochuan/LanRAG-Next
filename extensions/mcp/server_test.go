@@ -95,7 +95,7 @@ func TestStreamableDiscoveryScopeAndLifecycle(t *testing.T) {
 				}
 			}
 		}
-		json.NewEncoder(w).Encode(map[string]any{"success": true, "data": rows, "total": len(rows), "page": 1, "page_size": 100})
+		json.NewEncoder(w).Encode(map[string]any{"success": true, "data": rows, "total": len(rows), "page": 1, "page_size": json.Number(r.URL.Query().Get("page_size"))})
 	}))
 	defer native.Close()
 	for _, id := range []string{"parent", "child", "legacy", "notice", "blocked"} {

@@ -341,7 +341,8 @@ async function download() {
       sourceType: 'knowledge_document',
       sourceId: current.document,
       sourceTitle: result.file_name || fileName,
-      link: `/platform/knowledge-bases/${encodeURIComponent(current.kb)}?knowledge_id=${encodeURIComponent(current.document)}`,
+      sourceVersion: current.version,
+      link: router.resolve(correctionRoute(current.kb, current.document, current.version, undefined, current.state)).fullPath,
     })
   } catch {
     if (downloadFence.current(token)) {
