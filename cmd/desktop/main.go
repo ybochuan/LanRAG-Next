@@ -303,7 +303,7 @@ func main() {
 			router *gin.Engine,
 			resourceCleaner interfaces.ResourceCleaner,
 		) error {
-			server := &http.Server{Handler: router}
+			server := newDesktopHTTPServer(router)
 
 			runtime.LogGinRouteCount(context.Background())
 

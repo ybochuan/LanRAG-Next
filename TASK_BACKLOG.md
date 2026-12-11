@@ -127,6 +127,8 @@ R-01 本轮增量通过 Windows 双进程 WAL 兼容测试及候选的 Shared �
 
 ## Host 运行可靠性（2026-11-29）
 
+**上游 #6848 桌面子集（2026-12-11）**：仅 HTTP 请求头与连接空闲超时；Core 在途任务与多副本不纳入本轮。[范围和验证](docs/evidence/upstream-6848-desktop-http-budget-2026-12-11.md)
+
 | 任务／状态 | 范围和当前结果 | 依据及放行条件 |
 | --- | --- | --- |
 | HOST-WORKER-SUPERVISION／首批源码改造及 Windows 隔离验收完成（2026-11-29） | 拆分 Host 组件组装和运行控制。可选任务退出后带抖动退避重启，`/readyz` 保留原就绪字段并列出降级任务。关键任务退出时撤销就绪、取消在途请求，等其他任务退出后关闭存储。 | [Host 任务监督证据](docs/evidence/host-worker-supervision-2026-11-29.md)。Host 和 Bridge 回归通过。扩展全量回归最终退出 0；测试清理已补齐 042 迁移新增表。 |
