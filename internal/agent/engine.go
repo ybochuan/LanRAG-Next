@@ -788,6 +788,15 @@ func (e *AgentEngine) executeLoop(
 		}
 	}
 
+	// Multi-library evidence is current-turn only; leave explicit authorized
+	// archive queries on the existing archive tool path.
+	if extensionbridge.MultiKBEvidenceEnabled(ctx) {
+		req, _ := ctx.Value(knowledgeEvidenceKey{}).(knowledgeEvidenceRequest)
+		if shouldCheckGlobalKnowledge(ctx, req, e.toolRegistry) {
+			return state, e.globalKnowledgeAnswer(ctx, state, req, sessionID, messageID, e.toolRegistry)
+		}
+	}
+
 	// The opening user message is followed by the native evidence search
 	// before the first model round, without spending a model iteration.
 	if len(state.RoundSteps) == 0 && state.Suspended == nil {

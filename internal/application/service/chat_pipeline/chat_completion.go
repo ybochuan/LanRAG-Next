@@ -34,6 +34,9 @@ func (p *PluginChatCompletion) ActivationEvents() []types.EventType {
 func (p *PluginChatCompletion) OnEvent(
 	ctx context.Context, eventType types.EventType, chatManage *types.ChatManage, next func() *PluginError,
 ) *PluginError {
+	if !canGenerateEvidenceAnswer(ctx, chatManage) {
+		return ErrNoVerifiedAnswer
+	}
 	pipelineInfo(ctx, "Completion", "input", map[string]interface{}{
 		"session_id":     chatManage.SessionID,
 		"user_question":  chatManage.UserContent,
@@ -59,8 +62,14 @@ func (p *PluginChatCompletion) OnEvent(
 		ctx = extensionbridge.WithCorrectionQuery(ctx, correctionQuery(chatManage), chatManage.Query)
 	}
 	ctx = extensionbridge.WithCorrectionSourceHandles(ctx, modelContext.ChunkHandle)
-	inputs, complete := sourceInputsForModel(ctx, chatManage)
-	ctx, chatMessages, sourceCall, err := extensionbridge.BeginGuidedSourceCall(ctx, chatMessages, opt, inputs, complete)
+	var sourceCall *extensionbridge.SourceCall
+	m := answerEvidenceFrom(ctx)
+	if extensionbridge.MultiKBEvidenceEnabled(ctx) {
+		chatMessages = m.addGuidance(chatMessages, modelContext.ChunkHandle)
+	} else {
+		inputs, complete := sourceInputsForModel(ctx, chatManage)
+		ctx, chatMessages, sourceCall, err = extensionbridge.BeginGuidedSourceCall(ctx, chatMessages, opt, inputs, complete)
+	}
 	if err != nil {
 		finishSourceModelRun(ctx, nil, false)
 		return ErrModelCall.WithError(err)

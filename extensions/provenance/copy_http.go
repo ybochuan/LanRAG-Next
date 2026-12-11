@@ -14,6 +14,8 @@ import (
 // HTTPRequest is exclusively a server-to-server DTO. Browser/model arguments
 // cannot attest native authorization or enumerate a complete input set.
 type HTTPRequest struct {
+	Related               *relatedRequest  `json:"related,omitempty"`
+	Slice                 *SliceRequest    `json:"slice,omitempty"`
 	RequestID             string           `json:"request_id"`
 	Scope                 Scope            `json:"scope"`
 	OperationID           string           `json:"operation_id,omitempty"`
@@ -82,7 +84,7 @@ func (s *HTTPServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	key := s.key
-	if r.URL.Path == "/bridge/before-generate" {
+	if r.URL.Path == "/bridge/before-generate" || r.URL.Path == "/bridge/check-evidence-slice" {
 		key = s.beforeGenerateKey
 	}
 	if len(key) < 32 {
@@ -139,6 +141,24 @@ func (s *HTTPServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *HTTPServer) execute(ctx context.Context, path string, q HTTPRequest) (any, error) {
+	if path == "/provenance/answer-related-targets" {
+		return s.answerRelatedTargets(ctx, q.Scope, q.Related)
+	}
+	if path == "/bridge/check-evidence-slice" {
+		if q.Slice == nil {
+			return nil, ErrInvalid
+		}
+		if s.correctionKBs != nil && !slices.Contains(s.correctionKBs, q.Scope.KnowledgeBaseID) {
+			return nil, ErrEvidence
+		}
+		slice := *q.Slice
+		grants, err := s.sliceGrants(q.Scope, slice.Grants)
+		if err != nil {
+			return nil, err
+		}
+		slice.Grants = grants
+		return s.runs.CheckSlice(ctx, q.Scope, slice)
+	}
 	if path == "/provenance/runs/begin" {
 		if q.Identity == nil {
 			return nil, ErrInvalid

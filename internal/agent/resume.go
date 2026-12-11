@@ -25,6 +25,9 @@ func (e *AgentEngine) Resume(
 	snapshot []byte,
 	answered *types.AgentPrompt,
 ) (*types.AgentState, error) {
+	if extensionbridge.MultiKBEvidenceEnabled(ctx) {
+		return nil, extensionbridge.ErrUnattributed
+	}
 	if err := rejectGovernanceReplay(ctx); err != nil {
 		return nil, err
 	}

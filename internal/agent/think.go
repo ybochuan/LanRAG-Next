@@ -74,7 +74,16 @@ func (e *AgentEngine) streamLLMToEventBus(
 		llmCtx = extensionbridge.WithConsumedToolOutputs(llmCtx, outputs)
 	}
 	llmCtx = extensionbridge.WithCorrectionSourceHandles(llmCtx, e.modelContext.ChunkHandle)
-	llmCtx, messages, sourceCall, sourceErr := extensionbridge.BeginGuidedSourceCall(llmCtx, messages, opts, inputs, complete)
+	var sourceCall *extensionbridge.SourceCall
+	var sourceErr error
+	checkedTurn, _ := ctx.Value(checkedTurnKey{}).(*checkedAnswerTurn)
+	if checkedTurn != nil {
+		if ctx.Value(finalSynthesisKey{}) != true || checkedTurn.messagesHash == "" || checkedTurn.messagesHash != extensionbridge.SourceFieldHash(messages) {
+			return nil, errNoCurrentKnowledgeEvidence
+		}
+	} else {
+		llmCtx, messages, sourceCall, sourceErr = extensionbridge.BeginGuidedSourceCall(llmCtx, messages, opts, inputs, complete)
+	}
 	if sourceErr != nil {
 		return nil, sourceErr
 	}
@@ -274,6 +283,11 @@ func (e *AgentEngine) streamLLMToEventBus(
 	}
 
 	sourceSucceeded = result.FinishReason != "" && ctx.Err() == nil
+	if checkedTurn != nil {
+		result.CorrectionCheck = checkedTurn.checked.Status
+		result.SearchReferences = checkedTurn.checked.Refs
+		return result, nil
+	}
 	result.CorrectionCheck = sourceCall.CorrectionCheck()
 	if complete && ctx.Err() == nil {
 		result.SearchReferences = e.searchOutputs.references(outputs, sourceCall.CorrectionItems())

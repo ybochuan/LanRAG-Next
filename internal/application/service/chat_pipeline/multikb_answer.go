@@ -1,0 +1,319 @@
+package chatpipeline
+
+import (
+	"context"
+
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/Tencent/WeKnora/internal/extensionbridge"
+	"github.com/Tencent/WeKnora/internal/models/chat"
+	"github.com/Tencent/WeKnora/internal/types"
+)
+
+const NoVerifiedAnswer = "没找到能确认版本和勘误的资料，暂时无法给出可靠答案。"
+const NeedProjectAnswer = "请补充具体项目，再核对与这个项目有关的勘误。"
+
+var ErrNoVerifiedAnswer = &PluginError{Err: errors.New("no verified evidence"), ErrorType: "no_verified_sources"}
+
+type answerEvidenceKey struct{}
+type answerEvidence struct {
+	lateReverse func([]string) extensionbridge.CorrectionEvidence
+
+	reverse extensionbridge.CorrectionEvidence
+
+	relatedStatus string
+	relatedLabels []struct{ chunk, kind string }
+
+	status           string
+	promptBinding    string
+	attachmentPins   map[string]map[string]string
+	attachmentStates map[string]extensionbridge.BoundAttachmentState
+	slices           []extensionbridge.EvidenceSliceResult
+}
+
+func WithAnswerEvidence(ctx context.Context) context.Context {
+	if !extensionbridge.MultiKBEvidenceEnabled(ctx) {
+		return ctx
+	}
+	return context.WithValue(ctx, answerEvidenceKey{}, new(answerEvidence))
+}
+func answerEvidenceFrom(ctx context.Context) *answerEvidence {
+	v, _ := ctx.Value(answerEvidenceKey{}).(*answerEvidence)
+	return v
+}
+func EvidenceFallback(ctx context.Context) string {
+	if m := answerEvidenceFrom(ctx); m != nil && m.status == "project_required" {
+		return NeedProjectAnswer
+	}
+	return NoVerifiedAnswer
+}
+
+// Take separately attributable native rows, never the concatenated context of a merge.
+// Only hashed native text and its verified document identity are exposed downstream.
+func evidenceRow(r *types.SearchResult) *types.SearchResult {
+	if r == nil {
+		return nil
+	}
+	// Embedded images and custom metadata are not independently verified here.
+	// They need not prevent use of an otherwise verifiable native text chunk.
+	base := *r
+	base.ImageInfo = ""
+	base.KnowledgeCustomMetadata = ""
+	if !plainModelSource(&base) || r.ContentRewritten || r.Content == "" || strings.Contains(r.Content, "{{") {
+		return nil
+	}
+	if strings.Contains(r.KnowledgeTitle, "{{") || strings.Contains(r.KnowledgeFilename, "{{") {
+		return nil
+	}
+	return &types.SearchResult{ID: r.ID, KnowledgeID: r.KnowledgeID, KnowledgeBaseID: r.KnowledgeBaseID, Content: r.Content, ContentRevision: r.ContentRevision, KnowledgeTitle: r.KnowledgeTitle, KnowledgeFilename: r.KnowledgeFilename, Score: r.Score, ChunkIndex: r.ChunkIndex, ChunkType: r.ChunkType, MatchType: r.MatchType}
+}
+
+// Tie the exact render and visible references to this turn. A later plugin must
+// not replace a verified row with a stale merge, or append unverified history.
+func answerBinding(cm *types.ChatManage) string {
+	return extensionbridge.SourceFieldHash(struct {
+		Messages        []chat.Message
+		Rows, ModelRows []*types.SearchResult
+		Rendered        string
+	}{
+		prepareMessagesWithHistory(cm), cm.MergeResult, pipelineModelRows(cm), cm.RenderedContexts,
+	})
+}
+func canGenerateEvidenceAnswer(ctx context.Context, cm *types.ChatManage) bool {
+	if !extensionbridge.MultiKBEvidenceEnabled(ctx) {
+		return true
+	}
+	m := answerEvidenceFrom(ctx)
+	if !cm.NeedsRetrieval() {
+		return (m == nil || m.status == "") && len(cm.MergeResult) == 0 && cm.RenderedContexts == ""
+	}
+	return m != nil && m.status != "" && len(cm.MergeResult) > 0 && m.promptBinding != "" && m.promptBinding == answerBinding(cm)
+}
+
+type sliceChecker func(context.Context, string, []extensionbridge.SourceInput, string, string) (extensionbridge.EvidenceSliceResult, error)
+
+func (m *answerEvidence) filter(ctx context.Context, cm *types.ChatManage, check sliceChecker) error {
+	ranked := cm.MergeResult
+	cm.MergeResult = nil
+	// Raw ranks and stale snapshots cannot supply references or progress after this boundary.
+	cm.SearchResult = nil
+	cm.RerankResult = nil
+	cm.CorrectionCandidates = nil
+	cm.Truncation = nil
+	*m = answerEvidence{}
+	if len(ranked) == 0 {
+		return ErrNoVerifiedAnswer.Err
+	}
+	if !historyHasOnlyQuestions(ctx, cm.History) || cm.MemoryPrompt != "" || len(cm.Images) > 0 || len(cm.ContextImages) > 0 || cm.ImageDescription != "" || len(cm.Attachments) > 0 || cm.QuotedContext != "" {
+		return ErrNoVerifiedAnswer.Err
+	}
+	var order []string
+	groups := map[string][]*types.SearchResult{}
+	var rows []*types.SearchResult
+	type identity struct{ kb, doc string }
+	ids := map[string]identity{}
+	docOwner := map[string]string{}
+	conflict := map[string]bool{}
+	invalid := false
+	unique := map[[3]string]*types.SearchResult{}
+	for _, merged := range ranked {
+		if merged == nil {
+			invalid = true
+			continue
+		}
+		sources := merged.CitationSources
+		if len(sources) == 0 {
+			sources = []*types.SearchResult{merged}
+		}
+		for _, source := range sources {
+			r := evidenceRow(source)
+			if r == nil || (len(cm.KnowledgeIDs) > 0 && !slices.Contains(cm.KnowledgeIDs, r.KnowledgeID)) {
+				invalid = true
+				continue
+			}
+			if _, ok := groups[r.KnowledgeBaseID]; !ok {
+				order = append(order, r.KnowledgeBaseID)
+				groups[r.KnowledgeBaseID] = nil
+			}
+			if old, ok := ids[r.ID]; ok && old != (identity{r.KnowledgeBaseID, r.KnowledgeID}) {
+				conflict[old.kb] = true
+				conflict[r.KnowledgeBaseID] = true
+			}
+			ids[r.ID] = identity{r.KnowledgeBaseID, r.KnowledgeID}
+			if old := docOwner[r.KnowledgeID]; old != "" && old != r.KnowledgeBaseID {
+				conflict[old] = true
+				conflict[r.KnowledgeBaseID] = true
+			}
+			docOwner[r.KnowledgeID] = r.KnowledgeBaseID
+			key := [3]string{r.KnowledgeBaseID, r.KnowledgeID, r.ID}
+			if old := unique[key]; old != nil {
+				if old.Content != r.Content || old.ContentRevision != r.ContentRevision || old.KnowledgeTitle != r.KnowledgeTitle || old.KnowledgeFilename != r.KnowledgeFilename {
+					conflict[r.KnowledgeBaseID] = true
+				}
+				continue
+			}
+			unique[key] = r
+			groups[r.KnowledgeBaseID] = append(groups[r.KnowledgeBaseID], r)
+			rows = append(rows, r)
+		}
+	}
+	good := map[*types.SearchResult]bool{}
+	project := false
+	applied := false
+	for _, kb := range order {
+		group := groups[kb]
+		if conflict[kb] {
+			invalid = true
+			continue
+		}
+		tenant := cm.SearchTargets.GetTenantIDForKB(kb)
+		if tenant == 0 {
+			tenant = cm.TenantID
+		}
+		var docs []string
+		for _, r := range group {
+			if !slices.Contains(docs, r.KnowledgeID) {
+				docs = append(docs, r.KnowledgeID)
+			}
+		}
+		permit, err := governedDocuments(ctx, tenant, []string{kb}, docs)
+		if err != nil {
+			invalid = true
+			continue
+		}
+		var inputs []extensionbridge.SourceInput
+		var allowed []*types.SearchResult
+		seen := map[extensionbridge.SourceInput]bool{}
+		for _, r := range group {
+			if !permit[r.KnowledgeID] {
+				invalid = true
+				continue
+			}
+			allowed = append(allowed, r)
+			add := func(field, chunk string, value any) {
+				f := extensionbridge.SourceInput{DocumentID: r.KnowledgeID, ChunkID: chunk, Field: field, ValueHash: extensionbridge.SourceFieldHash(value)}
+				if !seen[f] {
+					inputs = append(inputs, f)
+					seen[f] = true
+				}
+			}
+			add("content", r.ID, r.Content)
+			add("content_revision", r.ID, r.ContentRevision)
+			if r.KnowledgeTitle != "" {
+				add("title", "", r.KnowledgeTitle)
+			}
+			if r.KnowledgeFilename != "" {
+				add("file_name", "", r.KnowledgeFilename)
+			}
+		}
+		if len(allowed) == 0 {
+			continue
+		}
+		result, err := check(ctx, kb, inputs, correctionQuery(cm), cm.Query)
+		if err != nil {
+			invalid = true
+			continue
+		}
+		switch result.Status {
+		case "project_required":
+			project = true
+			continue
+		case "applied", "checked_no_match":
+		default:
+			invalid = true
+			continue
+		}
+		if slices.ContainsFunc(allowed, func(r *types.SearchResult) bool { return result.Versions[r.KnowledgeID] == "" }) {
+			invalid = true
+			continue
+		}
+		applied = applied || result.Status == "applied"
+		m.slices = append(m.slices, result)
+		if m.attachmentPins == nil {
+			m.attachmentPins = map[string]map[string]string{}
+		}
+		m.attachmentPins[kb] = result.Versions
+		for _, r := range allowed {
+			good[r] = true
+		}
+		attachCorrectionReferences(allowed, result.CorrectionItems)
+	}
+	for _, r := range rows {
+		if good[r] {
+			cm.MergeResult = append(cm.MergeResult, r)
+		}
+	}
+	if len(cm.MergeResult) == 0 {
+		if project && !invalid {
+			m.status = "project_required"
+		}
+		return ErrNoVerifiedAnswer.Err
+	}
+	switch {
+	case invalid || project:
+		m.status = "partial_sources"
+	case applied:
+		m.status = "applied"
+	default:
+		m.status = "checked_no_match"
+	}
+	return nil
+}
+
+// Attachment display is separate from the body citations in MergeResult.
+func (m *answerEvidence) attachments(ctx context.Context, cm *types.ChatManage) {
+	groups := map[string][]*types.SearchResult{}
+	for _, r := range cm.MergeResult {
+		groups[r.KnowledgeBaseID] = append(groups[r.KnowledgeBaseID], r)
+	}
+	m.attachmentStates = map[string]extensionbridge.BoundAttachmentState{}
+	ctx, cancel := context.WithTimeout(ctx, extensionbridge.BoundAttachmentBudget)
+	defer cancel()
+	for _, kb := range extensionbridge.OrderedAttachmentKBs(cm.MergeResult) {
+		rows := groups[kb]
+		if ctx.Err() != nil {
+			m.attachmentStates[kb] = extensionbridge.BoundAttachmentsPartial
+			continue
+		}
+		m.attachmentStates[kb] = extensionbridge.EnrichBoundAnswerAttachments(ctx, kb, m.attachmentPins[kb], rows, cm.SearchTargets)
+	}
+}
+
+func (m *answerEvidence) addGuidance(msgs []chat.Message, handle func(string) string) []chat.Message {
+	if m == nil || len(msgs) < 2 {
+		return msgs
+	}
+	msgs = slices.Clone(msgs)
+	if len(m.relatedLabels) > 0 {
+		msgs[0].Content += "\n" + extensionbridge.RelatedEvidencePolicy
+		if handle != nil {
+			for _, r := range m.relatedLabels {
+				if h := handle(r.chunk); h != "" {
+					msgs[0].Content += fmt.Sprintf("\n%s: %s", h, r.kind)
+				}
+			}
+		}
+	}
+	for _, s := range m.slices {
+		for _, policy := range []string{s.DeadlinePolicy, s.AnnotationPolicy} {
+			if policy != "" {
+				msgs[0].Content += "\n\n" + policy
+			}
+		}
+		if s.CorrectionContent != "" {
+			last := &msgs[len(msgs)-1]
+			last.Content += "\n\n" + s.CorrectionContent
+			if handle != nil {
+				for i, item := range s.CorrectionItems {
+					if label := handle(item.ChunkID); label != "" {
+						last.Content += fmt.Sprintf("\n勘误 %d：%s", i+1, label)
+					}
+				}
+			}
+		}
+	}
+	return msgs
+}

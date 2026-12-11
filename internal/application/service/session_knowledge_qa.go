@@ -254,8 +254,8 @@ func (s *sessionService) KnowledgeQA(
 		ctx = chatpipeline.WithFreshKnowledgeHistory(ctx)
 	}
 	sourceCtx, sourceErr := extensionbridge.BeginSourceRunForTargets(ctx, types.SessionOwnerIDFromContext(ctx), req.Session.ID, req.AssistantMessageID, searchTargets)
-	ctx = sourceCtx
-	if sourceErr != nil && len(searchTargets) != 0 {
+	ctx = chatpipeline.WithAnswerEvidence(sourceCtx)
+	if sourceErr != nil && len(searchTargets) != 0 && !extensionbridge.MultiKBEvidenceEnabled(ctx) {
 		logger.Warn(ctx, "[Bridge] source run unavailable; derived copies remain unreadable")
 	}
 	logger.Info(ctx, "Triggering question answering event")
@@ -744,11 +744,20 @@ func (s *sessionService) KnowledgeQAByEvent(ctx context.Context,
 
 	pipelineStart := time.Now()
 	lastRetrievalStage := chatpipeline.LastConsolidatedRetrievalStage(eventList, chatManage)
+	if extensionbridge.MultiKBEvidenceEnabled(ctx) && lastRetrievalStage != "" {
+		// Report only the checked rows, not raw candidates from rejected libraries.
+		lastRetrievalStage = types.INTO_CHAT_MESSAGE
+	}
 	var retrievalProgress *chatpipeline.StageProgress
 	var retrievalStart time.Time
 	var understandProgress *chatpipeline.StageProgress
 	var understandStart time.Time
 	for _, eventType := range eventList {
+		// Multi-KB model inputs must not include opaque memory or a data-analysis model's
+		// derivative of raw candidates that have not yet passed evidence checks.
+		if extensionbridge.MultiKBEvidenceEnabled(ctx) && (eventType == types.MEMORY_RECALL || eventType == types.DATA_ANALYSIS) {
+			continue
+		}
 		stageStart := time.Now()
 		// Wrap each pipeline stage in a Langfuse span so the trace timeline
 		// shows the gaps between LLM/embedding/rerank generations (the work
@@ -786,7 +795,7 @@ func (s *sessionService) KnowledgeQAByEvent(ctx context.Context,
 		// emitted after the pipeline returned — by then the `complete` event had
 		// already closed the stream, so the frontend only saw citations on refresh.
 		if eventType == types.CHAT_COMPLETION_STREAM {
-			if _, tracked := extensionbridge.SourceRunFromContext(ctx); !tracked {
+			if _, tracked := extensionbridge.SourceRunFromContext(ctx); !tracked && !extensionbridge.MultiKBEvidenceEnabled(ctx) {
 				emitKnowledgeReferencesEvent(ctx, chatManage)
 			}
 		}
@@ -835,7 +844,18 @@ func (s *sessionService) KnowledgeQAByEvent(ctx context.Context,
 			return ctxErr
 		}
 
+		if err == chatpipeline.ErrNoVerifiedAnswer {
+			content := chatpipeline.EvidenceFallback(ctx)
+			chatManage.ChatResponse = &types.ChatResponse{Content: content}
+			s.emitFallbackAnswer(ctx, chatManage, content)
+			return nil
+		}
 		if err == chatpipeline.ErrSearchNothing {
+			if extensionbridge.MultiKBEvidenceEnabled(ctx) {
+				// No native hits differs from verification failure; don't list libraries to a fallback model.
+				s.handleFixedFallback(ctx, chatManage)
+				return nil
+			}
 			if chatManage.FallbackStrategy != types.FallbackStrategyModel {
 				if _, tracked := extensionbridge.SourceRunFromContext(ctx); tracked {
 					_ = extensionbridge.FinishSourceRun(context.WithoutCancel(ctx), true)
@@ -1450,7 +1470,7 @@ func (s *sessionService) emitFallbackAnswer(ctx context.Context, chatManage *typ
 }
 
 func unsupportedCorrectionCheck(ctx context.Context) string {
-	if extensionbridge.CorrectionScopeUnsupported(ctx) {
+	if !extensionbridge.MultiKBEvidenceEnabled(ctx) && extensionbridge.CorrectionScopeUnsupported(ctx) {
 		return "unsupported_scope"
 	}
 	return ""

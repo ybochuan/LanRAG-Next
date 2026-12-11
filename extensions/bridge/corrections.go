@@ -74,6 +74,8 @@ func (h *CorrectionSourcesHandler) ServeHTTP(w http.ResponseWriter, r *http.Requ
 	}
 	defer h.release()
 	var req struct {
+		LookupVersion   int      `json:"lookup_version,omitempty"`
+		ScopeMode       string   `json:"scope_mode,omitempty"`
 		TenantID        uint64   `json:"tenant_id"`
 		KnowledgeBaseID string   `json:"knowledge_base_id"`
 		KnowledgeIDs    []string `json:"knowledge_ids"`
@@ -88,6 +90,39 @@ func (h *CorrectionSourcesHandler) ServeHTTP(w http.ResponseWriter, r *http.Requ
 	}
 	if req.TenantID != h.TenantID || !slices.Contains(h.KnowledgeBaseIDs, req.KnowledgeBaseID) {
 		writeError(w, 403, "correction_scope_not_configured")
+		return
+	}
+	if req.LookupVersion == 2 {
+		if req.ScopeMode != "documents" && req.ScopeMode != "whole" || req.ScopeMode == "whole" && len(req.KnowledgeIDs) != 0 {
+			writeError(w, 400, "invalid_correction_sources_request")
+			return
+		}
+		if h.EnabledKnowledgeBaseIDs != nil && !slices.Contains(h.EnabledKnowledgeBaseIDs, req.KnowledgeBaseID) {
+			writeError(w, 503, "correction_sources_unavailable")
+			return
+		}
+		scope := corrections.Scope{TenantID: req.TenantID, KnowledgeBaseID: req.KnowledgeBaseID}
+		hits, partial, err := h.Corrections.DiscoverPins(r.Context(), scope, req.ScopeMode == "whole", req.KnowledgeIDs, req.Query, req.Question)
+		if errors.Is(err, corrections.ErrInvalid) {
+			writeError(w, 400, "invalid_correction_sources_request")
+			return
+		}
+		if err != nil {
+			writeError(w, 503, "correction_sources_unavailable")
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(struct {
+			LookupVersion   int                           `json:"lookup_version"`
+			TenantID        uint64                        `json:"tenant_id"`
+			KnowledgeBaseID string                        `json:"knowledge_base_id"`
+			Pins            []corrections.VersionedSource `json:"pins"`
+			Partial         bool                          `json:"partial"`
+		}{2, req.TenantID, req.KnowledgeBaseID, hits, partial})
+		return
+	}
+	if req.LookupVersion != 0 || req.ScopeMode != "" {
+		writeError(w, 400, "invalid_correction_sources_request")
 		return
 	}
 	ids := req.KnowledgeIDs

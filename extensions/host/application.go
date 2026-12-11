@@ -140,7 +140,7 @@ func buildApplication(ctx context.Context, cfg Config, supervisor *workerSupervi
 	original := app.server.Handler
 	app.server.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
-		case strings.HasPrefix(r.URL.Path, "/provenance/"):
+		case strings.HasPrefix(r.URL.Path, "/provenance/") || r.URL.Path == "/bridge/check-evidence-slice":
 			proofs.ServeHTTP(w, r)
 		case r.URL.Path == "/management/lifecycle" || r.URL.Path == "/management/attachment-upload":
 			manager.ServeHTTP(w, r)

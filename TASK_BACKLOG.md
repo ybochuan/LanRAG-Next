@@ -11,6 +11,7 @@
 
 | 任务／状态 | 范围 | 验证与待验 |
 | --- | --- | --- |
+| WLE-MULTIKB／Windows 便携候选整链 17/17 通过 | 原生全局检索、按库核对、主制度绑定附件、跨库正式关联、从已审定勘误反查 | Windows Lite 实测普通问答与 Agent；真实 Embedding、Reranker、DocReader，Chat 为受控夹具。日用安装、真实 Chat、WebView2 与规模性能待验。[整链验收](docs/evidence/windows-global-qa-acceptance-2026-12-12.md) · [首轮按库核对](docs/evidence/windows-lite-multikb-evidence-2026-12-11.md) |
 | WLE-HOST／真实 Windows Core 对照已测 | 前四份 Host 补丁对照仅多第 5 份的候选，隔离 Shared SQLite，万文档目录 | 空闲和并行原生导入各重复两轮。全部 200 页／10,000 条观察一致，无权限库不阻塞健康库。对账缩短约 52.6%–55.5%，并行导入对照 21/24、候选 24/24。[Windows 实测](docs/evidence/windows-real-core-host-reconciliation-2026-12-11.md) · [此前夹具与构建](docs/evidence/windows-evening-patches-2026-12-11.md#host-对账与性能) |
 | WLE-PREFS／Windows 路径断言基线已复现 | 同一 Windows 环境对照四项 `prefs_test.go` | 冻结基线与工作区候选均退出 1，四项失败一致。[路径对照](docs/evidence/windows-real-core-host-reconciliation-2026-12-11.md#windows-桌面路径断言) |
 | WLE-REVIEW／正式铃铛与合成 Shared 重启验证通过 | 原生铃铛、Shared 到期通知与重启去重 | 实装日用 profile 左下铃铛已确认，无到期样本。同载荷原生合成 profile 到期通知可见，重启后仍为同一条已投递通知。[本轮原生证据](docs/evidence/windows-lite-inplace-upgrade-2026-12-11.md#原生-webview2-与验收样本) |

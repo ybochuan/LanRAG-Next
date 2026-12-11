@@ -28,6 +28,18 @@ func addCorrections(ctx context.Context, tx *sql.Tx, s Scope, out *Selection, pr
 	if err != nil {
 		return err
 	}
+	appendCheckedCorrections(out, matches, needsProject, previous)
+	return nil
+}
+
+// SliceCorrectionSelection formats checked current entries without registering a model step.
+func SliceCorrectionSelection(matches []corrections.Entry, needsProject bool) (Selection, bool) {
+	var s Selection
+	appendCheckedCorrections(&s, matches, needsProject, nil)
+	return s, len(s.CorrectionItems) == len(matches)
+}
+
+func appendCheckedCorrections(out *Selection, matches []corrections.Entry, needsProject bool, previous []corrections.Identity) {
 	out.CorrectionNeedsProject = needsProject
 	for _, e := range matches {
 		if previous != nil && !slices.Contains(previous, e.Identity) {
@@ -52,5 +64,4 @@ func addCorrections(ctx context.Context, tx *sql.Tx, s Scope, out *Selection, pr
 			break
 		}
 	}
-	return nil
 }

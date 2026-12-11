@@ -51,7 +51,7 @@ func (e *AgentEngine) streamFinalAnswerToEventBus(
 		"remaining work and explain any missing evidence. Use the user's requested " +
 		"language and format. Do not claim that an unperformed action " +
 		"succeeded.\"}</runtime_event>"
-	if e.finalAnswerNeedsCompaction(messages, runtimeNotice) {
+	if ctx.Value(checkedTurnKey{}) == nil && e.finalAnswerNeedsCompaction(messages, runtimeNotice) {
 		messages, _ = e.compactFinalAnswerContext(ctx, messages, state.CurrentRound+1,
 			runtimeNotice, compaction.ReasonThreshold)
 	}
@@ -151,7 +151,7 @@ func (e *AgentEngine) streamFinalAnswerToEventBus(
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return ctxErr
 		}
-		if err == nil || attempt == 1 || !overflow {
+		if err == nil || attempt == 1 || !overflow || ctx.Value(checkedTurnKey{}) != nil {
 			break
 		}
 		logger.Warnf(ctx, "[Agent][FinalAnswer] Context overflow; compacting before one retry: %v", err)
@@ -174,6 +174,10 @@ func (e *AgentEngine) streamFinalAnswerToEventBus(
 		splitter = agenttools.NewThinkStreamSplitter()
 	}
 	if err == errNoCurrentKnowledgeEvidence {
+		if ctx.Value(checkedTurnKey{}) != nil {
+			e.finishGlobalKnowledgeEmpty(ctx, state, sessionID, true)
+			return nil
+		}
 		e.finishWithoutKnowledgeEvidence(ctx, state, sessionID)
 		return nil
 	}

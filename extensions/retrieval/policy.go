@@ -122,28 +122,34 @@ func (p *Policy) ExcludedDocumentIDs(ctx context.Context, r contract.BeforeRetri
 				return e
 			}
 			for _, ref := range a.Sources {
-				s := dependencies.Scope{TenantID: scope.TenantID, KnowledgeBaseID: scope.KnowledgeBaseID, DocumentID: ref.DocumentID}
-				if !seen[s] {
+				s := dependencies.Scope{TenantID: scope.TenantID, KnowledgeBaseID: ref.KnowledgeBaseID, DocumentID: ref.DocumentID}
+				// The native request remains the only answer candidate list. Dependency
+				// identity is an internal proof and uses the configured authority of the
+				// pinned parent, never the KB of a child that happened to refer to it.
+				if p.kbs[s.KnowledgeBaseID] && !seen[s] && len(refs) < 256 {
 					seen[s] = true
 					refs = append(refs, s)
 				}
 			}
-		}
-		if len(refs) > 256 {
-			return errors.New("dependency verification limit")
 		}
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	if len(refs) > 0 && p.sources == nil {
-		return nil, errors.New("dependency source authority unavailable")
-	}
 	for _, scope := range refs {
+		if p.sources == nil {
+			break
+		}
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+
 		v, e := p.sources.Refresh(ctx, provenance.Scope{TenantID: scope.TenantID, KnowledgeBaseID: scope.KnowledgeBaseID}, scope.DocumentID)
 		if e != nil || v.DocumentID != scope.DocumentID || v.ID == "" {
-			return nil, errors.New("dependency source verification failed")
+			// Do not turn an unavailable parent into permission, or drop an unrelated
+			// native hit. The final transaction rejects each dependent with a missing proof.
+			continue
 		}
 		verified[scope] = v.ID
 	}
@@ -203,8 +209,8 @@ func (p *Policy) ExcludedDocumentIDs(ctx context.Context, r contract.BeforeRetri
 				blocked[scope.DocumentID] = true
 			}
 			for _, ref := range a.Sources {
-				s := dependencies.Scope{TenantID: scope.TenantID, KnowledgeBaseID: scope.KnowledgeBaseID, DocumentID: ref.DocumentID}
-				if verified[s] != ref.VersionID {
+				s := dependencies.Scope{TenantID: scope.TenantID, KnowledgeBaseID: ref.KnowledgeBaseID, DocumentID: ref.DocumentID}
+				if actual, ok := verified[s]; !ok || actual != ref.VersionID {
 					blocked[scope.DocumentID] = true
 				}
 			}

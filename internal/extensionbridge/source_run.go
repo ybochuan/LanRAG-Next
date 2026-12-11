@@ -112,6 +112,9 @@ type sourceRunSnapshot struct {
 }
 
 type sourceRequest struct {
+	Related *relatedRequest       `json:"related,omitempty"`
+	Slice   *evidenceSliceRequest `json:"slice,omitempty"`
+
 	RequestID             string              `json:"request_id"`
 	Scope                 SourceScope         `json:"scope"`
 	OperationID           string              `json:"operation_id,omitempty"`
@@ -156,7 +159,7 @@ func sourceID(value string) bool {
 
 func sourceCall(ctx context.Context, path string, q sourceRequest, out any) error {
 	key := os.Getenv("AGENTRAG_MANAGEMENT_KEY")
-	if path == "/bridge/before-generate" {
+	if path == "/bridge/before-generate" || path == evidenceSlicePath {
 		key = hookCredential("AGENTRAG_BEFORE_GENERATE_KEY")
 	}
 	if len(key) < 32 || q.Scope.TenantID == 0 || !sourceID(q.Scope.KnowledgeBaseID) {
@@ -257,6 +260,7 @@ func BeginSourceRunForTargets(ctx context.Context, userID, sessionID, attemptID 
 	if len(kbs) != 1 {
 		if len(kbs) > 1 {
 			ctx = context.WithValue(ctx, correctionScopeUnsupportedKey{}, true)
+			ctx = withMultiKBEvidence(ctx, userID, sessionID, attemptID, targets)
 		}
 		return ctx, ErrUnattributed
 	}

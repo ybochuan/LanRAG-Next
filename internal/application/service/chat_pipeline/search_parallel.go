@@ -107,19 +107,7 @@ func (p *PluginSearchParallel) OnEvent(ctx context.Context,
 	// empty list is answered with deny_all. Expand a plain KB target into its
 	// documents here so the policy can subtract non-active ones instead of
 	// refusing the whole request.
-	candidates := chatManage.KnowledgeIDs
-	knowledgeBaseIDs := chatManage.KnowledgeBaseIDs
-	resolvedTags := hasResolvedTagTargets(chatManage.SearchTargets)
-	var scopeErr error
-	if len(candidates) == 0 || resolvedTags {
-		candidates, scopeErr = p.enumerateAuthorizedDocuments(ctx, chatManage)
-	}
-	if resolvedTags {
-		knowledgeBaseIDs = chatManage.SearchTargets.GetAllKnowledgeBaseIDs()
-	}
-	if len(candidates) > extensionbridge.MaxRetrieveDocuments {
-		scopeErr = extensionbridge.ErrRetrieveScopeTooLarge
-	}
+	knowledgeBaseIDs, candidates, scopeErr := p.bridgeRetrievalScope(ctx, chatManage)
 	if scopeErr != nil {
 		return &PluginError{Err: scopeErr, Description: "Unable to enumerate Bridge retrieval scope", ErrorType: "bridge_before_retrieve_failed"}
 	}
@@ -206,6 +194,30 @@ func (p *PluginSearchParallel) OnEvent(ctx context.Context,
 	chatManage.SearchResult = removeDuplicateResults(chatManage.SearchResult)
 	chatManage.SearchResult = filterBridgeResults(chatManage.SearchResult, decision.KnowledgeIDs, decision.ExcludedDocumentIDs)
 
+	// Recovery sees only successful native retrievals. Do not reinterpret a
+	// permission exclusion or an upstream failure as missing source material.
+	if m := answerEvidenceFrom(ctx); m != nil && len(errs) == 0 && len(decision.KnowledgeIDs) > 0 && (len(chunkCM.SearchResult)+len(entityCM.SearchResult) == 0 || len(chatManage.SearchResult) > 0) {
+		m.lateReverse = func(hits []string) extensionbridge.CorrectionEvidence {
+			return p.recoverApprovedSources(ctx, chatManage, hits, decision.KnowledgeIDs, decision.ExcludedDocumentIDs)
+		}
+		if kbs, miss := extensionbridge.CorrectionProbeLibraries(chatManage.SearchResult, chatManage.SearchTargets); miss {
+			m.lateReverse = nil
+			m.reverse = p.recoverApprovedSources(ctx, chatManage, kbs, decision.KnowledgeIDs, decision.ExcludedDocumentIDs)
+			if m.reverse.ProjectRequired {
+				m.status = "project_required"
+				return ErrNoVerifiedAnswer
+			}
+			if len(chatManage.SearchResult) == 0 && len(m.reverse.Rows) == 0 {
+				switch m.reverse.Status {
+				case "project_required":
+					m.status = "project_required"
+					return ErrNoVerifiedAnswer
+				case "unavailable", "partial":
+					return ErrNoVerifiedAnswer
+				}
+			}
+		}
+	}
 	for name, err := range errs {
 		logger.Warnf(ctx, "[SearchParallel] %s error: %v", name, err.Err)
 	}
@@ -218,6 +230,9 @@ func (p *PluginSearchParallel) OnEvent(ctx context.Context,
 		"error_count":    len(errs),
 	})
 
+	if m := answerEvidenceFrom(ctx); m != nil && len(m.reverse.Rows) > 0 {
+		return next()
+	}
 	if len(chatManage.SearchResult) == 0 && len(chatManage.CorrectionCandidates) == 0 {
 		if err, ok := errs["chunk_search"]; ok {
 			return err
@@ -226,6 +241,61 @@ func (p *PluginSearchParallel) OnEvent(ctx context.Context,
 	}
 
 	return next()
+}
+
+func (p *PluginSearchParallel) bridgeRetrievalScope(ctx context.Context, chatManage *types.ChatManage) ([]string, []string, error) {
+	candidates := chatManage.KnowledgeIDs
+	knowledgeBaseIDs := chatManage.KnowledgeBaseIDs
+	resolvedTags := hasResolvedTagTargets(chatManage.SearchTargets)
+	// A file mention is not a whole-KB mention. Native scope resolution already
+	// attached the owning KB/tenant to each authorized document. Borrow only
+	// that identity for M2 and retain exactly the selected, resolved IDs.
+	if !resolvedTags && len(knowledgeBaseIDs) == 0 && len(candidates) > 0 {
+		if len(candidates) > extensionbridge.MaxRetrieveDocuments {
+			return nil, nil, extensionbridge.ErrRetrieveScopeTooLarge
+		}
+		owner := map[string]string{}
+		for _, t := range chatManage.SearchTargets {
+			if t == nil || t.Type != types.SearchTargetTypeKnowledge || t.TenantID == 0 || t.TenantID != chatManage.TenantID || t.KnowledgeBaseID == "" || len(t.TagIDs) > 0 || len(t.ScopeTagIDs) > 0 {
+				continue
+			}
+			for _, d := range t.KnowledgeIDs {
+				if prev, ok := owner[d]; ok && prev != t.KnowledgeBaseID {
+					return nil, nil, errors.New("ambiguous authorized document scope")
+				}
+				owner[d] = t.KnowledgeBaseID
+			}
+		}
+		var kbs, docs []string
+		seenKB := map[string]bool{}
+		for _, d := range candidates {
+			k := owner[d]
+			if k == "" || d == "" {
+				continue
+			}
+			delete(owner, d)
+			docs = append(docs, d)
+			if !seenKB[k] {
+				kbs = append(kbs, k)
+				seenKB[k] = true
+			}
+		}
+		if len(docs) == 0 {
+			return nil, nil, errors.New("no authorized document IDs for the requested file scope")
+		}
+		return kbs, docs, nil
+	}
+	var scopeErr error
+	if len(candidates) == 0 || resolvedTags {
+		candidates, scopeErr = p.enumerateAuthorizedDocuments(ctx, chatManage)
+	}
+	if resolvedTags {
+		knowledgeBaseIDs = chatManage.SearchTargets.GetAllKnowledgeBaseIDs()
+	}
+	if len(candidates) > extensionbridge.MaxRetrieveDocuments {
+		scopeErr = extensionbridge.ErrRetrieveScopeTooLarge
+	}
+	return knowledgeBaseIDs, candidates, scopeErr
 }
 
 func hasResolvedTagTargets(targets types.SearchTargets) bool {

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"github.com/Tencent/WeKnora/internal/extensionbridge"
 	"html"
+	"slices"
 	"strings"
 
 	"github.com/Tencent/WeKnora/internal/reranking"
@@ -17,6 +18,8 @@ import (
 // PluginIntoChatMessage handles the transformation of search results into chat messages
 type PluginIntoChatMessage struct {
 	messageService interfaces.MessageService
+	checkSlice     sliceChecker
+	relatedReader  extensionbridge.RelatedBodyReader
 	// kbService reads retrieved images for a vision chat model. Nil leaves
 	// the model with their captions.
 	kbService interfaces.KnowledgeBaseService
@@ -24,9 +27,19 @@ type PluginIntoChatMessage struct {
 
 // NewPluginIntoChatMessage creates and registers a new PluginIntoChatMessage instance
 func NewPluginIntoChatMessage(
-	eventManager *EventManager, messageService interfaces.MessageService, kbService interfaces.KnowledgeBaseService,
+	eventManager *EventManager, messageService interfaces.MessageService, kbService interfaces.KnowledgeBaseService, chunks interfaces.ChunkRepository, docs interfaces.KnowledgeRepository,
 ) *PluginIntoChatMessage {
-	res := &PluginIntoChatMessage{messageService: messageService, kbService: kbService}
+	p := NewPluginIntoChatMessageWithChecker(eventManager, messageService, kbService, extensionbridge.CheckEvidenceSlice)
+	if chunks != nil && docs != nil {
+		p.relatedReader = extensionbridge.NewRelatedBodyReader(chunks, docs.GetKnowledgeByID)
+	}
+	return p
+}
+
+// NewPluginIntoChatMessageWithChecker accepts a trusted dependency at construction.
+// The application registers NewPluginIntoChatMessage with the fixed Host bridge.
+func NewPluginIntoChatMessageWithChecker(eventManager *EventManager, messageService interfaces.MessageService, kbService interfaces.KnowledgeBaseService, check sliceChecker) *PluginIntoChatMessage {
+	res := &PluginIntoChatMessage{messageService: messageService, kbService: kbService, checkSlice: check}
 	eventManager.Register(res)
 	return res
 }
@@ -40,14 +53,58 @@ func (p *PluginIntoChatMessage) ActivationEvents() []types.EventType {
 func (p *PluginIntoChatMessage) OnEvent(ctx context.Context,
 	eventType types.EventType, chatManage *types.ChatManage, next func() *PluginError,
 ) *PluginError {
-	if err := guardPromptResults(ctx, chatManage); err != nil {
-		return &PluginError{Err: err, Description: "Extension Bridge prompt policy failed", ErrorType: "bridge_prompt_policy_failed"}
+	if extensionbridge.MultiKBEvidenceEnabled(ctx) && !chatManage.NeedsRetrieval() {
+		// A no-search intent is ordinary chat; never inherit stale retrieval rows.
+		chatManage.MergeResult = nil
+		chatManage.RenderedContexts = ""
+		chatManage.ContextImages = nil
+		chatManage.ContextImageChunkIDs = nil
+	} else if extensionbridge.MultiKBEvidenceEnabled(ctx) {
+		m := answerEvidenceFrom(ctx)
+		if m == nil || p.checkSlice == nil {
+			return ErrNoVerifiedAnswer
+		}
+		rev := m.reverse
+		if rev.ProjectRequired {
+			m.status = "project_required"
+			chatManage.MergeResult = nil
+			chatManage.SearchResult = nil
+			chatManage.RerankResult = nil
+			return ErrNoVerifiedAnswer
+		}
+		if len(rev.ProjectKBs) > 0 {
+			chatManage.MergeResult = slices.DeleteFunc(chatManage.MergeResult, func(r *types.SearchResult) bool {
+				return r != nil && slices.Contains(rev.ProjectKBs, r.KnowledgeBaseID)
+			})
+		}
+		chatManage.MergeResult = append(chatManage.MergeResult, rev.Rows...)
+		if len(chatManage.MergeResult) == 0 {
+			if rev.ProjectRequired {
+				m.status = "project_required"
+				return ErrNoVerifiedAnswer
+			}
+			return ErrSearchNothing
+		}
+		if err := m.filter(ctx, chatManage, rev.FinalChecker(p.checkSlice)); err != nil {
+			return ErrNoVerifiedAnswer
+		}
+		if rev.Partial || rev.ProjectRequired {
+			m.status = "partial_sources"
+		}
+		m.attachments(ctx, chatManage)
+		if err := m.related(ctx, chatManage, p.relatedReader, extensionbridge.ExploreCurrentRelations); err != nil {
+			return ErrNoVerifiedAnswer
+		}
+	} else {
+		if err := guardPromptResults(ctx, chatManage); err != nil {
+			return &PluginError{Err: err, Description: "Extension Bridge prompt policy failed", ErrorType: "bridge_prompt_policy_failed"}
+		}
+		attachmentKBs := chatManage.KnowledgeBaseIDs
+		if len(attachmentKBs) == 0 {
+			attachmentKBs = chatManage.SearchTargets.GetAllKnowledgeBaseIDs()
+		}
+		extensionbridge.EnrichAttachmentResults(ctx, chatManage.TenantID, attachmentKBs, chatManage.MergeResult)
 	}
-	attachmentKBs := chatManage.KnowledgeBaseIDs
-	if len(attachmentKBs) == 0 {
-		attachmentKBs = chatManage.SearchTargets.GetAllKnowledgeBaseIDs()
-	}
-	extensionbridge.EnrichAttachmentResults(ctx, chatManage.TenantID, attachmentKBs, chatManage.MergeResult)
 	pipelineInfo(ctx, "IntoChatMessage", "input", map[string]interface{}{
 		"session_id":       chatManage.SessionID,
 		"merge_result_cnt": len(chatManage.MergeResult),
@@ -225,7 +282,11 @@ func (p *PluginIntoChatMessage) OnEvent(ctx context.Context,
 		"chat_model_supports_vision": chatManage.ChatModelSupportsVision,
 	})
 
-	p.persistRenderedContent(ctx, chatManage)
+	if m := answerEvidenceFrom(ctx); m != nil && m.status != "" {
+		m.promptBinding = answerBinding(chatManage)
+	} else if !extensionbridge.MultiKBEvidenceEnabled(ctx) {
+		p.persistRenderedContent(ctx, chatManage)
+	}
 	return next()
 }
 

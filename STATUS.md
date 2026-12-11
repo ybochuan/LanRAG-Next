@@ -2,12 +2,13 @@
 
 本文件由 extensions/scripts/status_doc.py 生成，请勿手工编辑。
 任务与验收事实仍以 TASK_BACKLOG.md 和 docs/evidence/ 为准；本文件只汇总当前条目状态。
-生成来源：TASK_BACKLOG.md（共 177 个去重条目）。校验命令：python extensions/scripts/status_doc.py --check。
+生成来源：TASK_BACKLOG.md（共 178 个去重条目）。校验命令：python extensions/scripts/status_doc.py --check。
 
 ## Windows Lite 晚间补丁与验收（2026-12-11）
 
 | ID | 状态 | 能力／期望结果 | 验证日期 | 证据 |
 |---|---|---|---|---|
+| WLE-MULTIKB | Windows 便携候选整链 17/17 通过 | 原生全局检索、按库核对、主制度绑定附件、跨库正式关联、从已审定勘误反查 | 2026-12-12 | [windows-global-qa-acceptance-2026-12-12.md](docs/evidence/windows-global-qa-acceptance-2026-12-12.md)<br>[windows-lite-multikb-evidence-2026-12-11.md](docs/evidence/windows-lite-multikb-evidence-2026-12-11.md) |
 | WLE-HOST | 真实 Windows Core 对照已测 | 前四份 Host 补丁对照仅多第 5 份的候选，隔离 Shared SQLite，万文档目录 | 2026-12-11 | [windows-evening-patches-2026-12-11.md](docs/evidence/windows-evening-patches-2026-12-11.md)<br>[windows-real-core-host-reconciliation-2026-12-11.md](docs/evidence/windows-real-core-host-reconciliation-2026-12-11.md) |
 | WLE-PREFS | Windows 路径断言基线已复现 | 同一 Windows 环境对照四项 prefs_test.go | 2026-12-11 | [windows-real-core-host-reconciliation-2026-12-11.md](docs/evidence/windows-real-core-host-reconciliation-2026-12-11.md) |
 | WLE-REVIEW | 正式铃铛与合成 Shared 重启验证通过 | 原生铃铛、Shared 到期通知与重启去重 | 2026-12-11 | [windows-lite-inplace-upgrade-2026-12-11.md](docs/evidence/windows-lite-inplace-upgrade-2026-12-11.md) |

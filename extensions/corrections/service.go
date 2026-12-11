@@ -244,6 +244,41 @@ func EvidenceTx(ctx context.Context, tx *sql.Tx, s Scope, now time.Time, run, st
 	if err != nil {
 		return nil, false, err
 	}
+	matches, unresolved := selectApplicableEntries(rows, terms, question)
+	// Preserve the single-library sealed-run selection contract.
+	return matches, unresolved && len(matches) == 0, nil
+}
+
+// SlicePin describes a native field already checked against the stored current root.
+type SlicePin struct {
+	DocumentID string `json:"document_id"`
+	VersionID  string `json:"version_id"`
+	ChunkID    string `json:"chunk_id"`
+}
+
+func SliceEvidenceTx(ctx context.Context, tx *sql.Tx, s Scope, now time.Time, pins []SlicePin, query, question string) ([]Entry, bool, error) {
+	terms := searchTerms(query)
+	if len(pins) == 0 || len(pins) > 64 || len(terms) == 0 {
+		return nil, false, ErrInvalid
+	}
+	data, err := json.Marshal(pins)
+	if err != nil {
+		return nil, false, err
+	}
+	rows, err := readTx(ctx, tx, s, now, activeOnly+` AND EXISTS(SELECT 1 FROM json_each(?) pin WHERE json_extract(pin.value,'$.document_id')=p.document_id AND json_extract(pin.value,'$.version_id')=p.version_id AND json_extract(pin.value,'$.chunk_id')=p.chunk_id)`, string(data))
+	if err != nil {
+		return nil, false, err
+	}
+	matches, unresolved := selectApplicableEntries(rows, terms, question)
+	// A slice has one verdict. Until it carries per-chunk applicability, a
+	// relevant unresolved condition cannot be overridden by a general match.
+	if unresolved {
+		return nil, true, nil
+	}
+	return matches, false, nil
+}
+
+func selectApplicableEntries(rows []Entry, terms map[string]bool, question string) ([]Entry, bool) {
 	var out []Entry
 	needsProject := false
 	for _, e := range rows {
@@ -256,7 +291,7 @@ func EvidenceTx(ctx context.Context, tx *sql.Tx, s Scope, now time.Time, run, st
 		}
 		out = append(out, e)
 	}
-	return out, needsProject && len(out) == 0, nil
+	return out, needsProject
 }
 
 func normalizeProject(value string) string {

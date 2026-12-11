@@ -3,6 +3,7 @@ package chatpipeline
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/Tencent/WeKnora/internal/reranking"
 	"github.com/Tencent/WeKnora/internal/tracing/langfuse"
@@ -158,7 +159,36 @@ func (p *PluginRerank) OnEvent(ctx context.Context,
 			"threshold":    diag.EffectiveThreshold,
 		})
 		if len(chatManage.CorrectionCandidates) == 0 {
-			return ErrSearchNothing
+			m := answerEvidenceFrom(ctx)
+			if m == nil {
+				return ErrSearchNothing
+			}
+			if m.lateReverse != nil {
+				var hits []string
+				for _, r := range chatManage.SearchResult {
+					if r != nil && !slices.Contains(hits, r.KnowledgeBaseID) {
+						hits = append(hits, r.KnowledgeBaseID)
+					}
+				}
+				if len(hits) > 0 {
+					m.reverse = m.lateReverse(hits)
+				}
+				m.lateReverse = nil
+			}
+			if m.reverse.ProjectRequired {
+				m.status = "project_required"
+				return ErrNoVerifiedAnswer
+			}
+			if len(m.reverse.Rows) == 0 {
+				switch m.reverse.Status {
+				case "project_required":
+					m.status = "project_required"
+					return ErrNoVerifiedAnswer
+				case "partial", "unavailable":
+					return ErrNoVerifiedAnswer
+				}
+				return ErrSearchNothing
+			}
 		}
 		// Reviewed reverse hits enter the merge independently. Keep ranked-out
 		// ordinary hits out of the merge fallback.

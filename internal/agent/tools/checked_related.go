@@ -1,0 +1,79 @@
+package tools
+
+import (
+	"context"
+	"encoding/json"
+	"github.com/Tencent/WeKnora/internal/extensionbridge"
+	"github.com/Tencent/WeKnora/internal/types"
+	"strings"
+)
+
+func (t *SearchKnowledgeTool) addCheckedRelated(ctx context.Context, out *CheckedKnowledge, scope types.SearchTargets, query, question string) {
+	if out == nil || len(out.Refs) == 0 {
+		return
+	}
+	var anchors []extensionbridge.RelatedAnchor
+	for _, r := range out.Refs {
+		if v := r.Metadata["source_version_id"]; v != "" {
+			anchors = append(anchors, extensionbridge.RelatedAnchor{KnowledgeBaseID: r.KnowledgeBaseID, DocumentID: r.KnowledgeID, VersionID: v})
+		}
+	}
+	read := func(ctx context.Context, tenant uint64, kb, doc string) ([]*types.SearchResult, bool, error) {
+		if t.chunkService == nil || t.knowledgeService == nil {
+			return nil, false, extensionbridge.ErrUnattributed
+		}
+		body := extensionbridge.NewRelatedBodyReader(t.chunkService.GetRepository(), func(ctx context.Context, _ uint64, id string) (*types.Knowledge, error) {
+			return authorizeKnowledgeInSearchTargets(ctx, scope, id, t.knowledgeService)
+		})
+		if body == nil {
+			return nil, false, extensionbridge.ErrUnattributed
+		}
+		return body(ctx, tenant, kb, doc)
+	}
+	x := extensionbridge.ExploreCurrentRelations(ctx, anchors, query, question, read)
+	applyCheckedRelated(out, x)
+}
+func applyCheckedRelated(out *CheckedKnowledge, x extensionbridge.RelatedExpansion) {
+	out.RelatedStatus = x.Status
+	if x.ProjectRequired {
+		out.Status = "project_required"
+		out.Refs = nil
+		out.Policy = ""
+		out.Correction = ""
+		out.Result = &types.ToolResult{Success: true, Output: "[]", Data: map[string]any{"display_type": "search_results", "count": 0, "results": []map[string]any{}}}
+		return
+	}
+	ss, skipped := extensionbridge.AcceptedRelatedSources(out.Refs, x)
+	if len(ss) > 0 {
+		rows, ok := out.Result.Data["results"].([]map[string]any)
+		if !ok {
+			out.Status = "partial_sources"
+			return
+		}
+		out.Policy = strings.TrimSpace(out.Policy + "\n" + extensionbridge.RelatedEvidencePolicy)
+		for _, s := range ss {
+			for _, p := range []string{s.Check.AnnotationPolicy, s.Check.DeadlinePolicy} {
+				if p != "" {
+					out.Policy += "\n" + p
+				}
+			}
+			if s.Check.CorrectionContent != "" {
+				out.Correction = strings.TrimSpace(out.Correction + "\n" + s.Check.CorrectionContent)
+			}
+			if s.Check.Status == "applied" && out.Status == "checked_no_match" {
+				out.Status = "applied"
+			}
+			for _, r := range s.Rows {
+				out.Refs = append(out.Refs, r)
+				rows = append(rows, map[string]any{"result_index": len(rows) + 1, "chunk_id": r.ID, "knowledge_id": r.KnowledgeID, "knowledge_base_id": r.KnowledgeBaseID, "knowledge_title": r.KnowledgeTitle, "content": r.Content, "chunk_type": r.ChunkType, "source_kind": s.Kind})
+			}
+		}
+		b, _ := json.Marshal(rows)
+		out.Result.Output = string(b)
+		out.Result.Data["results"] = rows
+		out.Result.Data["count"] = len(rows)
+	}
+	if skipped || x.Status == "unavailable" || x.Status == "partial" {
+		out.Status = "partial_sources"
+	}
+}

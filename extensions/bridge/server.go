@@ -38,6 +38,9 @@ func NewServer() *http.Server {
 // NewServerWithServices configures typed hooks without implying full readiness.
 func NewServerWithServices(services Services) *http.Server {
 	mux := http.NewServeMux()
+	if services.AfterRetrieve != nil {
+		mux.HandleFunc("POST /bridge/bound-attachment-cards", requireVersion(services.AfterRetrieve.serveBoundCards))
+	}
 	if services.MCP != nil {
 		mux.Handle("/mcp", services.MCP)
 	}

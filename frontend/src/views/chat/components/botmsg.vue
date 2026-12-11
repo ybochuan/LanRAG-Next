@@ -1,7 +1,9 @@
 <template>
     <div class="bot_msg" :class="{ 'is-embedded': embeddedMode }">
         <div style="display: flex;flex-direction: column; gap:8px">
-            <t-alert v-if="session.correction_check === 'unavailable'" theme="warning" class="correction-notice"
+            <t-alert v-if="session.correction_check === 'partial_sources'" theme="warning" class="correction-notice"
+                :message="$t('chat.correctionCheckPartialSources')" />
+            <t-alert v-else-if="session.correction_check === 'unavailable'" theme="warning" class="correction-notice"
                 :message="$t('chat.correctionCheckUnavailable')" />
             <t-alert v-else-if="session.correction_check === 'unsupported_scope'" theme="warning" class="correction-notice"
                 :message="$t('chat.correctionCheckUnsupportedScope')" />

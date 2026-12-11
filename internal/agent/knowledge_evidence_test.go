@@ -48,6 +48,8 @@ func TestKnowledgeEvidenceRoutesBeforeFirstAnswer(t *testing.T) {
 		{name: "greeting with KB selected", query: "您好！", selected: true},
 		{name: "existing authorized archive route", query: "仅查阅已经失效的历史条款，提醒我它是否仍有效。", selected: true, archive: true},
 		{name: "archive route unavailable", query: "仅查阅已经失效的历史条款，提醒我它是否仍有效。", selected: true, search: "仅查阅已经失效的历史条款，提醒我它是否仍有效。"},
+		{name: "explicit archive over multiple KBs keeps existing authorized route", query: "find archived records", selected: true, multiKB: true, archive: true},
+		{name: "explicit archive unavailable does not use current global records", query: "find archived records", selected: true, multiKB: true},
 		{name: "general chat without selection", query: "What is a reimbursement policy?"},
 		{name: "follow-up without verified cue", query: "那从哪天算？"},
 		{name: "follow-up with explicit scope but no verified cue", query: "那从哪天算？", selected: true, search: "那从哪天算？"},
@@ -87,8 +89,12 @@ func TestKnowledgeEvidenceRoutesBeforeFirstAnswer(t *testing.T) {
 				url := "http://127.0.0.1:8090/mcp"
 				service := &types.MCPService{ID: "archive", Enabled: true, TenantID: 7, URL: &url,
 					TransportType: types.MCPTransportHTTPStreamable, Headers: types.MCPHeaders{"Authorization": "Bearer " + key}}
+				kb := "kb"
+				if tc.multiKB {
+					kb = "first"
+				}
 				scoped := agenttools.RelatedMCPServiceScope(service, types.SearchTargets{
-					{Type: types.SearchTargetTypeKnowledge, KnowledgeBaseID: "kb", TenantID: 7, KnowledgeIDs: []string{"doc"}},
+					{Type: types.SearchTargetTypeKnowledge, KnowledgeBaseID: kb, TenantID: 7, KnowledgeIDs: []string{"doc"}},
 				})
 				_, err := agenttools.RegisterMCPTools(ctx, e.toolRegistry, []*types.MCPService{scoped}, nil, nil, 0, nil, nil)
 				require.NoError(t, err)
@@ -99,10 +105,14 @@ func TestKnowledgeEvidenceRoutesBeforeFirstAnswer(t *testing.T) {
 			_, err := e.executeLoop(ctx, state, tc.query, messages, e.buildToolsForLLM(), "session", "message")
 			require.NoError(t, err)
 			require.Equal(t, 1, completions)
-			if tc.multiKB {
+			if tc.multiKB && !tc.archive {
 				require.Empty(t, search.queries)
 				require.Zero(t, model.callCount)
-				require.Equal(t, "unsupported_scope", correctionCheck)
+				if requestsArchiveSearch(tc.query) {
+					require.Equal(t, "archive_unavailable", correctionCheck)
+				} else {
+					require.Equal(t, "no_confirmed_sources", correctionCheck)
+				}
 				return
 			}
 			if tc.search == "" {

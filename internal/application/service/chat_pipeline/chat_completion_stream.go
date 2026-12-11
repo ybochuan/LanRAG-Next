@@ -56,6 +56,9 @@ func (p *PluginChatCompletionStream) ActivationEvents() []types.EventType {
 func (p *PluginChatCompletionStream) OnEvent(ctx context.Context,
 	eventType types.EventType, chatManage *types.ChatManage, next func() *PluginError,
 ) *PluginError {
+	if !canGenerateEvidenceAnswer(ctx, chatManage) {
+		return ErrNoVerifiedAnswer
+	}
 	pipelineInfo(ctx, "Stream", "input", map[string]interface{}{
 		"session_id":     chatManage.SessionID,
 		"user_question":  chatManage.UserContent,
@@ -103,8 +106,14 @@ func (p *PluginChatCompletionStream) OnEvent(ctx context.Context,
 		ctx = extensionbridge.WithCorrectionQuery(ctx, correctionQuery(chatManage), chatManage.Query)
 	}
 	ctx = extensionbridge.WithCorrectionSourceHandles(ctx, modelContext.ChunkHandle)
-	inputs, complete := sourceInputsForModel(ctx, chatManage)
-	ctx, chatMessages, sourceCall, err := extensionbridge.BeginGuidedSourceCall(ctx, chatMessages, opt, inputs, complete)
+	var sourceCall *extensionbridge.SourceCall
+	m := answerEvidenceFrom(ctx)
+	if extensionbridge.MultiKBEvidenceEnabled(ctx) {
+		chatMessages = m.addGuidance(chatMessages, modelContext.ChunkHandle)
+	} else {
+		inputs, complete := sourceInputsForModel(ctx, chatManage)
+		ctx, chatMessages, sourceCall, err = extensionbridge.BeginGuidedSourceCall(ctx, chatMessages, opt, inputs, complete)
+	}
 	if err != nil {
 		finishSourceModelRun(ctx, nil, false)
 		return ErrModelCall.WithError(err)
@@ -127,7 +136,11 @@ func (p *PluginChatCompletionStream) OnEvent(ctx context.Context,
 		return ErrModelCall.WithError(errors.New("chat stream returned nil channel"))
 	}
 
-	if _, tracked := extensionbridge.SourceRunFromContext(ctx); tracked && len(chatManage.MergeResult) > 0 {
+	checkStatus := sourceCall.CorrectionCheck()
+	if m != nil {
+		checkStatus = m.status
+	}
+	if _, tracked := extensionbridge.SourceRunFromContext(ctx); (tracked || (m != nil && m.status != "")) && len(chatManage.MergeResult) > 0 {
 		attachCorrectionReferences(chatManage.MergeResult, sourceCall.CorrectionItems())
 		_ = eventBus.Emit(ctx, types.Event{
 			ID: uuid.NewString(), Type: types.EventType(event.EventAgentReferences), SessionID: chatManage.SessionID,
@@ -298,7 +311,7 @@ func (p *PluginChatCompletionStream) OnEvent(ctx context.Context,
 							Content:         response.Content,
 							Done:            response.Done,
 							Truncated:       truncated,
-							CorrectionCheck: sourceCall.CorrectionCheck(),
+							CorrectionCheck: checkStatus,
 						},
 					})
 				}

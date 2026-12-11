@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -109,6 +110,7 @@ type searchResultWithMeta struct {
 // SearchKnowledgeTool searches chunk-indexed knowledge bases in semantic,
 // keyword or hybrid mode and returns reranked, de-duplicated chunks.
 type SearchKnowledgeTool struct {
+	recovery func(context.Context, types.SearchTargets, []*types.KnowledgeBase, []string, string, string) extensionbridge.CorrectionEvidence
 	BaseTool
 	knowledgeBaseService interfaces.KnowledgeBaseService
 	knowledgeService     interfaces.KnowledgeService
@@ -269,6 +271,7 @@ func (t *SearchKnowledgeTool) Execute(ctx context.Context, args json.RawMessage)
 		return &types.ToolResult{Success: false, Output: msg, Error: msg}, nil
 	}
 
+	rawHadHits := len(allResults) > 0
 	allResults, err = filterGovernedSearchResults(ctx, searchTargets, t.knowledgeService, allResults)
 	if err != nil {
 		return blockedKnowledgeResult(err)
@@ -317,6 +320,62 @@ func (t *SearchKnowledgeTool) Execute(ctx context.Context, args json.RawMessage)
 		// A kept image whose caption hit made the list is a copy of it; the
 		// caption hit stays and takes the image along.
 		final = t.deduplicateResults(append(final, keptOutside...))
+	}
+
+	if checkedReq, checking := ctx.Value(checkedSearchKey{}).(*checkedSearchRequest); checking {
+		// Apply the same native tool output budget before checking the rows
+		// that will actually be offered to this turn.
+		var reverse extensionbridge.CorrectionEvidence
+		if extensionbridge.MultiKBEvidenceEnabled(ctx) && searchCalls > 0 && len(searchFailures) == 0 && (len(allResults) > 0 || !rawHadHits) && t.patternFilter == nil {
+			var native []*types.SearchResult
+			for _, r := range final {
+				if r != nil {
+					native = append(native, r.SearchResult)
+				}
+			}
+			hits, miss := extensionbridge.CorrectionProbeLibraries(native, searchTargets)
+			if miss {
+				if len(final) == 0 && len(deduplicated) > 0 {
+					for _, r := range deduplicated {
+						if r != nil && !slices.Contains(hits, r.KnowledgeBaseID) {
+							hits = append(hits, r.KnowledgeBaseID)
+						}
+					}
+				}
+				load := t.recovery
+				if load == nil {
+					load = t.recoverCheckedSources
+				}
+				reverse = load(ctx, searchTargets, kbList, hits, query, checkedReq.question)
+				if reverse.ProjectRequired {
+					checkedReq.answer = checkedKnowledgeResults(ctx, nil, query, checkedReq.question, checkedReq.check, false)
+					checkedReq.answer.Status = "project_required"
+					return checkedReq.answer.Result, nil
+				}
+				final = slices.DeleteFunc(final, func(r *searchResultWithMeta) bool {
+					return r != nil && slices.Contains(reverse.ProjectKBs, r.KnowledgeBaseID)
+				})
+				// Derived summaries are not original evidence. Reserve room for exact
+				// pinned original text rather than let a full summary page hide it.
+				if n := min(limit, len(reverse.Rows)); n > 0 && len(final) > limit-n {
+					final = final[:limit-n]
+				}
+				for _, r := range reverse.Rows {
+					if len(final) >= limit {
+						break
+					}
+					final = append(final, &searchResultWithMeta{SearchResult: r, SourceQuery: query, QueryType: "correction", KnowledgeBaseID: r.KnowledgeBaseID, KnowledgeBaseType: types.KnowledgeBaseTypeDocument})
+				}
+			}
+		}
+		_, omitted := t.formatWithinBudget(ctx, final, kbIDs, query, mode)
+		checkedReq.answer = checkedKnowledgeResults(ctx, final[:len(final)-omitted], query, checkedReq.question, reverse.FinalChecker(checkedReq.check), len(searchFailures) > 0 || reverse.Partial || reverse.Status == "unavailable")
+
+		checkedReq.answer.AttachmentStates = attachCheckedDownloads(ctx, checkedReq.answer.Refs, searchTargets, extensionbridge.EnrichBoundAnswerAttachments)
+		if checkedReq.exploreRelated {
+			t.addCheckedRelated(ctx, checkedReq.answer, searchTargets, query, checkedReq.question)
+		}
+		return checkedReq.answer.Result, nil
 	}
 
 	// Enrich image info for search results (lazy-loaded from child image chunks)
