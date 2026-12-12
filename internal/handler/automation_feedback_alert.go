@@ -52,7 +52,7 @@ func (h *AutomationHandler) NotifyFeedbackAlert(c *gin.Context) {
 	if name == "" {
 		name = kb.ID
 	}
-	h.notifications.Notify(ctx, &types.Notification{
+	if err := h.notifications.NotifyFeedbackOnce(ctx, kb.ID, &types.Notification{
 		TenantID:   req.TenantID,
 		UserID:     kb.CreatorID,
 		Kind:       "feedback.review_pending",
@@ -61,6 +61,9 @@ func (h *AutomationHandler) NotifyFeedbackAlert(c *gin.Context) {
 		Link:       "/platform/documents?view=feedback-materials&feedbackTab=review&kb=" + url.QueryEscape(kb.ID),
 		SourceType: "feedback_alert",
 		SourceID:   req.FeedbackID,
-	})
+	}); err != nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"success": false, "error": "notification_unavailable"})
+		return
+	}
 	c.JSON(http.StatusOK, gin.H{"success": true})
 }

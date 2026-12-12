@@ -73,7 +73,7 @@ export interface BusinessRecord {
   annotation_checks?: AnnotationCheck[]
   evidence_required?: boolean
 }
-export interface BusinessResult { id: string; revision: number; status: string; target_document_id?: string }
+export interface BusinessResult { review_knowledge_base_id?: string; id: string; revision: number; status: string; target_document_id?: string }
 export interface BusinessBody { operation_id: string; expected_revision: number; business: { id?: string; payload: BusinessPayload } }
 export interface RelatedDocument { knowledge_base_id: string; document_id: string; edge_type: string; direction: string; confidence: number; relation_id?: string }
 interface Envelope<T> { success: boolean; data: T; error?: { code?: string } }
@@ -260,7 +260,20 @@ export const write = async (kb: string, action: BusinessAction | FamilyAction, b
 }
 export type AnswerFeedbackRating = 'like' | 'dislike' | 'supplement' | 'correction'
 export type AnswerFeedbackReason = 'inaccurate' | 'incomplete' | 'missing_sources' | 'other'
+// Display metadata only. Core must recheck the opaque handle at preview and submission.
+export interface FeedbackCitationChoice {
+  selection_handle: string
+  reference_index: number
+  knowledge_base_name: string
+  document_title: string
+  location_label?: string
+  version_label?: string
+  submission_state?: 'submitted'
+}
 export interface AnswerFeedbackSnapshot {
+  citation_choices_unavailable?: boolean
+  citation_choices?: FeedbackCitationChoice[]
+  selected_citation?: FeedbackCitationChoice & { excerpt: string }
   question?: string
   answer_excerpt?: string
   question_truncated?: boolean
@@ -269,6 +282,7 @@ export interface AnswerFeedbackSnapshot {
   snapshot_digest?: string
 }
 export interface AnswerFeedbackContext extends AnswerFeedbackSnapshot {
+  citation_scoped?: boolean
   rating: AnswerFeedbackRating | 'incorrect' | 'suggestion' | 'helpful'
   suggested_revision?: string
 }
@@ -279,6 +293,7 @@ export interface FeedbackCitationChunk extends ClauseAnchor {
   chunk_index: number
 }
 export interface AnswerFeedbackPayload {
+  selection_handle?: string
   operation_id: string
   rating: AnswerFeedbackRating
   text?: string
@@ -288,8 +303,8 @@ export interface AnswerFeedbackPayload {
 const feedbackInboxPath = '/api/v1/messages/feedback'
 const answerFeedbackPath = (sessionId: string, messageId: string) =>
   `/api/v1/messages/${encodeURIComponent(sessionId)}/${encodeURIComponent(messageId)}/feedback`
-export const previewAnswerFeedback = (sessionId: string, messageId: string) =>
-  unwrap<AnswerFeedbackSnapshot>(get(answerFeedbackPath(sessionId, messageId)))
+export const previewAnswerFeedback = (sessionId: string, messageId: string, selection?: string) =>
+  unwrap<AnswerFeedbackSnapshot>(get(answerFeedbackPath(sessionId, messageId) + (selection ? '?' + new URLSearchParams({selection_handle: selection}) : '')))
 export const captureAnswerFeedback = (sessionId: string, messageId: string, payload: AnswerFeedbackPayload) =>
   unwrap<BusinessResult>(post(answerFeedbackPath(sessionId, messageId), payload))
 export const listUnscopedFeedback = (page = 1, id = '', state = '') =>

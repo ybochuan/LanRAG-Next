@@ -41,6 +41,7 @@ type QAFeedbackHandler struct {
 	messages       qaFeedbackMessages
 	knowledgeBases middleware.KBLookup
 	knowledge      qaFeedbackKnowledge
+	chunks         qaFeedbackChunks
 	manage         func(context.Context, extensionbridge.ManagementRequest) (json.RawMessage, error)
 }
 
@@ -50,11 +51,12 @@ func NewQAFeedbackHandler(sessions qaFeedbackSessions, messages qaFeedbackMessag
 }
 
 type qaFeedbackSubmission struct {
-	OperationID    string `json:"operation_id"`
-	Rating         string `json:"rating"`
-	Text           string `json:"text"`
-	Reason         string `json:"reason"`
-	SnapshotDigest string `json:"snapshot_digest"`
+	SelectionHandle string `json:"selection_handle,omitempty"`
+	OperationID     string `json:"operation_id"`
+	Rating          string `json:"rating"`
+	Text            string `json:"text"`
+	Reason          string `json:"reason"`
+	SnapshotDigest  string `json:"snapshot_digest"`
 }
 
 type qaFeedbackReview struct {
@@ -112,6 +114,18 @@ func (h *QAFeedbackHandler) OwnerFeedback(c *gin.Context) {
 		lifecycleError(c, http.StatusNotFound)
 		return
 	}
+	target, asked := c.GetQuery("selection_handle")
+	if asked && (c.Request.Method != http.MethodGet || len(c.QueryArray("selection_handle")) != 1 || !validCitationHandle(target)) {
+		lifecycleError(c, http.StatusBadRequest)
+		return
+	}
+	if in.SelectionHandle != "" {
+		target = in.SelectionHandle
+	}
+	if target != "" {
+		h.selectedFeedback(c, ctx, caller, message, target, in)
+		return
+	}
 	snapshot, kbID, citationIDs, err := h.feedbackSnapshot(ctx, caller.TenantID, message)
 	if err != nil {
 		lifecycleError(c, http.StatusServiceUnavailable)
@@ -119,10 +133,17 @@ func (h *QAFeedbackHandler) OwnerFeedback(c *gin.Context) {
 	}
 	digest := qaFeedbackSnapshotDigest(caller.TenantID, sessionID, messageID, kbID, citationIDs, snapshot)
 	if c.Request.Method == http.MethodGet {
+		choices, errChoices := h.citationCandidates(ctx, caller, message, "")
+		public := make([]feedbackChoice, 0, len(choices))
+		for _, v := range choices {
+			public = append(public, v.choice)
+		}
 		c.JSON(http.StatusOK, gin.H{"success": true, "data": struct {
+			CitationChoices            []feedbackChoice `json:"citation_choices,omitempty"`
+			CitationChoicesUnavailable bool             `json:"citation_choices_unavailable,omitempty"`
 			qaFeedbackSnapshot
 			SnapshotDigest string `json:"snapshot_digest"`
-		}{qaFeedbackSnapshot: snapshot, SnapshotDigest: digest}})
+		}{qaFeedbackSnapshot: snapshot, SnapshotDigest: digest, CitationChoices: public, CitationChoicesUnavailable: errChoices != nil}})
 		return
 	}
 	if in.SnapshotDigest != digest {
@@ -214,6 +235,9 @@ func qaFeedbackCaller(c *gin.Context, required types.TenantRole) (types.Caller, 
 }
 
 func (in qaFeedbackSubmission) valid() bool {
+	if in.SelectionHandle != "" && (!validCitationHandle(in.SelectionHandle) || in.Rating != "correction" || strings.TrimSpace(in.Text) == "" || in.Reason != "") {
+		return false
+	}
 	if !qaFeedbackID(in.OperationID) || len(in.Text) > qaFeedbackMaxText || strings.ContainsRune(in.Text, 0) ||
 		(in.SnapshotDigest != "" && !qaFeedbackID(in.SnapshotDigest)) {
 		return false

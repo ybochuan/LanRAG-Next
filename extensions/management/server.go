@@ -166,14 +166,14 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 400, "invalid_request")
 		return
 	}
-	feedbackAction := req.Action == "qa_feedback_submit" || req.Action == "qa_feedback_list" || req.Action == "qa_feedback_review"
+	feedbackAction := req.Action == "qa_feedback_citation_choices" || req.Action == "qa_feedback_submit" || req.Action == "qa_feedback_list" || req.Action == "qa_feedback_review"
 	configured := s.scopes[lifecycle.PolicyScope{TenantID: req.TenantID, KnowledgeBaseID: req.KnowledgeBaseID}]
 	if feedbackAction {
-		if !s.feedbackTenantConfigured(req.TenantID) || (req.Action != "qa_feedback_submit" && req.KnowledgeBaseID != "") {
+		if !s.feedbackTenantConfigured(req.TenantID) || ((req.Action == "qa_feedback_list" || req.Action == "qa_feedback_review") && req.KnowledgeBaseID != "") || (req.Action == "qa_feedback_citation_choices" && !configured) {
 			writeError(w, 403, "scope_not_configured")
 			return
 		}
-		if !req.CanWrite && req.Action != "qa_feedback_submit" {
+		if !req.CanWrite && req.Action != "qa_feedback_citation_choices" && req.Action != "qa_feedback_submit" {
 			writeError(w, 403, "read_only")
 			return
 		}
@@ -214,7 +214,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		data, err = s.executeLifecycle(r.Context(), req)
 	}
 	if err == nil && req.Action == "qa_feedback_submit" && s.feedbackNotify != nil {
-		if result, ok := data.(business.Result); ok && result.Status == "pending_review" {
+		if result, ok := data.(business.Result); ok && result.NotifyPending() {
 			s.feedbackNotify(r.Context(), req.TenantID, req.KnowledgeBaseID, result.ID)
 		}
 	}

@@ -52,6 +52,7 @@ func applyCheckedRelated(out *CheckedKnowledge, x extensionbridge.RelatedExpansi
 		}
 		out.Policy = strings.TrimSpace(out.Policy + "\n" + extensionbridge.RelatedEvidencePolicy)
 		for _, s := range ss {
+			out.FeedbackSources = append(out.FeedbackSources, s.Check.FeedbackSources...)
 			for _, p := range []string{s.Check.AnnotationPolicy, s.Check.DeadlinePolicy} {
 				if p != "" {
 					out.Policy += "\n" + p

@@ -69,7 +69,7 @@ func (s *Service) DiscoverPins(ctx context.Context, scope Scope, whole bool, ids
 			}
 			k := key{r.DocumentID, r.VersionID, r.ChunkID}
 			needs := !appliesToProject(r.AppliesProject, question)
-			if needs && !originalNamesCondition(question, r.AppliesWhen) {
+			if needs && (explicitOtherProject(r.AppliesProject, question) || !originalNamesCondition(question, r.AppliesWhen)) {
 				continue
 			}
 			if idx, ok := seen[k]; ok {

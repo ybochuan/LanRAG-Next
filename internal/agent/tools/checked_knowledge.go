@@ -21,7 +21,8 @@ type checkedSearchRequest struct {
 
 // CheckedKnowledge is transient, not authority to replay a response.
 type CheckedKnowledge struct {
-	omittedCardKB              map[string]bool // do not recirculate a skipped file as a download card
+	omittedCardKB              map[string]bool                // do not recirculate a skipped file as a download card
+	FeedbackSources            []types.FeedbackCitationAnchor `json:"-"`
 	RelatedStatus              string
 	AttachmentStates           map[string]extensionbridge.BoundAttachmentState
 	Result                     *types.ToolResult
@@ -162,6 +163,7 @@ func checkedKnowledgeResults(ctx context.Context, final []*searchResultWithMeta,
 			out.omittedCardKB[kb] = !extensionbridge.ParentChecklist(question)
 		}
 		g.ok = true
+		out.FeedbackSources = append(out.FeedbackSources, v.FeedbackSources...)
 		if v.Status == "applied" {
 			out.Status = "applied"
 		}
@@ -194,7 +196,7 @@ func checkedKnowledgeResults(ctx context.Context, final []*searchResultWithMeta,
 		if v == "" {
 			continue
 		}
-		ref := &types.SearchResult{ID: r.ID, KnowledgeID: r.KnowledgeID, KnowledgeBaseID: r.KnowledgeBaseID, KnowledgeTitle: r.KnowledgeTitle, KnowledgeFilename: r.KnowledgeFilename, Content: r.Content, ChunkType: r.ChunkType, Score: r.Score, Metadata: map[string]string{"source_version_id": v}}
+		ref := &types.SearchResult{ChunkIndex: r.ChunkIndex, ID: r.ID, KnowledgeID: r.KnowledgeID, KnowledgeBaseID: r.KnowledgeBaseID, KnowledgeTitle: r.KnowledgeTitle, KnowledgeFilename: r.KnowledgeFilename, Content: r.Content, ChunkType: r.ChunkType, Score: r.Score, Metadata: map[string]string{"source_version_id": v}}
 		for _, c := range g.checked.CorrectionItems {
 			if c.DocumentID == r.KnowledgeID && c.ChunkID == r.ID && c.VersionID == v {
 				ref.CorrectionItems = append(ref.CorrectionItems, c)

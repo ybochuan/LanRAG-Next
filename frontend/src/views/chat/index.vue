@@ -219,7 +219,7 @@
     <ChatReferencesDrawer>
         <template #source-actions>
             <AnswerFeedback v-if="!embeddedMode && referenceFeedbackMessage"
-                :message="referenceFeedbackMessage" :session-id="String(session_id || '')" inline />
+                :key="referencesDrawer.source.value?.chunkId || referencesDrawer.source.value?.knowledgeId" :message="referenceFeedbackMessage" :source="referencesDrawer.source.value" :session-id="String(session_id || '')" inline />
         </template>
     </ChatReferencesDrawer>
     <ChatAttachmentPreviewDrawer />

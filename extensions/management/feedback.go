@@ -29,6 +29,8 @@ func (s *Server) executeQAFeedback(ctx context.Context, r Request, configured bo
 	c := business.Command{Scope: provenance.Scope{TenantID: r.TenantID, KnowledgeBaseID: r.KnowledgeBaseID},
 		Action: r.Action, ActorID: r.ActorID, OperationID: r.OperationID, ID: body.ID, ExpectedRevision: r.ExpectedRevision, Payload: body.Payload}
 	switch r.Action {
+	case "qa_feedback_citation_choices":
+		return b.CitationChoices(ctx, c)
 	case "qa_feedback_submit":
 		return b.SubmitQAFeedback(ctx, c, configured)
 	case "qa_feedback_list":

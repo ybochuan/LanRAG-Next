@@ -87,6 +87,9 @@ func TestSliceProjectRequiredNotHiddenByGeneralCorrection(t *testing.T) {
 		{"nonmatching-project-clause", "invoices", "invoices", false, 1},
 		{"no-relevant-corrections", "weather", "weather", false, 0},
 		{"project-in-rewritten-query-only", "Apollo reimbursement", "reimbursement", true, 0},
+		{"other-explicit", "reimbursement", "Project: Beryl\nreimbursement", false, 1},
+		{"other-chinese", "reimbursement", "项目：南桥项目，reimbursement", false, 1},
+		{"unknown-project", "reimbursement", "Project: unknown\nreimbursement", true, 0},
 		{"known-project", "reimbursement deadline", "Apollo reimbursement deadline", false, 3},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -113,6 +116,7 @@ func TestVersionedCorrectionDiscoveryReadsOnlyPinsAndIndicatesPartial(t *testing
 		code              int
 	}{
 		{"explicit missing project", "documents", "reimbursement", []string{"doc"}, 0, 1, false, true, 200},
+		{"different explicit project", "whole", "Project: Beryl\ndeadline", nil, 0, 0, false, false, 200},
 		{"whole unfiltered", "whole", "Apollo deadline", nil, 0, 1, false, false, 200},
 		{"restricted unrelated doc", "documents", "deadline", []string{"other"}, 0, 0, false, false, 200},
 		{"empty explicit list", "documents", "deadline", nil, 0, 0, false, false, 200},

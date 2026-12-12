@@ -31,6 +31,8 @@ var (
 
 // Payload contains business data only; native authorization supplies Command scope/actor.
 type Payload struct {
+	SelectedCitation             *FeedbackCitation  `json:"selected_citation,omitempty"`
+	CitationPins                 []FeedbackCitation `json:"citation_pins,omitempty"`
 	DocumentID                   string             `json:"document_id,omitempty"`
 	FamilyLabel                  string             `json:"family_label,omitempty"`
 	BusinessFamilyID             string             `json:"business_family_id,omitempty"`
@@ -76,6 +78,7 @@ type Payload struct {
 // FeedbackContext contains the excerpts a submitter explicitly shares with reviewers.
 // Only the sealed run supplies authoritative citation identity.
 type FeedbackContext struct {
+	CitationScoped     bool   `json:"citation_scoped,omitempty"`
 	Rating             string `json:"rating"`
 	Question           string `json:"question,omitempty"`
 	AnswerExcerpt      string `json:"answer_excerpt,omitempty"`
@@ -106,6 +109,8 @@ type Command struct {
 
 // Result describes a committed governance state, not a current retrieval permit.
 type Result struct {
+	CitationScoped   bool `json:"citation_scoped,omitempty"`
+	newCitation      bool
 	ID               string `json:"id"`
 	Revision         int64  `json:"revision"`
 	Status           string `json:"status"`

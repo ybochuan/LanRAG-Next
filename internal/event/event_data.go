@@ -2,6 +2,7 @@ package event
 
 import (
 	"encoding/json"
+	"github.com/Tencent/WeKnora/internal/types"
 	"time"
 )
 
@@ -139,6 +140,7 @@ type AgentQueryData struct {
 
 // AgentCompleteData represents agent completion event data
 type AgentCompleteData struct {
+	FeedbackCitationSources []types.FeedbackCitationAnchor `json:"-"`
 	// Artifacts contains runtime-delivered child files (types.MessageArtifacts).
 	// Internal only: stream handlers publish sanitized metadata after persistence.
 	Artifacts       interface{}            `json:"-"`
@@ -211,6 +213,7 @@ type MemoryRecalledData struct {
 
 // AgentFinalAnswerData represents final answer streaming data
 type AgentFinalAnswerData struct {
+	FeedbackCitationSources []types.FeedbackCitationAnchor `json:"-"`
 	// Replace retracts only this event ID after explicit provider protocol evidence.
 	Replace    bool   `json:"replace,omitempty"`
 	Content    string `json:"content"`

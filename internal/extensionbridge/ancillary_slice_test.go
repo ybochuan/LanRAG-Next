@@ -90,6 +90,7 @@ func TestNativeAncillaryNegotiationIsAtomicAndLegacyCompatible(t *testing.T) {
 			if mode == "strict" {
 				fn = CheckEvidenceSlice
 			}
+			cctx = context.WithValue(cctx, types.TenantIDContextKey, uint64(7))
 			v, err := fn(cctx, "a", ins, orig, orig)
 			accept := mode == "forms" || mode == "partial" || mode == "old-healthy"
 			if calls != 1 || (err == nil) != accept {
@@ -97,6 +98,14 @@ func TestNativeAncillaryNegotiationIsAtomicAndLegacyCompatible(t *testing.T) {
 			}
 			if mode == "partial" && (len(v.OmittedAncillaryDocumentIDs) != 1 || v.Versions["child"] != "") {
 				t.Fatal("missing omit receipt")
+			}
+			if len(v.FeedbackSources) != len(v.Versions) {
+				t.Fatal("only versioned bodies may produce feedback proof", v.FeedbackSources)
+			}
+			for _, a := range v.FeedbackSources {
+				if a.VersionID == "" || a.VersionID != v.Versions[a.DocumentID] || a.TenantID != 7 || a.ContentHash != SourceFieldHash(a.DocumentID) {
+					t.Fatal("invalid feedback proof", a)
+				}
 			}
 		})
 	}

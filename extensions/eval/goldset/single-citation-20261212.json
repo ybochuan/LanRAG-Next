@@ -1,0 +1,111 @@
+{
+  "dataset_version": "2026-12-12.single-citation.1",
+  "environment": "isolated-core-host",
+  "modes": [
+    "builtin-quick-answer",
+    "builtin-smart-reasoning"
+  ],
+  "scope": "all",
+  "query": "MKBFIXTURE onsite company service attachment forms. List Attachment 1 and Attachment 2 by name with a separate citation for each.",
+  "project_prefix": "Project: {project}\n",
+  "synthetic_sources": {
+    "A": "A_POLICY_MKB identifies Attachment 1, the Onsite Checklist.",
+    "B": "B_FORM_MKB identifies Attachment 2, the Customer Signature Form."
+  },
+  "review": {
+    "selected": "A",
+    "project": "Atlas",
+    "applies_when": "MKBFIXTURE onsite company service attachment forms",
+    "guidance": "For Atlas, Attachment 1 is titled ORCHID Checklist. Attachment 2 is unchanged."
+  },
+  "cases": [
+    {
+      "state": "pending_review",
+      "project": "Atlas",
+      "expect_correction": false,
+      "expect_clarification": false,
+      "expected_markers": [
+        "Signature"
+      ],
+      "forbidden_markers": [
+        "ORCHID"
+      ],
+      "proof": "real-chat-session"
+    },
+    {
+      "state": "approved",
+      "project": "Atlas",
+      "expect_correction": false,
+      "expect_clarification": false,
+      "expected_markers": [
+        "Signature"
+      ],
+      "forbidden_markers": [
+        "ORCHID"
+      ],
+      "proof": "automation"
+    },
+    {
+      "state": "active",
+      "project": "Atlas",
+      "expect_correction": true,
+      "expect_clarification": false,
+      "expected_markers": [
+        "Signature",
+        "ORCHID"
+      ],
+      "forbidden_markers": [],
+      "proof": "real-chat-session"
+    },
+    {
+      "state": "active",
+      "project": "Beryl",
+      "expect_correction": false,
+      "expect_clarification": false,
+      "expected_markers": [
+        "Signature"
+      ],
+      "forbidden_markers": [
+        "ORCHID"
+      ],
+      "proof": "real-chat-session"
+    },
+    {
+      "state": "active",
+      "project": null,
+      "expect_correction": false,
+      "expect_clarification": true,
+      "expected_markers": [],
+      "forbidden_markers": [
+        "ORCHID"
+      ],
+      "proof": "real-chat-session"
+    },
+    {
+      "state": "withdrawn",
+      "project": "Atlas",
+      "expect_correction": false,
+      "expect_clarification": false,
+      "expected_markers": [
+        "Signature"
+      ],
+      "forbidden_markers": [
+        "ORCHID"
+      ],
+      "proof": "real-chat-session"
+    },
+    {
+      "state": "version_changed",
+      "project": "Atlas",
+      "expect_correction": false,
+      "expect_clarification": false,
+      "expected_markers": [
+        "Signature"
+      ],
+      "forbidden_markers": [
+        "ORCHID"
+      ],
+      "proof": "automation"
+    }
+  ]
+}

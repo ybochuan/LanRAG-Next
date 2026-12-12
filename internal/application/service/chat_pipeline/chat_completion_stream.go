@@ -136,6 +136,14 @@ func (p *PluginChatCompletionStream) OnEvent(ctx context.Context,
 		return ErrModelCall.WithError(errors.New("chat stream returned nil channel"))
 	}
 
+	var feedbackSources []types.FeedbackCitationAnchor
+	if m != nil {
+		var checked []types.FeedbackCitationAnchor
+		for _, s := range m.slices {
+			checked = append(checked, s.FeedbackSources...)
+		}
+		feedbackSources = modelContext.ConsumedFeedbackSources(checked, chatMessages, false)
+	}
 	checkStatus := sourceCall.CorrectionCheck()
 	if m != nil {
 		checkStatus = m.status
@@ -297,6 +305,10 @@ func (p *PluginChatCompletionStream) OnEvent(ctx context.Context,
 					if strings.TrimSpace(response.Content) != "" {
 						answerProduced = true
 					}
+					var terminalSources []types.FeedbackCitationAnchor
+					if response.Done && response.FinishReason == "stop" && answerProduced && !sourceFailed && ctx.Err() == nil {
+						terminalSources = feedbackSources
+					}
 					truncated := response.Done && IsLengthFinishReason(response.FinishReason)
 					if truncated && !answerProduced {
 						response.Content = EmptyTruncatedAnswerFallback
@@ -308,10 +320,11 @@ func (p *PluginChatCompletionStream) OnEvent(ctx context.Context,
 						Type:      types.EventType(event.EventAgentFinalAnswer),
 						SessionID: chatManage.SessionID,
 						Data: event.AgentFinalAnswerData{
-							Content:         response.Content,
-							Done:            response.Done,
-							Truncated:       truncated,
-							CorrectionCheck: checkStatus,
+							Content:                 response.Content,
+							Done:                    response.Done,
+							Truncated:               truncated,
+							CorrectionCheck:         checkStatus,
+							FeedbackCitationSources: terminalSources,
 						},
 					})
 				}

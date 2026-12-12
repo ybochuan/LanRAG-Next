@@ -1529,7 +1529,7 @@ func (h *Handler) executeQA(reqCtx *qaRequestContext, mode qaMode, generateTitle
 
 				logger.Infof(streamCtx.asyncCtx, "Knowledge QA service completed for session: %s", sessionID)
 				updateCtx := context.WithValue(streamCtx.asyncCtx, types.TenantIDContextKey, reqCtx.session.TenantID)
-				h.completeQuickAnswerTurn(updateCtx, streamCtx, reqCtx.query, reqCtx.userMessageID)
+				h.completeQuickAnswerTurn(updateCtx, streamCtx, reqCtx.query, reqCtx.userMessageID, data.FeedbackCitationSources...)
 			}
 			return nil
 		})
@@ -2124,7 +2124,7 @@ func appendQuickAnswerReasoning(msg *types.Message, content string) {
 // SandboxCheckpoint (and artifacts) to the in-memory message, and
 // completeAssistantMessage is the only persist on this path.
 func (h *Handler) completeQuickAnswerTurn(
-	ctx context.Context, streamCtx *sseStreamContext, query, userMessageID string,
+	ctx context.Context, streamCtx *sseStreamContext, query, userMessageID string, feedbackSources ...types.FeedbackCitationAnchor,
 ) {
 	if streamCtx == nil || streamCtx.assistantMessage == nil {
 		return
@@ -2140,7 +2140,8 @@ func (h *Handler) completeQuickAnswerTurn(
 			Type:      event.EventAgentComplete,
 			SessionID: streamCtx.assistantMessage.SessionID,
 			Data: event.AgentCompleteData{
-				MessageID: streamCtx.assistantMessage.ID,
+				MessageID:               streamCtx.assistantMessage.ID,
+				FeedbackCitationSources: feedbackSources,
 			},
 		})
 	}

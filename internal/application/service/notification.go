@@ -2,9 +2,12 @@ package service
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"github.com/google/uuid"
+	"gorm.io/gorm/clause"
 	"net/url"
 	"strings"
 	"time"
@@ -69,6 +72,25 @@ func (s *NotificationService) NotifyOnce(ctx context.Context, n *types.Notificat
 	if existing == 0 {
 		s.Notify(ctx, n)
 	}
+}
+
+// NotifyFeedbackOnce collapses Host delivery retries, including retries after
+// the owner has read the notice. Concurrent calls share one primary key.
+func (s *NotificationService) NotifyFeedbackOnce(ctx context.Context, kb string, n *types.Notification) error {
+	if s == nil || s.db == nil || n == nil || n.TenantID == 0 || n.UserID == "" || kb == "" || n.SourceID == "" || n.Kind != "feedback.review_pending" || n.SourceType != "feedback_alert" {
+		return errors.New("invalid feedback notification")
+	}
+	key, err := json.Marshal([]any{n.Kind, n.TenantID, n.UserID, kb, n.SourceID})
+	if err != nil {
+		return err
+	}
+	sum := sha256.Sum256(key)
+	id, err := uuid.FromBytes(sum[:16])
+	if err != nil {
+		return err
+	}
+	n.ID = id.String()
+	return s.db.WithContext(ctx).Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "id"}}, DoNothing: true}).Create(n).Error
 }
 
 // NotifyDownloadOnce records one completed business download. The desktop

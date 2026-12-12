@@ -309,7 +309,11 @@ func NewRouter(params RouterParams) *gin.Engine {
 		RegisterSessionRoutes(v1, params.SessionHandler, params.MessageSuggestionHandler, rbacGuards)
 		RegisterChatRoutes(v1, params.SessionHandler, rbacGuards)
 		RegisterMessageRoutes(v1, params.MessageHandler, rbacGuards)
-		registerQAFeedbackRoutes(v1, handler.NewQAFeedbackHandler(params.SessionService, params.MessageRepository, params.KBService, params.KnowledgeService))
+		qaFeedback := handler.NewQAFeedbackHandler(params.SessionService, params.MessageRepository, params.KBService, params.KnowledgeService)
+		if params.ChunkService != nil {
+			qaFeedback.WithCitationChunks(params.ChunkService.GetRepository())
+		}
+		registerQAFeedbackRoutes(v1, qaFeedback)
 		RegisterModelRoutes(v1, params.ModelHandler, params.ModelCredentialsHandler, rbacGuards)
 		RegisterSandboxConfigRoutes(v1, params.SandboxConfigHandler, params.SandboxSkillHandler, rbacGuards)
 		RegisterMyEnvVarRoutes(v1, params.MeEnvVarHandler)

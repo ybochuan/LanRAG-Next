@@ -220,6 +220,7 @@ func (e *AgentEngine) streamFinalAnswerToEventBus(
 		})
 	}
 	state.FinalAnswer = fullAnswer
+	state.FeedbackCitationSources = llmResult.FeedbackCitationSources
 	return nil
 }
 
@@ -342,6 +343,8 @@ func (e *AgentEngine) emitCompletionEvent(
 	}
 	if state.Suspended != nil {
 		data.Suspended = state.Suspended
+	} else if state.IsComplete && ctx.Err() == nil {
+		data.FeedbackCitationSources = state.FeedbackCitationSources
 	}
 	e.eventBus.Emit(ctx, event.Event{
 		ID:        generateEventID("complete"),

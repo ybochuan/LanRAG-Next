@@ -22,8 +22,9 @@ import (
 
 // streamLLMResult holds accumulated output from a streaming LLM call.
 type streamLLMResult struct {
-	Content          string
-	ReasoningContent string // accumulated reasoning content, kept separate from answer
+	FeedbackCitationSources []types.FeedbackCitationAnchor
+	Content                 string
+	ReasoningContent        string // accumulated reasoning content, kept separate from answer
 	// ReasoningSignature / ReasoningMetadata arrive on the closing chunk's
 	// Data and must be persisted with the step for replay.
 	ReasoningSignature string
@@ -284,6 +285,9 @@ func (e *AgentEngine) streamLLMToEventBus(
 
 	sourceSucceeded = result.FinishReason != "" && ctx.Err() == nil
 	if checkedTurn != nil {
+		if result.FinishReason == "stop" && ctx.Err() == nil {
+			result.FeedbackCitationSources = e.modelContext.ConsumedFeedbackSources(checkedTurn.checked.FeedbackSources, messages, true)
+		}
 		result.CorrectionCheck = checkedTurn.checked.Status
 		result.SearchReferences = checkedTurn.checked.Refs
 		return result, nil

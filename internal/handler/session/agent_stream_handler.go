@@ -1020,6 +1020,9 @@ func (h *AgentStreamHandler) handleComplete(ctx context.Context, evt event.Event
 		h.assistantMessage.Content = rewriteArtifactReferences(h.assistantMessage.Content, h.assistantMessage.Artifacts)
 		h.assistantMessage.Content = types.ClarifyArtifactVersions(h.assistantMessage.Content,
 			h.assistantMessage.Artifacts, previous, types.LanguageFromContextOrDefault(h.ctx))
+		if suspended == nil && h.ctx.Err() == nil {
+			h.assistantMessage.SealFeedbackCitations(h.tenantID, data.FeedbackCitationSources)
+		}
 	}
 
 	// Fallback: if no answer events were streamed but we have a final answer,

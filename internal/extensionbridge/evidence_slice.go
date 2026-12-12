@@ -76,13 +76,15 @@ type evidenceSliceRequest struct {
 
 // EvidenceSliceResult binds only the supplied fields. It is never a model-run or copy credential.
 type EvidenceSliceResult struct {
-	OmittedAncillaryDocumentIDs []string                    `json:"omitted_ancillary_document_ids,omitempty"`
-	Status                      string                      `json:"status"`
-	Versions                    map[string]string           `json:"versions"`
-	CorrectionItems             []types.CorrectionReference `json:"correction_items,omitempty"`
-	CorrectionContent           string                      `json:"correction_content,omitempty"`
-	AnnotationPolicy            string                      `json:"annotation_policy,omitempty"`
-	DeadlinePolicy              string                      `json:"deadline_policy,omitempty"`
+	// Constructed locally from server-bound inputs AFTER validating the complete Host response.
+	FeedbackSources             []types.FeedbackCitationAnchor `json:"-"`
+	OmittedAncillaryDocumentIDs []string                       `json:"omitted_ancillary_document_ids,omitempty"`
+	Status                      string                         `json:"status"`
+	Versions                    map[string]string              `json:"versions"`
+	CorrectionItems             []types.CorrectionReference    `json:"correction_items,omitempty"`
+	CorrectionContent           string                         `json:"correction_content,omitempty"`
+	AnnotationPolicy            string                         `json:"annotation_policy,omitempty"`
+	DeadlinePolicy              string                         `json:"deadline_policy,omitempty"`
 }
 
 func CheckNativeEvidenceSlice(ctx context.Context, kb string, inputs []SourceInput, query, question string) (EvidenceSliceResult, error) {
@@ -168,6 +170,13 @@ func checkEvidenceSlice(ctx context.Context, kbID string, inputs []SourceInput, 
 			return zero, ErrUnattributed
 		}
 		seen[item.ID] = true
+	}
+	if caller, ok := types.TenantIDFromContext(ctx); ok && caller == g.tenant && out.Status != "project_required" {
+		for _, f := range inputs {
+			if f.Field == "content" && sourceID(out.Versions[f.DocumentID]) {
+				out.FeedbackSources = append(out.FeedbackSources, types.FeedbackCitationAnchor{TenantID: caller, KnowledgeBaseID: kbID, DocumentID: f.DocumentID, VersionID: out.Versions[f.DocumentID], ChunkID: f.ChunkID, ContentHash: f.ValueHash})
+			}
+		}
 	}
 	return out, nil
 }

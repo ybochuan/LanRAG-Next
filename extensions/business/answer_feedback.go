@@ -32,6 +32,12 @@ func feedbackOwner(c Command) (string, bool) {
 // SubmitQAFeedback stores one rating for a native-authorized answer. The caller
 // decides whether the candidate KB is configured for this Host.
 func (s *Service) SubmitQAFeedback(ctx context.Context, c Command, candidateConfigured bool) (Result, error) {
+	if c.Payload.SelectedCitation != nil {
+		return s.submitSelectedCitation(ctx, c, candidateConfigured)
+	}
+	if c.Payload.FeedbackContext != nil && c.Payload.FeedbackContext.CitationScoped {
+		return Result{}, ErrInvalid
+	}
 	owner, ok := feedbackOwner(c)
 	p := c.Payload
 	if !ok || c.Action != "qa_feedback_submit" || c.ExpectedRevision != 0 || c.ID != "" ||

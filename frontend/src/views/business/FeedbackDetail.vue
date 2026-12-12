@@ -1,10 +1,11 @@
 <template>
   <div class="feedback-review">
+    <p v-if="stageText" class="subtle" role="status">{{ stageText }}</p>
     <div class="feedback-layout" :class="{ 'with-evidence': kb && !restricted, 'with-annotation': showAnnotation }">
       <t-card class="review-card" :aria-label="$t('workbench.feedbackDetail.snapshotAria')" :bordered="true">
-        <h3>{{ $t('workbench.feedbackDetail.snapshot') }}</h3>
+        <h3>{{ $t(isScoped ? 'workbench.feedbackDetail.userFeedback' : 'workbench.feedbackDetail.snapshot') }}</h3>
         <p v-if="restricted" class="subtle">{{ $t('workbench.feedbackDetail.restricted') }}</p>
-        <template v-else>
+        <template v-else-if="!isScoped">
           <h4 v-if="record.feedback_context?.question">{{ $t('workbench.feedbackDetail.userQuestion') }}<span v-if="record.feedback_context.question_truncated" class="subtle"> · {{ $t('workbench.feedbackDetail.excerpt') }}</span></h4>
           <p v-if="record.feedback_context?.question" class="review-text">{{ record.feedback_context.question }}</p>
           <h4 v-if="record.feedback_context?.answer_excerpt">{{ $t('workbench.feedbackDetail.originalAnswer') }}<span v-if="record.feedback_context.answer_truncated" class="subtle"> · {{ $t('workbench.feedbackDetail.excerpt') }}</span></h4>
@@ -12,7 +13,7 @@
           <p v-if="!record.feedback_context?.question && !record.feedback_context?.answer_excerpt" class="subtle">{{ $t('workbench.feedbackDetail.noQa') }}</p>
         </template>
         <div class="feedback-note">
-          <h4>{{ $t('workbench.feedbackDetail.userFeedback') }}</h4>
+          <h4 v-if="!isScoped">{{ $t('workbench.feedbackDetail.userFeedback') }}</h4>
           <p class="rating-line">
             <t-tag variant="light" :theme="rating==='like'?'success':'default'">{{ feedbackRatingLabel(rating, t) || $t('workbench.feedbackDetail.feedbackFallback') }}</t-tag>
             <span v-if="reason">{{ reason }}</span>
@@ -37,14 +38,14 @@
             <div class="review-actions">
               <t-button variant="outline" size="small" :loading="evidence[chunk.chunk_id]?.status==='loading'"
                 :aria-expanded="!!expanded[chunk.chunk_id]" @click="toggleEvidence(chunk)">{{ expanded[chunk.chunk_id] ? $t('workbench.feedbackDetail.collapseBody') : $t('workbench.feedbackDetail.checkBody') }}</t-button>
-              <t-button v-if="canAnnotate" variant="text" size="small" theme="primary"
+              <t-button v-if="canAnnotate && !isScoped" variant="text" size="small" theme="primary"
                 :aria-pressed="selected?.chunk_id===chunk.chunk_id"
                 :disabled="locked || evidence[chunk.chunk_id]?.status!=='verified'" @click="selected=chunk">{{ selected?.chunk_id===chunk.chunk_id ? $t('workbench.feedbackDetail.anchorSet') : $t('workbench.feedbackDetail.setAnchor') }}</t-button>
             </div>
             <template v-if="expanded[chunk.chunk_id]">
               <p v-if="evidence[chunk.chunk_id]?.status==='loading'" role="status" class="subtle">{{ $t('workbench.feedbackDetail.checkingChunk') }}</p>
               <pre v-else-if="evidence[chunk.chunk_id]?.status==='verified'" class="content-preview">{{ evidence[chunk.chunk_id].text }}</pre>
-              <p v-else role="status" class="subtle">{{ $t('workbench.feedbackDetail.chunkUnavailable') }}</p>
+              <p v-else role="status" class="subtle">{{ $t(evidence[chunk.chunk_id]?.message || 'workbench.feedbackDetail.chunkUnavailable') }}</p>
             </template>
           </li>
         </ol>
@@ -136,11 +137,20 @@ const props = defineProps<{
   documentName: (id: string) => string
 }>()
 const emit = defineEmits<{ approve: [payload: BusinessPayload] }>()
+const isScoped = computed(() => props.record.feedback_context?.citation_scoped === true)
+const stageText = computed(() => {
+  if (!isScoped.value) return ''
+  const r = props.record
+  if (r.status === 'approved' && r.ready_at) return t(r.risk === 'high' ? 'chat.answerFeedback.manualActivation' : 'chat.answerFeedback.autoActivation', {time: date(r.ready_at, locale.value)})
+  if (r.status === 'active') return t('chat.answerFeedback.activeMeaning')
+  if (r.status === 'pending_review') return t('chat.answerFeedback.received')
+  return ''
+})
 const restricted = computed(() => feedbackRestricted(props.record))
 const rating = computed(() => feedbackRating(props.record))
 const reason = computed(() => feedbackReasonLabel(props.record.reason || '', t))
 const citations = computed(() => props.kb && !restricted.value ? props.record.citation_chunks || [] : [])
-const canAnnotate = computed(() => props.canWrite && feedbackAwaiting(props.record) && citations.value.length > 0)
+const canAnnotate = computed(() => props.canWrite && feedbackAwaiting(props.record) && (isScoped.value ? citations.value.length === 1 : citations.value.length > 0))
 const selected = ref<FeedbackCitationChunk>()
 const anchor = computed(() => props.kb && !restricted.value ? selected.value || props.record.feedback_anchor : undefined)
 const showAnnotation = computed(() => canAnnotate.value || !!(props.kb && !restricted.value && props.record.reviewed_guidance))
@@ -177,7 +187,7 @@ async function readPriorCorrections() {
 }
 watch([selected, () => props.kb, canAnnotate], readPriorCorrections)
 const expanded = ref<Record<string, boolean>>({})
-const evidence = ref<Record<string, { status: 'loading' | 'verified' | 'unavailable'; text?: string }>>({})
+const evidence = ref<Record<string, { status: 'loading' | 'verified' | 'unavailable'; text?: string; message?: string }>>({})
 let mounted = true
 onBeforeUnmount(() => { mounted = false })
 
@@ -188,11 +198,25 @@ async function toggleEvidence(chunk: FeedbackCitationChunk) {
   if (!expanded.value[id] || evidence.value[id]?.status === 'loading' || evidence.value[id]?.status === 'verified') return
   const kb = props.kb
   evidence.value[id] = { status: 'loading' }
-  let text: string | undefined
-  try { text = await clauseEvidence(kb, chunk.document_id, chunk) } catch { /* An unavailable chunk cannot be used as an anchor. */ }
+  let text: string | undefined, message: string | undefined
+  try {
+    text = await clauseEvidence(kb, chunk.document_id, chunk)
+    if (!text && isScoped.value) message = 'chat.answerFeedback.sourceChanged'
+  } catch (error) {
+    if (isScoped.value) message = httpStatus(error) === 403 ? 'chat.answerFeedback.sourceLost' : httpStatus(error) === 404 ? 'chat.answerFeedback.sourceChanged' : 'chat.answerFeedback.previewFailed'
+  }
   if (!mounted || props.kb !== kb || !citations.value.includes(chunk)) return
-  evidence.value[id] = text ? { status: 'verified', text } : { status: 'unavailable' }
+  evidence.value[id] = text ? { status: 'verified', text } : { status: 'unavailable', message }
+  if (isScoped.value && text && canAnnotate.value && citations.value.length === 1) selected.value = chunk
 }
+
+watch([isScoped, canAnnotate, citations, () => props.kb], () => {
+  if (!isScoped.value) return
+  selected.value = undefined
+  evidence.value = {}
+  expanded.value = {}
+  if (canAnnotate.value && citations.value.length === 1) void toggleEvidence(citations.value[0]!)
+}, {immediate:true})
 
 const approvalHint = computed(() => {
   if (!selected.value || evidence.value[selected.value.chunk_id]?.status !== 'verified') return t('workbench.feedbackDetail.hintSelectVerified')

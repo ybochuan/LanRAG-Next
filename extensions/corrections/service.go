@@ -286,12 +286,50 @@ func selectApplicableEntries(rows []Entry, terms map[string]bool, question strin
 			continue
 		}
 		if !appliesToProject(e.AppliesProject, question) {
-			needsProject = true
+			needsProject = needsProject || !explicitOtherProject(e.AppliesProject, question)
 			continue
 		}
 		out = append(out, e)
 	}
 	return out, needsProject
+}
+
+// Only a single, explicit project field in the original question can rule
+// out a scoped entry. A rewrite or a bare word cannot resolve ambiguity.
+func explicitOtherProject(project, question string) bool {
+	q := strings.TrimSpace(strings.ToLower(question))
+	if project == "" || strings.Contains(normalizeProject(q), normalizeProject(project)) {
+		return false
+	}
+	i := strings.IndexAny(q, ":：")
+	if i < 0 {
+		return false
+	}
+	switch strings.TrimSpace(q[:i]) {
+	case "project", "项目", "項目", "專案":
+	default:
+		return false
+	}
+	_, size := utf8.DecodeRuneInString(q[i:])
+	rest := strings.TrimLeft(q[i+size:], " \t")
+	end := strings.IndexAny(rest, "\r\n,，;；。")
+	if end < 0 || strings.TrimSpace(rest[end:]) == "" {
+		return false
+	}
+	name := strings.TrimSpace(rest[:end])
+	if len(name) > 160 || utf8.RuneCountInString(name) < 2 || strings.ContainsAny(rest[end:], ":：") {
+		return false
+	}
+	switch name {
+	case "unknown", "none", "unspecified", "n/a", "tbd", "未知", "未定", "待定", "不确定", "未指定", "不清楚", "不详":
+		return false
+	}
+	for _, r := range name {
+		if !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '-' && r != '_' {
+			return false
+		}
+	}
+	return true
 }
 
 func normalizeProject(value string) string {
