@@ -121,8 +121,13 @@ func (p *policy) fallback(kind string) {
 	p.busy = true
 	defer func() { p.busy = false }()
 	if kind == "choose" && p.available {
-		p.apply(p.choose(), false)
-	} else if p.confirm(p.available) {
+		if choice := p.choose(); choice != exit {
+			p.apply(choice, false)
+			return
+		}
+	}
+	// A negative answer to “continue in background?” is not consent to exit.
+	if p.confirm(p.available) {
 		p.finish()
 	}
 }

@@ -6,6 +6,11 @@
           <BookOpenIcon class="page-icon" size="20px" aria-hidden="true" />
           {{ $t('reader.title') }}
         </h2>
+        <t-button v-if="compactPicker" variant="text" class="reader-picker-toggle" aria-controls="reader-picker" :aria-expanded="pickerExpanded"
+          @click="pickerExpanded = !pickerExpanded">
+          <template #icon><t-icon :name="pickerExpanded ? 'chevron-up' : 'search'" /></template>
+          {{ $t('reader.choose') }}
+        </t-button>
         <t-button v-if="canReturnToSource" variant="outline" @click="router.back()">{{ $t('reader.returnSource') }}</t-button>
         <t-button v-else variant="outline" @click="returnToWorkbench">{{ $t('reader.returnWorkbench') }}</t-button>
       </div>
@@ -13,7 +18,7 @@
     </header>
 
     <t-alert v-if="!intent" theme="warning">{{ $t('reader.invalidLink') }}</t-alert>
-    <t-card :bordered="true" class="reader-picker-card">
+    <t-card v-show="!compactPicker || pickerExpanded" id="reader-picker" :bordered="true" class="reader-picker-card">
       <div class="reader-picker">
         <div class="reader-search" role="search" :aria-label="$t('reader.search')">
           <div class="reader-search__field reader-search__field--kb">
@@ -42,13 +47,16 @@
     <t-alert v-if="kbError || filesError" theme="warning">{{ $t('reader.pickerUnavailable') }}
       <t-button variant="text" size="small" @click="retryPicker">{{ $t('workbench.common.retry') }}</t-button>
     </t-alert>
-    <div v-if="filesEmpty" role="status"><t-empty :description="$t('reader.pickerEmpty')" /></div>
+    <div v-if="filesEmpty && (!compactPicker || pickerExpanded)" role="status"><t-empty :description="$t('reader.pickerEmpty')" /></div>
 
     <nav v-if="visibleTabs.length" class="reader-tabs" :aria-label="$t('reader.tabs')">
       <div v-for="tab in visibleTabs" :key="readerKey(tab.doc)" class="reader-tab">
         <t-button size="small" :variant="left && readerKey(left) === readerKey(tab.doc) ? 'outline' : 'text'" :title="tab.title || $t('reader.original')"
           :aria-current="left && readerKey(left) === readerKey(tab.doc) ? 'page' : undefined" @click="tab.doc.kind ? activeSide = 'B' : open(tab.doc)">
-          <span class="reader-tab-title">{{ tab.title || $t('reader.original') }}<template v-if="tab.doc.version"> · {{ tab.doc.version.slice(0, 8) }}</template></span>
+          <span class="reader-tab-title">
+            <span v-for="(part, i) in readerTitleParts(tab.title || $t('reader.original'))" :key="i">{{ part }}</span>
+            <span v-if="tab.doc.version" class="reader-tab-version"> · {{ tab.doc.version.slice(0, 8) }}</span>
+          </span>
         </t-button>
         <t-button variant="text" shape="square" size="small" :aria-label="$t('reader.closeTab', { title: tab.title || $t('reader.original') })" @click="closeTab(tab.doc)">
           <t-icon name="close" />
@@ -61,7 +69,9 @@
         <div class="reader-context-actions">
           <t-button v-for="item in panelActions" :key="item.id" size="small"
             :variant="panel === item.id ? 'outline' : 'text'" :theme="panel === item.id ? 'primary' : 'default'"
-            :data-reader-panel-trigger="item.id" :aria-expanded="panel === item.id" @click="togglePanel(item.id)">{{ $t(item.label) }}</t-button>
+            :data-reader-panel-trigger="item.id" :aria-expanded="panel === item.id" @click="togglePanel(item.id)">
+            {{ right && activeSide === 'B' ? $t(item.id === 'relations' && relationSide === 'B' ? 'reader.panelOwnerB' : 'reader.panelOwner', { title: $t(item.label) }) : $t(item.label) }}
+          </t-button>
           <t-dropdown v-if="currentQuestion || comparisonQuestion" :options="questionActions" :disabled="questionOpening"
             @click="onQuestionAction">
             <t-button size="small" variant="outline" :loading="questionOpening">
@@ -80,7 +90,8 @@
         </div>
       </div>
       <div class="reader-layout" :class="{ 'reader-layout--relations': panel, 'reader-layout--narrow': narrow }">
-        <t-card v-if="panel" :bordered="true" class="reader-relations" role="region"
+        <t-card v-if="panel" :bordered="true" class="reader-relations"
+          :class="{ 'reader-relations--empty': panel === 'relations' && relationStatus === 'empty' }" role="region"
           :aria-label="$t(relationSide === 'B' ? 'reader.panelOwnerB' : 'reader.panelOwner', { title: panelOwnerTitle })">
           <div class="reader-panel-owner">
             <t-radio-group v-if="relationPairKey" v-model="relationSide" class="reader-panel-owner__choice"
@@ -107,7 +118,7 @@
               {{ $t(`reader.relationStatus.${relationStatus}`) }}
               <t-button variant="text" size="small" @click="relationRetry++">{{ $t('workbench.common.retry') }}</t-button>
             </t-alert>
-            <t-empty v-else-if="relationStatus === 'empty'" :description="$t('reader.relationStatus.empty')" role="status" />
+            <span v-else-if="relationStatus === 'empty'" class="section-description" role="status">{{ $t('reader.relationStatus.empty') }}</span>
             <div v-if="groupedRelations.length" class="reader-relation-groups">
               <details v-for="(group, index) in groupedRelations" :key="group.key" class="reader-relation-group" :open="index === 0">
                 <summary class="reader-relation-group-toggle">
@@ -183,7 +194,7 @@ import ReaderPane from './ReaderPane.vue'
 import ReaderHistory from './ReaderHistory.vue'
 import ReaderAttachments from './ReaderAttachments.vue'
 import { readerID, readerIntent, readerKey, readerQuestion, readerRoute, type ReaderDocument } from './model'
-import { readerNarrow } from './readerLayout'
+import { readerNarrow, readerTitleParts } from './readerLayout'
 import { useReaderQuickAnswer } from './useReaderQuickAnswer'
 import { ReaderError, readerError, readerMetadata, readerTitles, sameReaderFile, type NativeReaderDocument } from './readerApi'
 import { useReaderPickerFiles } from './readerPicker'
@@ -208,6 +219,8 @@ const refresh = ref(0)
 const intent = computed(() => readerIntent(route.query))
 const left = computed(() => intent.value?.left)
 const right = computed(() => intent.value?.right)
+const pickerExpanded = ref(false)
+const compactPicker = computed(() => !!left.value && pageWidth.value > 0 && pageWidth.value < 940)
 type ReaderPaneEntry = { key: string; doc: ReaderDocument; side: 'A' | 'B' }
 const readerPanes = computed<ReaderPaneEntry[]>((previous) => {
   // Keep both the mounted viewer and its document prop stable across a side change.
@@ -303,12 +316,20 @@ function revalidateOnReturn() {
     refresh.value++
   }
 }
+function updateReaderLayout() {
+  if (!pageWidth.value || !root.value) return
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize)
+  const gap = parseFloat(getComputedStyle(root.value).getPropertyValue('--td-comp-margin-s'))
+  const sidebarSpan = 24 * rem + gap
+  narrow.value = readerNarrow(pageWidth.value, !!panel.value, narrow.value, sidebarSpan)
+}
+
 onMounted(() => {
   document.addEventListener('visibilitychange', revalidateOnReturn)
   if (!root.value) return
   resize = new ResizeObserver(([entry]) => {
     pageWidth.value = entry.contentRect.width
-    narrow.value = readerNarrow(pageWidth.value, !!panel.value, narrow.value)
+    updateReaderLayout()
   })
   resize.observe(root.value)
 })
@@ -359,9 +380,7 @@ watch(() => route.fullPath, () => {
 watch(() => intent.value?.view, view => {
   if (view) panel.value = isLiteProduct && view === 'sources' ? 'history' : view
 }, { immediate: true })
-watch(panel, () => {
-  if (pageWidth.value) narrow.value = readerNarrow(pageWidth.value, !!panel.value, narrow.value)
-})
+watch(panel, updateReaderLayout)
 
 watch([
   () => relationDocument.value && readerKey(relationDocument.value),
@@ -443,9 +462,11 @@ function openHistoryRecord(doc: ReaderDocument) {
 }
 function openSelection(compare: boolean) {
   if (!pickerKB.value || !fileOptions.value.some(option => option.value === selection.value)) return
+  if (compare && duplicateSelection.value) return
+  pickerExpanded.value = false
   const doc = { kb: pickerKB.value, id: selection.value }
   if (!compare || !left.value) open(doc)
-  else if (!duplicateSelection.value) { open(left.value, doc); activeSide.value = 'B' }
+  else { open(left.value, doc); activeSide.value = 'B' }
 }
 function swap() { if (left.value && right.value) open(right.value, left.value) }
 function finishCompare(keep: ReaderDocument) {
@@ -601,6 +622,7 @@ h2, h3, p { margin: 0; }
 .page-icon { flex: none; }
 h3 { font-size: var(--td-font-size-title-medium); }
 .section-description { color: var(--td-text-color-secondary); font-size: var(--td-font-size-body-medium); }
+.reader-picker-toggle { margin-inline-start: auto; }
 .reader-picker-card { flex: 0 0 auto; }
 .reader-picker-card > :deep(.t-card__body) { padding: var(--td-comp-paddingTB-m) var(--td-comp-paddingLR-l); }
 .reader-picker { container-type: inline-size; display: flex; flex-direction: column; gap: var(--td-comp-margin-s); min-width: 0; }
@@ -633,9 +655,12 @@ h3 { font-size: var(--td-font-size-title-medium); }
   }
   .reader-search__actions { flex-wrap: wrap; justify-content: flex-start; }
 }
-.reader-tabs { display: flex; align-items: center; gap: 2px; min-width: 0; overflow-x: auto; overflow-y: hidden; border-bottom: 1px solid var(--td-component-stroke); }
+.reader-tabs { flex: none; display: flex; align-items: center; gap: 2px; min-width: 0; overflow-x: auto; overflow-y: hidden; border-bottom: 1px solid var(--td-component-stroke); }
 .reader-tab { display: flex; align-items: center; min-width: 0; flex: 0 0 auto; }
-.reader-tab-title { max-width: 32em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.reader-tab-title { max-width: 32em; display: flex; white-space: nowrap; }
+.reader-tab-title > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.reader-tab-title > span + span { flex: none; }
+.reader-tab-version { margin-inline-start: 4px; }
 .reader-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--td-comp-margin-s); min-width: 0; }
 .reader-context-actions, .reader-compare-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--td-comp-margin-xs); min-width: 0; }
 .reader-compare-actions { margin-inline-start: auto; }
@@ -644,7 +669,10 @@ h3 { font-size: var(--td-font-size-title-medium); }
 .reader-layout--narrow.reader-layout--relations { min-height: 30rem; grid-template-rows: minmax(0, auto) minmax(0, 1fr); }
 .reader-relations { min-width: 0; min-height: 0; overflow: auto; }
 .reader-relations > :deep(.t-card__body) { display: grid; gap: var(--td-comp-margin-s); padding: var(--td-comp-paddingTB-m) var(--td-comp-paddingLR-m); }
-.reader-layout--narrow .reader-relations { max-height: min(14rem, 32vh); }
+.reader-layout--narrow .reader-relations { max-height: min(12rem, 24vh); }
+.reader-layout--narrow .reader-relations--empty > :deep(.t-card__body) { display: flex; align-items: center; padding-block: 4px; }
+.reader-layout--narrow .reader-relations--empty .reader-relation-heading { display: none; }
+.reader-layout--narrow .reader-relations--empty .reader-panel-owner { flex: 1; }
 .reader-relation-heading { margin: 0; font: var(--td-font-title-small); }
 .reader-relation-groups { min-width: 0; }
 .reader-relation-group + .reader-relation-group { border-top: 1px solid var(--td-component-stroke); }
@@ -679,7 +707,7 @@ h3 { font-size: var(--td-font-size-title-medium); }
   background: transparent;
   border: 0;
   border-radius: var(--td-radius-default);
-  color: var(--td-brand-color);
+  color: var(--td-brand-color-7);
   cursor: pointer;
   font: inherit;
   min-width: 0;

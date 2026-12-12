@@ -1,5 +1,12 @@
 <template>
-  <div class="tag-filters" role="group" :aria-label="$t('workbench.list.tagFilterLabel')">
+  <div class="tag-filter-panel">
+    <t-button v-if="!failed && selectionCount <= 50" class="tag-filter-toggle" variant="outline" :aria-expanded="expanded"
+      aria-controls="workbench-tag-options" @click="expanded = !expanded">
+      {{ $t('workbench.list.tagFilterLabel') }}{{ selectionCount ? ' (' + selectionCount + ')' : '' }}
+      <t-tag v-if="changed && !expanded" theme="warning" variant="light" size="small">{{ $t('workbench.list.tagFilterPending') }}</t-tag>
+      <t-icon :name="expanded ? 'chevron-up' : 'chevron-down'" />
+    </t-button>
+  <div id="workbench-tag-options" class="tag-filters" :class="{ expanded, 'has-alert': failed || selectionCount > 50 }" role="group" :aria-label="$t('workbench.list.tagFilterLabel')">
     <t-select v-model="ordinary" class="tag-filter-select" multiple filterable clearable
       :placeholder="$t('workbench.list.tagFilterOrdinary')" :aria-label="$t('workbench.list.tagFilterOrdinary')"
       :options="options.ordinary" :loading="loading" :disabled="loading || failed || busy" />
@@ -23,6 +30,7 @@
     </t-alert>
     <t-alert v-else-if="selectionCount > 50" theme="warning" class="tag-filter-limit">{{ $t('workbench.list.tagFilterLimit') }}</t-alert>
   </div>
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -35,6 +43,7 @@ import { describeTag } from '@/utils/tagDisplay'
 const props = defineProps<{ scope: string; value?: WorkbenchTagGroups; busy: boolean }>()
 const emit = defineEmits<{ apply: [groups?: WorkbenchTagGroups] }>()
 const { t } = useI18n()
+const expanded = ref(false)
 const ordinary = ref<string[]>([...(props.value?.ordinary ?? [])])
 const state = ref<string[]>([...(props.value?.state ?? [])])
 const selectionCount = computed(() => ordinary.value.length + state.value.length)
@@ -97,10 +106,17 @@ onMounted(loadTags)
 </script>
 
 <style scoped>
-.tag-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; }
+.tag-filter-panel { container-type:inline-size; flex:none; margin:0 0 12px; }
+.tag-filter-toggle { display:none; }
+.tag-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .tag-filter-select { flex: 0 1 240px; width: min(240px, 100%); }
 .tag-filter-help { flex: 0 0 auto; color: var(--td-text-color-secondary); }
 .tag-filter-limit { flex-basis: 100%; }
+@container (max-width: 790px) {
+  .tag-filter-toggle { display:inline-flex; }
+  .tag-filters { margin-top:8px; }
+  .tag-filters:not(.expanded):not(.has-alert) { display:none; }
+}
 @media (max-width: 760px) {
   .tag-filter-select { flex: 1 1 100%; width: 100%; }
 }

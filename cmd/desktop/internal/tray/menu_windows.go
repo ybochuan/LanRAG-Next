@@ -1,6 +1,7 @@
 package tray
 
 import (
+	"strings"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -23,13 +24,33 @@ const (
 	quit
 )
 
+// Reuse validated display text when falling back for contrast/placement. Keep
+// command IDs and accelerator keys native; translated ampersands are literal.
+func fallbackLabels(theme *palette) [5]string {
+	labels := [5]string{"打开 LanRAG", "关闭窗口时询问", "关闭窗口后后台运行", "关闭窗口时确认退出", "退出 LanRAG…"}
+	if theme != nil {
+		labels = theme.Labels
+		for i := 1; i <= 3; i++ {
+			labels[i] = theme.Heading + ": " + labels[i]
+		}
+	}
+	for i, key := range [...]string{"O", "A", "B", "C", "X"} {
+		labels[i] = strings.ReplaceAll(labels[i], "&", "&&") + " (&" + key + ")"
+	}
+	return labels
+}
+
 func (s *shell) menu(cx, cy int16) {
 	if s.awaiting {
 		s.request(false)
 		return
 	}
 	x, y := s.anchor(cx, cy)
-	if s.theme != nil && s.panel.present(s, x, y, s.theme()) {
+	var theme *palette
+	if s.theme != nil {
+		theme = s.theme()
+	}
+	if theme != nil && s.panel.present(s, x, y, theme) {
 		return
 	}
 	// Native fallback: cold startup, high contrast or a failed popup.
@@ -50,13 +71,14 @@ func (s *shell) menu(cx, cy int16) {
 		} // MF_CHECKED
 		appendMenu.Call(h, flags, id, uintptr(unsafe.Pointer(windows.StringToUTF16Ptr(label))))
 	}
-	add(open, "打开 LanRAG (&O)", false)
+	labels := fallbackLabels(theme)
+	add(open, labels[0], false)
 	add(0, "", false)
-	add(alwaysAsk, "关闭窗口时询问 (&A)", s.mode == ask)
-	add(stay, "关闭窗口后后台运行 (&B)", s.mode == background)
-	add(leave, "关闭窗口时确认退出 (&C)", s.mode == exit)
+	add(alwaysAsk, labels[1], s.mode == ask)
+	add(stay, labels[2], s.mode == background)
+	add(leave, labels[3], s.mode == exit)
 	add(0, "", false)
-	add(quit, "退出 LanRAG… (&X)", false)
+	add(quit, labels[4], false)
 	foreground.Call(s.window)
 	// TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON: only the native menu's
 	// return value can select an action, never a posted WM_COMMAND.
@@ -94,8 +116,8 @@ func (s *shell) dialog(text string, flags uint32) int32 {
 func (s *shell) alert(text string) { s.dialog(text, windows.MB_ICONINFORMATION) }
 
 func (s *shell) choice() mode {
-	const text = "关闭窗口后是否继续在后台运行？\n\n是：收起窗口，问答和文档处理可继续，模型仍可能占用显存。\n否：退出 LanRAG，停止本机服务和托管模型，进行中的任务可能中断。\n取消：保持原样。\n\n仅本次生效。右击托盘图标可调整关闭方式。"
-	switch s.dialog(text, windows.MB_YESNOCANCEL|windows.MB_ICONQUESTION) {
+	const text = "关闭窗口后是否继续在后台运行？\n\n是：收起窗口，问答和文档处理可继续，模型仍可能占用显存。\n否：转到“退出 LanRAG”确认。\n取消：保持原样。\n\n仅本次生效。右击托盘图标可调整关闭方式。"
+	switch s.dialog(text, windows.MB_YESNOCANCEL|windows.MB_ICONQUESTION|windows.MB_DEFBUTTON3) {
 	case 6:
 		return background
 	case 7:

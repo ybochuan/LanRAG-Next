@@ -2,14 +2,20 @@
   <t-card :bordered="true" class="reader-pane" :class="{ 'reader-pane--compare': side, 'reader-pane--active': side && fullscreenOwner }"
     @pointerdown.capture="emit('activate')" @focusin="emit('activate')">
     <header class="reader-pane-header">
-      <h3 :title="title"><span v-if="side">{{ side }} · </span>{{ title }}</h3>
+      <h3 :title="title">
+        <template v-if="side">
+          <span>{{ side }} · </span>
+          <span v-for="(part, i) in readerTitleParts(title)" :key="i" class="reader-title-part">{{ part }}</span>
+        </template>
+        <template v-else>{{ title }}</template>
+      </h3>
       <div ref="toolbar" class="reader-pane-tools" />
       <slot name="actions" :metadata="result?.metadata" />
     </header>
     <div v-if="pinned || (!doc.kind && result)" class="reader-governance">
       <t-tag v-if="pinned" size="small" variant="light">{{ $t('knowledgeBase.tagGovernanceHistorical') }}</t-tag>
       <template v-else>
-        <t-tag size="small" variant="light" :theme="governance?.state === 'active' ? 'success' : 'default'">
+        <t-tag size="small" variant="light" :class="{ 'reader-active-tag': governance?.state === 'active' }" :theme="governance?.state === 'active' ? 'success' : 'default'">
           {{ governance?.state ? $t('workbench.states.' + governance.state) : $t(governancePending ? 'common.loading' : 'knowledgeBase.tagGovernanceUnverified') }}
         </t-tag>
         <span v-if="governance?.state && governance.inherited">{{ $t('knowledgeBase.tagGovernanceFromParent') }}</span>
@@ -59,6 +65,7 @@ import { citationLocate, manualCitationFingerprint, readerKey, readerQuestion, t
 import { useReaderQuickAnswer } from './useReaderQuickAnswer'
 import { isZrimoReadable, readCorrectionFile, readCurrentFile, readerError, zrimoFormat, type NativeReaderDocument } from './readerApi'
 import ZrimoReader from './ZrimoReader.vue'
+import { readerTitleParts } from './readerLayout'
 import type { ReaderPositionSession } from './readerResume'
 
 const DocumentPreview = defineAsyncComponent(() => import('@/components/document-preview.vue'))
@@ -183,7 +190,12 @@ watch(() => [readerKey(props.doc), session.scope, retry.value, props.sourceMode,
 .reader-governance :deep(.t-tag) { max-width: 100%; }
 .reader-pane-header { display: flex; align-items: flex-start; gap: var(--td-comp-margin-xs); }
 .reader-pane-header h3 { flex: 1; min-width: 0; margin: 0; overflow: hidden; overflow-wrap: anywhere; font-size: var(--td-font-size-title-medium); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.reader-pane--compare .reader-pane-header h3 { -webkit-line-clamp: 1; }
+.reader-governance .reader-active-tag { color: var(--td-success-color-7); }
+.reader-pane--compare .reader-pane-header h3 { display: flex; white-space: pre; align-items: center; }
+.reader-title-part { overflow: hidden; text-overflow: ellipsis; }
+.reader-title-part + .reader-title-part { flex: none; max-width: 60%; }
+/* The inline native preview shows its 30px fullscreen button only in the active pane. */
+.reader-pane--compare .reader-pane-tools:not(:empty) { min-width: 30px; min-height: 30px; }
 .reader-pane-tools { display: flex; flex-wrap: wrap; align-items: center; }
 .reader-pane-tools:empty { display: none; }
 .reader-pane-status { display: flex; align-items: center; gap: var(--td-comp-margin-s); }

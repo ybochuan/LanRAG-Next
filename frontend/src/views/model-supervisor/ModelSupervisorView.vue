@@ -16,7 +16,7 @@
     <div v-if="tokenFormVisible" role="status">
       <t-alert v-if="tokenError" theme="error" role="alert">{{ tokenError }}</t-alert>
       <p v-else>{{ $t('workbench.supervisor.tokenRequired') }}</p>
-      <t-form class="token-form" label-align="top" @submit.prevent="saveToken">
+      <t-form class="token-form" label-align="top" @submit="saveToken">
         <t-form-item :label="$t('workbench.supervisor.accessToken')" name="token">
           <t-input v-model="tokenDraft" type="password" autocomplete="off" placeholder="MODEL_SUPERVISOR_TOKEN" class="token-input" />
         </t-form-item>
@@ -28,22 +28,28 @@
     <template v-if="canManage">
       <t-alert v-if="error" theme="error" role="alert">{{ error }}</t-alert>
 
-      <section v-if="res" class="resource-bar" :aria-label="$t('workbench.supervisor.hostResources')">
+      <t-alert v-if="listError" theme="error" role="alert">
+        {{ listError }}<span v-if="instances.length"> {{ $t('workbench.supervisor.lastSnapshot') }}</span>
+      </t-alert>
+      <section v-if="res && freePercent !== null" class="resource-bar" :aria-label="$t('workbench.supervisor.hostResources')">
         <div class="resource-head">
           <span class="resource-label">{{ $t('workbench.supervisor.vram') }}</span>
-          <strong>{{ res.free_gb.toFixed(2) }} / {{ res.total_gb.toFixed(2) }} GB · {{ $t('workbench.supervisor.freeTotal') }}</strong>
-          <span class="resource-note">{{ $t('workbench.supervisor.reserve', { mb: Math.round(res.reserve_gb * 1024) + ' MB' }) }}</span>
+          <strong>{{ res.free_gb.toFixed(2) }} / {{ res.total_gb.toFixed(2) }} GiB · {{ $t('workbench.supervisor.freeTotal') }}</strong>
+          <span class="resource-note">{{ $t('workbench.supervisor.reserve', { mb: Math.round(res.reserve_gb * 1024) + ' MiB' }) }}</span>
+          <span class="resource-note">{{ $t('workbench.supervisor.sampledAt', { time: sampledAt }) }}</span>
         </div>
-        <div class="meter" role="img" :aria-label="$t('workbench.supervisor.vramFreeAria', { mb: Math.round(res.free_gb * 1024) })">
-          <span :style="{ width: usedPercent + '%' }" />
+        <div class="meter" role="meter" :aria-valuenow="freePercent" aria-valuemin="0" aria-valuemax="100"
+             :aria-label="$t('workbench.supervisor.vram')" :aria-valuetext="$t('workbench.supervisor.vramFreeAria', { mb: Math.round(res.free_gb * 1024) })">
+          <span :style="{ width: freePercent + '%' }" />
         </div>
-        <p v-if="res.state !== 'ok'" class="hint">{{ res.note || $t('workbench.supervisor.vramUnknown') }}</p>
-        <ul v-else class="gpu-list">
+        <ul v-if="res.gpus && res.gpus.length > 1" class="gpu-list">
           <li v-for="gpu in res.gpus" :key="gpu.index">
             {{ $t('workbench.supervisor.gpuFree', { gpu: gpu.name, free: Math.round(gpu.free_mb), total: Math.round(gpu.total_mb) }) }}
           </li>
         </ul>
       </section>
+
+      <p v-else-if="listLoaded && !listError" class="resource-bar resource-note">{{ $t('workbench.supervisor.vramUnknown') }}</p>
 
       <section class="cards" :aria-label="$t('workbench.supervisor.instancesAria')">
         <t-card v-for="{ item, probe, phase, action, actionError } in cards" :key="item.id" class="card" :class="item.status" :bordered="true">
@@ -107,7 +113,7 @@
             >
               {{ action === 'stop' ? $t('workbench.supervisor.stopping') : $t('workbench.supervisor.stop') }}
             </t-button>
-            <t-button variant="outline" size="small" @click="toggleLogs(item.id)">
+            <t-button variant="outline" size="small" :aria-expanded="openLogs === item.id" @click="toggleLogs(item.id)">
               {{ openLogs === item.id ? $t('workbench.supervisor.collapseLogs') : $t('workbench.supervisor.logs') }}
             </t-button>
             <t-button variant="text" size="small" :disabled="item.status !== 'running' || phase === 'probing'" @click="probeOne(item.id)">
@@ -118,16 +124,19 @@
           <section v-if="openLogs === item.id" class="log-panel" :aria-label="$t('workbench.supervisor.logAria')">
             <header>
               <span>{{ $t('workbench.supervisor.logLines', { n: logLines.length }) }}</span>
-              <span v-if="logPaused" class="hint">{{ $t('workbench.supervisor.paused') }}</span>
+              <template v-if="logPaused">
+                <span>{{ $t('workbench.supervisor.paused') }}</span>
+                <t-button variant="text" size="small" @click="resumeLogs">{{ $t('workbench.supervisor.resumeLogs') }}</t-button>
+              </template>
             </header>
             <t-alert v-if="logError" theme="error" role="alert">{{ logError }}</t-alert>
-            <pre ref="logBox"><code><span v-for="line in logLines" :key="line.seq" class="log-line"><span class="log-time">{{ clock(line.time) }}</span>{{ line.content }}<span v-if="line.count > 1" class="log-repeat"> ×{{ line.count }}</span>
+            <pre ref="logBox" tabindex="0" @scroll.passive="onLogScroll"><code><span v-for="line in logLines" :key="line.seq" class="log-line"><span class="log-time">{{ clock(line.time) }}</span>{{ line.content }}<span v-if="line.count > 1" class="log-repeat"> ×{{ line.count }}</span>
 </span></code></pre>
             <p v-if="!logLines.length && !logError" class="hint">{{ $t('workbench.supervisor.noOutput') }}</p>
           </section>
         </t-card>
 
-        <t-empty v-if="!instances.length && !busy" class="empty" :description="$t('workbench.supervisor.empty')" />
+        <t-empty v-if="showEmpty" class="empty" :title="$t('workbench.supervisor.empty')" />
       </section>
 
       <section class="add-panel">
@@ -141,10 +150,12 @@
           <span v-if="catalogData && !catalogData.binary_ready" class="warn">{{ $t('workbench.supervisor.binaryMissing') }}</span>
         </p>
         <t-alert v-if="!desktop && catalogData?.note" theme="info">{{ catalogData.note }}</t-alert>
-        <t-form class="add-form" label-align="top" @submit.prevent="doAdd">
+        <t-form class="add-form" label-align="top" @submit="doAdd">
           <div class="form-grid">
             <t-form-item :label="$t('workbench.supervisor.idLabel')" name="id">
-              <t-input v-model="form.id" placeholder="embedding" />
+              <t-input v-model="form.id" placeholder="embedding" :aria-label="$t('workbench.supervisor.idLabel')"
+                :status="form.id && !validId ? 'error' : 'default'"
+                :tips="form.id && !validId ? $t('workbench.supervisor.invalidId') : ''" />
             </t-form-item>
             <t-form-item v-if="desktop" :label="$t('workbench.supervisor.modelFile')" name="model">
               <div class="model-picker">
@@ -166,12 +177,15 @@
               <t-select v-model="form.task_type" :options="taskTypeOptions" />
             </t-form-item>
             <t-form-item :label="$t('workbench.supervisor.portLabel')" name="port" class="field-port">
-              <t-input-number v-model="form.port" :min="1" :max="65535" />
+              <t-input-number v-model="form.port" :min="1024" :max="65535" :aria-label="$t('workbench.supervisor.portLabel')"
+                :status="validPort ? 'default' : 'error'" :tips="validPort ? '' : $t('workbench.supervisor.invalidPort')" />
             </t-form-item>
             <t-form-item :label="$t('workbench.supervisor.gpuSettings')" name="gpu_layers" class="field-gpu">
               <div class="gpu-row">
                 <div class="gpu-toggle">
-                  <t-switch v-model="form.use_gpu" :aria-label="$t('workbench.supervisor.useGPU')" />
+                  <t-switch v-model="form.use_gpu" :aria-label="$t('workbench.supervisor.useGPU')"
+                    role="switch" tabindex="0" :aria-checked="form.use_gpu"
+                    @keydown.space.prevent="toggleGPU" @keydown.enter.prevent="toggleGPU" />
                   <span class="gpu-label">{{ $t('workbench.supervisor.useGPU') }}</span>
                 </div>
                 <div class="gpu-limit">
@@ -184,8 +198,9 @@
           <p class="hint">
             {{ $t('workbench.supervisor.layersHint') }}
           </p>
+          <p v-if="form.task_type === 'asr' && !form.mmproj" class="hint">{{ $t('workbench.supervisor.mmprojRequired') }}</p>
           <div class="form-actions">
-            <t-button theme="primary" type="submit" :loading="busy" :disabled="desktop ? (!selectedModelPath || (form.task_type === 'asr' && !selectedMMProjPath)) : !catalogData?.models.length">{{ $t('workbench.supervisor.startAction') }}</t-button>
+            <t-button theme="primary" type="submit" :loading="busy" :disabled="!canAdd">{{ $t('workbench.supervisor.startAction') }}</t-button>
           </div>
         </t-form>
         <t-alert v-if="formError" theme="error">{{ formError }}</t-alert>
@@ -229,6 +244,9 @@ const showTokenForm = ref(false)
 const tokenFormVisible = computed(() => !desktop && (!hasToken.value || showTokenForm.value))
 const instances = ref<api.Instance[]>([])
 const res = ref<api.Resources>()
+const sampledAt = ref('')
+const listError = ref('')
+const listLoaded = ref(false)
 const probeState = useProbeState()
 type ModelAction = 'start' | 'stop'
 const actions = reactive(new Map<string, ModelAction>())
@@ -239,6 +257,7 @@ const cards = computed(() => instances.value.map(item => {
   return { item, probe: entry?.result, phase: entry?.phase, action: actions.get(item.id), actionError: actionErrors.get(item.id) }
 }))
 const busy = ref(false)
+const showEmpty = computed(() => listLoaded.value && !listError.value && !busy.value && !instances.value.length)
 const error = ref('')
 const copied = ref('')
 const openLogs = ref('')
@@ -274,6 +293,21 @@ const form = reactive({
 const catalogData = ref<api.Catalog>()
 const selectedModelPath = ref('')
 const selectedMMProjPath = ref('')
+
+// Keep the local checks aligned with extensions/modelsupervisor/spec.go.
+// Port ownership and process state are still decided by the supervisor.
+const reservedPorts = new Set([8000, 8080, 8090, 8091, 18880])
+const validId = computed(() => /^[a-z0-9][a-z0-9-]{0,63}$/.test(form.id))
+const validPort = computed(() => Number.isInteger(form.port) && form.port >= 1024
+  && form.port <= 65535 && !reservedPorts.has(form.port))
+const canAdd = computed(() => !busy.value && validId.value && validPort.value && !!form.model
+  && (form.task_type !== 'asr' || !!form.mmproj)
+  && (desktop ? !!selectedModelPath.value && (form.task_type !== 'asr' || !!selectedMMProjPath.value)
+    : !!catalogData.value?.models.length))
+
+function toggleGPU(event: KeyboardEvent) {
+  if (!event.repeat) form.use_gpu = !form.use_gpu
+}
 
 async function chooseModelFile() {
   formError.value = ''
@@ -350,9 +384,11 @@ watch(
   }
 )
 
-const usedPercent = computed(() => {
-  if (!res.value || res.value.total_gb <= 0) return 0
-  return Math.min(100, Math.max(0, ((res.value.total_gb - res.value.free_gb) / res.value.total_gb) * 100))
+const freePercent = computed(() => {
+  const sample = res.value
+  if (sample?.state !== 'ok' || !Number.isFinite(sample.total_gb) || sample.total_gb <= 0
+    || !Number.isFinite(sample.free_gb) || sample.free_gb < 0 || sample.free_gb > sample.total_gb) return null
+  return sample.free_gb / sample.total_gb * 100
 })
 
 function saveToken() {
@@ -410,13 +446,19 @@ async function reload() {
     ])
     if (!probeState.accept(ticket, listed.instances)) return
     instances.value = listed.instances
-    if (host) res.value = host
+    listError.value = ''
+    listLoaded.value = true
+    res.value = host
+    sampledAt.value = new Date().toLocaleTimeString(locale.value, { hour12: false })
     if (catalog) catalogData.value = catalog
     // A slow probe must not block status polling from noticing process exits.
     busy.value = false
     await Promise.all(listed.instances.filter((item) => item.status === 'running').map((item) => probeOne(item.id)))
   } catch (cause) {
-    if (probeState.isLatest(ticket)) error.value = fail(cause)
+    if (probeState.isLatest(ticket)) {
+      listError.value = fail(cause)
+      res.value = undefined
+    }
   } finally {
     if (probeState.isLatest(ticket)) busy.value = false
   }
@@ -439,9 +481,14 @@ async function refreshStatuses() {
     ])
     if (!probeState.accept(ticket, listed.instances)) return
     if (catalog) catalogData.value = catalog
+    listError.value = ''
+    listLoaded.value = true
     instances.value = listed.instances
   } catch (cause) {
-    if (probeState.isLatest(ticket)) error.value = fail(cause)
+    if (probeState.isLatest(ticket)) {
+      listError.value = fail(cause)
+      res.value = undefined
+    }
   } finally {
     pollInFlight = false
   }
@@ -548,13 +595,10 @@ async function doStop(selected: api.Instance) {
 }
 
 async function doAdd() {
+  if (!canAdd.value) return
   busy.value = true
   formError.value = ''
   try {
-    if (form.task_type === 'asr' && !form.mmproj) {
-      formError.value = t('workbench.supervisor.mmprojRequired')
-      return
-    }
     const payload: api.SpecInput = {
       id: form.id,
       model: form.model,
@@ -592,6 +636,7 @@ async function doAdd() {
 
 function toggleLogs(id: string) {
   stopLogPolling()
+  logPaused.value = false
   if (openLogs.value === id) {
     openLogs.value = ''
     return
@@ -632,6 +677,19 @@ function stopLogPolling() {
   logLoading = false
   if (logTimer) clearInterval(logTimer)
   logTimer = undefined
+}
+
+// Continue collecting lines while a reader inspects older output. Ignore
+// queued scroll events from a log panel that has already been replaced.
+function onLogScroll(event: Event) {
+  const element = Array.isArray(logBox.value) ? logBox.value[0] : logBox.value
+  if (!element || event.currentTarget !== element) return
+  logPaused.value = element.scrollHeight - element.clientHeight - element.scrollTop > 4
+}
+
+function resumeLogs() {
+  logPaused.value = false
+  scrollLogsToEnd()
 }
 
 function scrollLogsToEnd() {
@@ -702,13 +760,14 @@ statusTimer = setInterval(() => void refreshStatuses(), STATUS_POLL_MS)
 .gpu-list { overflow-wrap: anywhere; margin: 4px 0 0; padding-left: 16px; font-size: var(--td-font-size-body-small); color: var(--td-text-color-secondary); }
 .cards { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); }
 .card { min-width: 0; display: flex; flex-direction: column; }
-.card :deep(.t-card__body) { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; }
+.card :deep(.t-card__body) { display: flex; flex: 1; flex-direction: column; gap: 10px; padding: 14px 16px; }
 .card.running { border-color: var(--td-success-color-3); }
 .card.failed { border-color: var(--td-error-color-3); }
 .card header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.card :deep(.t-card__body) > header { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
 .card header > div { min-width: 0; }
 .card h2 { margin: 0; overflow-wrap: anywhere; font-size: var(--td-font-size-title-medium); }
-.model-name { margin: 2px 0 0; font-size: var(--td-font-size-body-small); color: var(--td-text-color-placeholder); overflow-wrap: anywhere; }
+.model-name { margin: 2px 0 0; font-size: var(--td-font-size-body-small); line-height: var(--td-line-height-body-small); color: var(--td-text-color-secondary); overflow-wrap: anywhere; }
 
 .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, max(22%, 104px)), 1fr)); gap: 8px; margin: 0; overflow-wrap: anywhere; }
 .facts dt { font-size: var(--td-font-size-body-small); color: var(--td-text-color-placeholder); }
@@ -720,7 +779,7 @@ statusTimer = setInterval(() => void refreshStatuses(), STATUS_POLL_MS)
 .reach.pending { color: var(--td-text-color-secondary); }
 .probe-detail, .probe-note { overflow-wrap: anywhere; margin: 0; font-size: var(--td-font-size-body-small); color: var(--td-text-color-secondary); }
 .probe-note.error { color: var(--td-error-color); }
-.endpoint { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; background: var(--td-bg-color-secondarycontainer); border-radius: var(--td-radius-medium); padding: 6px 8px; }
+.endpoint { margin-top: auto; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; background: var(--td-bg-color-secondarycontainer); border-radius: var(--td-radius-medium); padding: 6px 8px; }
 .endpoint code { flex: 1 1 140px; min-width: 0; font-size: var(--td-font-size-body-small); overflow-wrap: anywhere; }
 .card-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .log-panel { border-top: 1px dashed var(--td-component-stroke); padding-top: 10px; }
@@ -729,7 +788,7 @@ statusTimer = setInterval(() => void refreshStatuses(), STATUS_POLL_MS)
 .log-line { display: block; white-space: pre-wrap; word-break: break-all; }
 .log-time { color: var(--td-text-color-placeholder); margin-right: 6px; }
 .log-repeat { color: var(--td-warning-color); margin-left: 6px; }
-.empty { color: var(--td-text-color-placeholder); font-size: var(--td-font-size-body-medium); }
+.empty { grid-column: 1 / -1; color: var(--td-text-color-placeholder); font-size: var(--td-font-size-body-medium); }
 .add-panel { margin-top: 22px; border-top: 1px solid var(--td-component-stroke); padding-top: 16px; }
 .add-panel h2 { font-size: var(--td-font-size-title-medium); margin: 0 0 4px; }
 .add-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 12px; }
@@ -738,13 +797,16 @@ statusTimer = setInterval(() => void refreshStatuses(), STATUS_POLL_MS)
 .add-form { margin-top: 16px; max-inline-size: 860px; }
 /* Native WeKnora forms: t-form-item supplies the label, the grid only positions fields. */
 .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 16px 20px; align-items: start; }
-.form-grid .t-form-item { min-width: 0; margin-bottom: 0; }
+.add-form .form-grid :deep(.t-form__item) { min-width: 0; margin-bottom: 0; }
 .model-picker { min-width: 0; max-width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .field-port :deep(.t-input-number) { width: 100%; }
 .field-gpu { grid-column: 1 / -1; }
-.gpu-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; min-width: 0; }
+.gpu-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; width: 100%; min-width: 0; }
 .gpu-toggle, .gpu-limit { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
-.gpu-limit .gpu-layers { flex: 0 1 200px; min-width: min(100%, 180px); max-width: 100%; }
+.gpu-limit { flex-wrap: nowrap; flex: 0 1 236px; }
+.gpu-limit .gpu-layers { flex: 1 1 180px; min-width: 0; }
+.gpu-limit .gpu-label { flex-shrink: 0; }
+.gpu-toggle :deep(.t-switch:focus-visible), .log-panel pre:focus-visible { outline: 2px solid var(--td-brand-color); outline-offset: 2px; }
 .gpu-label { overflow-wrap: anywhere; color: var(--td-text-color-secondary); font-size: var(--td-font-size-body-medium); }
 .form-actions { display: flex; justify-content: flex-end; margin-top: 12px; }
 .add-form .hint { margin: 12px 0 0; }

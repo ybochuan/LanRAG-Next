@@ -528,7 +528,7 @@ test('the reader names the open action and keeps the side panel owned by pane A'
   assert.match(source, /<t-radio-button value="A" :title="leftTitle">A<span class="reader-sr-only">/)
   assert.match(source, /<t-radio-button value="B" :title="rightTitle">B<span class="reader-sr-only">/)
   assert.match(source, /<ReaderPane v-for="pane in readerPanes" :key="pane.key" v-show="!right \|\| !narrow \|\| activeSide === pane.side"/)
-  assert.match(source, /readerNarrow\(pageWidth\.value, !!panel\.value, narrow\.value\)/)
+  assert.match(source, /readerNarrow\(pageWidth\.value, !!panel\.value, narrow\.value, sidebarSpan\)/)
   assert.doesNotMatch(source, /contentRect\.width < 940/)
 })
 

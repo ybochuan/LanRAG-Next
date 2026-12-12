@@ -153,7 +153,7 @@
             <t-icon :name="isDocumentExpanded(group.parent.document_id) ? 'chevron-down' : 'chevron-right'" size="16px" />
            </t-button>
            <span v-else class="tree-toggle-spacer" aria-hidden="true"></span>
-           <t-button variant="text" class="document-link" @click="openDocument(group.parent.document_id,group.parent.title,'life',kb,$event)">{{ group.parent.title || group.parent.document_id }}</t-button>
+           <t-button variant="text" class="document-link" :title="group.parent.title || group.parent.document_id" @click="openDocument(group.parent.document_id,group.parent.title,'life',kb,$event)">{{ group.parent.title || group.parent.document_id }}</t-button>
            <t-tooltip v-if="group.parent.mapping_status" :content="mappingTagHint(group.parent.mapping_status)" placement="top"><t-tag variant="light" size="small" :theme="mappingTagTheme(group.parent.mapping_status)" class="annex-tag" :aria-label="$t('workbench.lifecycle.attachmentAria',{hint:mappingTagHint(group.parent.mapping_status)})">{{ $t('workbench.lifecycle.attachmentTag') }}</t-tag></t-tooltip>
            <span v-if="group.count" class="attachment-count">{{ $t('workbench.list.attachmentCount',{n:group.count}) }}</span>
           </div>
@@ -176,7 +176,7 @@
                <t-icon name="attach" size="14px" />
                <div class="attachment-child-main">
                 <div class="attachment-child-heading">
-                 <t-button variant="text" class="document-link" @click="openDocument(child.document_id,child.title,'attachments',kb,$event)">{{ child.title || child.annex_original || child.document_id }}</t-button>
+                 <t-button variant="text" class="document-link" :title="child.title || child.annex_original || child.document_id" @click="openDocument(child.document_id,child.title,'attachments',kb,$event)">{{ child.title || child.annex_original || child.document_id }}</t-button>
                  <t-tooltip v-if="child.mapping_status" :content="mappingTagHint(child.mapping_status)" placement="top"><t-tag variant="light" size="small" :theme="mappingTagTheme(child.mapping_status)" class="annex-tag" :aria-label="$t('workbench.lifecycle.attachmentAria',{hint:mappingTagHint(child.mapping_status)})">{{ $t('workbench.lifecycle.attachmentTag') }}</t-tag></t-tooltip>
                 </div>
                 <small v-if="child.annex_original && child.annex_original !== child.title" class="attachment-original">{{ $t('workbench.list.originalFile',{name:child.annex_original}) }}</small>
@@ -321,7 +321,7 @@
    </template>
   </template>
   </template>
-  <SettingDrawer :visible="!!selectedID" :title="selectedTitle || selectedID" icon="file" width="860px" :min-width="560" :max-width="1280" storage-key="setting-drawer:width:lifecycle-detail" hide-footer @update:visible="onDrawerVisible">
+  <SettingDrawer :visible="!!selectedID" :title="selectedTitle || selectedID" icon="file" width="860px" :resizable="!attachmentWorkspace?.readerDirty()" :min-width="560" :max-width="1280" storage-key="setting-drawer:width:lifecycle-detail" hide-footer @update:visible="onDrawerVisible">
    <template #subtitle>
     <span v-if="detail" class="drawer-meta">
      <t-tag :theme="stateTagTheme(detailLifecycle?.state)" variant="light" size="small">{{ governanceLabel(detailLifecycle?.state) }}</t-tag>
@@ -430,6 +430,7 @@
 
 <script setup lang="ts">
 import { computed, defineAsyncComponent, nextTick, onMounted, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
+import { containTabFocus } from './workbenchFocus'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -887,6 +888,13 @@ const degradedMessage=computed(()=>{
  return labels.length?t('workbench.lifecycle.degraded',{details:labels.join(t('workbench.lifecycle.degradedSeparator'))}):t('workbench.lifecycle.degradedNoDetails')
 })
 let previousFocus:HTMLElement|null=null
+// TDesign can mount a hidden drawer before the first document is selected.
+watch([selectedID, drawerBody], ([id, panel], _, onCleanup) => {
+ const root = panel?.closest<HTMLElement>('.t-drawer')
+ if (!id || !root) return
+ const tab = root.querySelector<HTMLElement>('.detail-tab[aria-selected="true"]')
+ onCleanup(containTabFocus(root, tab))
+}, { flush: 'post' })
 let searchTimer:ReturnType<typeof setTimeout>|undefined
 const readerReturnWindowMs=90_000
 const readerReturnMaxPages=30
@@ -910,11 +918,16 @@ async function closeDocument(){
  detailFence.invalidate();detailParseFailureTarget.value=undefined;selectedID.value='';selectedKB.value='';detail.value=undefined;detailError.value='';documentSuccess.value='';dateBaseline.value='';dateConflictDraft.value=undefined
  const trigger=previousFocus
  previousFocus=null
- void nextTick(()=>{
-  if(selectedID.value)return
+ // TDesign focuses the departing drawer on its own nextTick. Restore
+ // only after destroy-on-close unmounts the panel, never behind a new one.
+ function restoreFocus(){
+  if(selectedID.value || !workbenchMounted)return
   if(trigger?.isConnected && !trigger.matches(':disabled'))trigger.focus()
   else document.querySelector<HTMLElement>('.lifecycle-page .tabs [aria-selected="true"]')?.focus()
- })
+ }
+ if(drawerBody.value) {
+  const stop=watch(drawerBody, panel=>{ stop(); if(!panel)restoreFocus() }, {flush:'post'})
+ } else void nextTick(restoreFocus)
 }
 let listController:AbortController|undefined
 function beginListRequest(){
@@ -1624,15 +1637,15 @@ onBeforeUnmount(()=>{workbenchMounted=false;clearTimeout(searchTimer);attachment
 .feedback-tabs, .governance-tabs { display:flex; align-items:stretch; gap:0; overflow-x:auto; margin:0 0 12px; border-bottom:1px solid var(--td-component-stroke); }
 .feedback-tabs button, .governance-tabs button { align-self:stretch; height:auto; padding:8px 16px; border:0; border-bottom:2px solid transparent; border-radius:0; background:transparent; color:var(--td-text-color-secondary); font-size:var(--td-font-size-body-medium); }
 .feedback-tabs button:first-child, .governance-tabs button:first-child { padding-left:0; }
-.feedback-tabs button.selected, .governance-tabs button.selected { color:var(--td-brand-color); border-bottom-color:var(--td-brand-color); font-weight:600; }
+.feedback-tabs button.selected, .governance-tabs button.selected { color:var(--td-brand-color-8); border-bottom-color:var(--td-brand-color-8); font-weight:600; }
 .governance-tabs { flex-wrap:wrap; flex:none; overflow:visible; }
-.governance-tabs button:focus-visible { outline:2px solid var(--td-brand-color); outline-offset:-2px; }
-.document-title-row { display:flex; align-items:center; flex-wrap:wrap; gap:var(--document-title-gap); min-width:0; }
-.document-title-row .document-link { flex:1 1 auto; width:auto; min-width:0; }
+.governance-tabs button:focus-visible { outline:2px solid var(--td-brand-color-8); outline-offset:-2px; }
+.document-title-row { display:flex; align-items:center; flex-wrap:nowrap; gap:var(--document-title-gap); min-width:0; }
+.document-title-row .document-link { flex:1 1 0; width:auto; min-width:0; }
 .annex-tag { flex:none; margin-left:0; }
 .tree-toggle { flex:none; width:var(--document-tree-control); min-width:var(--document-tree-control); height:24px; padding:0; color:var(--td-text-color-secondary); }
 .tree-toggle-spacer { flex:none; width:var(--document-tree-control); height:24px; }
-.attachment-count { flex:none; color:var(--td-text-color-placeholder); font-size:var(--td-font-size-body-small); white-space:nowrap; }
+.attachment-count { flex:none; color:var(--td-text-color-secondary); font-size:var(--td-font-size-body-small); white-space:nowrap; }
 .attachment-expand-cell { padding:0; border-top:0; }
 .attachment-expand-body { display:grid; grid-template-rows:1fr; opacity:1; transition:grid-template-rows var(--app-motion-base) ease, opacity var(--app-motion-base) ease; }
 .attachment-expand-body.is-collapsed { grid-template-rows:0fr; opacity:0; }
@@ -1650,8 +1663,8 @@ onBeforeUnmount(()=>{workbenchMounted=false;clearTimeout(searchTimer);attachment
 .drawer-meta { display:flex; align-items:center; flex-wrap:wrap; gap:8px; color:var(--td-text-color-secondary); font-size:var(--td-font-size-body-small); }
 .detail-tabs { display:flex; align-items:center; gap:2px; overflow-x:auto; white-space:nowrap; border-bottom:1px solid var(--td-component-stroke); padding:0; margin:0; }
 .detail-tab { height:40px; padding:0 12px; border-radius:0; border-bottom:2px solid transparent; color:var(--td-text-color-secondary); flex:none; }
-.detail-tab:focus-visible { outline:2px solid var(--td-brand-color); outline-offset:-2px; }
-.detail-tab.is-active { color:var(--td-brand-color); border-bottom-color:var(--td-brand-color); font-weight:600; }
+.detail-tab:focus-visible { outline:2px solid var(--td-brand-color-8); outline-offset:-2px; }
+.detail-tab.is-active { color:var(--td-brand-color-8); border-bottom-color:var(--td-brand-color-8); font-weight:600; }
 .detail-tab-divider { width:1px; height:16px; background:var(--td-component-stroke); margin:0 4px; flex:none; }
 .detail-drawer-body { padding-top:16px; }
 /* Governance sync strip: states the record's claim, its last projection and the
@@ -1722,7 +1735,7 @@ onBeforeUnmount(()=>{workbenchMounted=false;clearTimeout(searchTimer);attachment
 .lifecycle-page--cleanup > #panel-governance,
 .lifecycle-page--cleanup #panel-cleanup { flex:1; min-height:0; display:flex; flex-direction:column; }
 .lifecycle-page--cleanup #panel-cleanup .cleanup-list-scroll { flex:1; min-height:0; }
-.lifecycle-page--documents > #panel-documents { flex:1; min-height:0; display:flex; flex-direction:column; }
+.lifecycle-page--documents > #panel-documents { flex:1; min-height:216px; display:flex; flex-direction:column; }
 .lifecycle-page--documents > #panel-documents .document-list-scroll { flex:1; min-height:0; }
 .lifecycle-page--documents > #panel-documents .source-note { flex:none; margin:8px 0 0; }
 .document-compact-meta { display:none; }
@@ -1889,7 +1902,7 @@ p {
 .document-link:hover,
 .document-link:focus-visible,
 .document-link:active {
-  color:var(--td-brand-color);
+  color:var(--td-brand-color-8);
   background:transparent;
 }
 .sort-button {
@@ -1904,6 +1917,7 @@ p {
   white-space:nowrap;
 }
 .tabs {
+  width:fit-content;
   display:flex;
   flex-wrap:wrap;
   align-self:flex-start;
@@ -1927,8 +1941,12 @@ p {
   font-weight:500;
 }
 .tabs :deep([role="tab"]:hover) { color:var(--td-text-color-primary); background:transparent; }
+.tabs :deep([role="tab"]:focus-visible), .document-link:focus-visible {
+  outline:2px solid var(--td-brand-color-8);
+  outline-offset:-2px;
+}
 .tabs :deep([aria-selected="true"]) {
-  color:var(--td-brand-color);
+  color:var(--td-brand-color-8);
   background:var(--td-bg-color-container);
   font-weight:600;
   box-shadow:0 1px 3px color-mix(in srgb,var(--td-text-color-primary) 8%,transparent);
@@ -2207,6 +2225,10 @@ td:first-child {
   white-space:normal;
   overflow-wrap:anywhere;
 }
+.document-state-tag.t-tag--success { color:var(--td-success-color-8); }
+.document-state-tag.t-tag--warning { color:var(--td-warning-color-8); }
+.document-state-tag.t-tag--danger { color:var(--td-error-color-8); }
+.document-state-tag.t-tag--primary, .scope-bar :deep(.t-tag--primary) { color:var(--td-brand-color-8); }
 .document-state-tag > :deep(span) { min-width:0; }
 .document-table .document-family,
 .document-table .document-effective,
@@ -2535,5 +2557,10 @@ form label {
   .cleanup-compact-meta .compact-retained,
   .cleanup-compact-meta .compact-status { display:inline-flex; }
   .cleanup-compact-meta .cleanup-compact-reason { display:block; flex-basis:100%; margin-top:0; overflow-wrap:anywhere; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .document-table tbody tr.document-row, .document-link, .tabs :deep([role="tab"]) { transition:none; }
+  :global(.setting-drawer__body:has(> .detail-drawer-body)),
+  :global(.setting-drawer-resize-handle:has(+ .setting-drawer .detail-drawer-body)) { animation:none; }
 }
 </style>

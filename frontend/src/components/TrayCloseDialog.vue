@@ -15,13 +15,24 @@ const prompt = shallowRef<TrayPrompt | null>(null)
 const kind = ref<TrayPrompt['kind']>('choose')
 const choose = computed(() => kind.value === 'choose')
 const remember = ref(false)
+const layer = ref<HTMLDialogElement>()
 const controls = ref<HTMLElement>()
 let previous: HTMLElement | null = null
 let link: ReturnType<typeof connectTrayDialog> | undefined
 
+function focusCancel() {
+  controls.value?.querySelector('button')?.focus({ preventScroll: true })
+}
+
 function present(value: TrayPrompt | null) {
   if (value && !prompt.value) {
-    previous = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    // Keep the TDesign card above body teleports, even while another popup is open.
+    // If the WebView cannot enter the top layer, leave the native fallback armed.
+    if (!layer.value?.showModal) return
+    if (!layer.value.open) {
+      previous = document.activeElement instanceof HTMLElement ? document.activeElement : null
+      layer.value.showModal()
+    }
     remember.value = false
   }
   const alreadyOpen = !!prompt.value && !!value
@@ -29,20 +40,36 @@ function present(value: TrayPrompt | null) {
   prompt.value = value
   if (!value) return
   void nextTick(() => {
-    controls.value?.querySelector('button')?.focus({ preventScroll: true })
+    focusCancel()
     // Repeated Alt+F4 does not replay the enter transition.
     if (alreadyOpen) acknowledge()
   })
 }
 
 function acknowledge() {
-  if (prompt.value && controls.value?.getClientRects().length && !document.hidden) {
-    link?.opened(prompt.value.id)
+  const modal = layer.value
+  if (!prompt.value || !modal?.open || document.hidden || !modal.contains(document.activeElement)) return
+  const actions = controls.value?.querySelectorAll('button:enabled')
+  if (!actions?.length || !Array.from(actions).every(button => {
+    const box = button.getBoundingClientRect()
+    return button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
+  })) return
+  link?.opened(prompt.value.id)
+}
+
+function requestExit() {
+  if (!choose.value) {
+    link?.resolve('exit', remember.value)
+    return
   }
+  // Do not persist the checkbox or answer the original ticket until confirmed.
+  kind.value = 'quit'
+  void nextTick(focusCancel)
 }
 
 function restoreFocus() {
   if (prompt.value) return
+  layer.value?.close()
   if (previous?.isConnected) previous.focus({ preventScroll: true })
   previous = null
 }
@@ -51,7 +78,8 @@ function restoreFocus() {
 function onTab(event: KeyboardEvent) {
   const modal = controls.value?.closest('[role="dialog"]')
   if (!modal) return
-  const buttons = [...modal.querySelectorAll<HTMLElement>('button:enabled, input:enabled')]
+  // TDesign tabs to its label; the checkbox's inner input has tabindex=-1.
+  const buttons = [...modal.querySelectorAll<HTMLElement>('button:enabled, [tabindex="0"]')]
   const index = buttons.indexOf(document.activeElement as HTMLElement)
   if (index === -1 || index === (event.shiftKey ? 0 : buttons.length - 1)) {
     event.preventDefault()
@@ -74,45 +102,73 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <t-dialog
-    v-if="supported" :visible="!!prompt" class="tray-close" role="dialog" aria-modal="true"
+  <dialog
+    v-if="supported" ref="layer" class="tray-close" role="dialog" aria-modal="true"
     aria-labelledby="tray-close-title" aria-describedby="tray-close-description"
-    placement="center" width="min(456px, calc(100vw - 32px))" :z-index="5000"
-    :close-btn="false" :close-on-overlay-click="false" :confirm-on-enter="false"
-    :close-on-esc-keydown="true" @keydown.tab="onTab" @keydown.esc.stop.prevent="cancel"
-    @close="cancel" @opened="acknowledge" @closed="restoreFocus"
+    @cancel.prevent="cancel" @keydown.tab="onTab" @keydown.esc.stop.prevent="cancel"
   >
-    <template #header>
-      <div class="tray-close__title">
-        <DesktopIcon v-if="choose" size="20px" aria-hidden="true" />
-        <PoweroffIcon v-else size="20px" aria-hidden="true" />
-        <span id="tray-close-title">{{ choose ? $t('trayClose.title') : $t('trayClose.quitTitle') }}</span>
-        <t-button theme="default" variant="text" shape="square" size="small" :aria-label="$t('common.cancel')" @click="cancel">
-          <CloseIcon size="18px" />
-        </t-button>
+    <t-dialog
+      attach="" :visible="!!prompt"
+      placement="center" width="min(456px, calc(100vw - 32px))"
+      :close-btn="false" :close-on-overlay-click="false" :confirm-on-enter="false"
+      :close-on-esc-keydown="false"
+      @close="cancel" @opened="acknowledge" @closed="restoreFocus"
+    >
+      <template #header>
+        <div class="tray-close__title">
+          <DesktopIcon v-if="choose" size="20px" aria-hidden="true" />
+          <PoweroffIcon v-else size="20px" aria-hidden="true" />
+          <span id="tray-close-title">{{ choose ? $t('trayClose.title') : $t('trayClose.quitTitle') }}</span>
+          <t-button theme="default" variant="text" shape="square" size="small" :aria-label="$t('common.cancel')" @click="cancel">
+            <CloseIcon size="18px" />
+          </t-button>
+        </div>
+      </template>
+      <div id="tray-close-description" class="tray-close__description">
+        <p v-if="choose">{{ $t('trayClose.backgroundNote') }}</p>
+        <p v-else-if="kind === 'unavailable'">{{ $t('trayClose.unavailable') }}</p>
+        <p>{{ $t('trayClose.exitNote') }}</p>
       </div>
-    </template>
-    <div id="tray-close-description" class="tray-close__description">
-      <p v-if="choose">{{ $t('trayClose.backgroundNote') }}</p>
-      <p v-else-if="kind === 'unavailable'">{{ $t('trayClose.unavailable') }}</p>
-      <p>{{ $t('trayClose.exitNote') }}</p>
-    </div>
-    <t-checkbox v-if="choose" v-model="remember" class="tray-close__remember">{{ $t('trayClose.remember') }}</t-checkbox>
-    <template #footer>
-      <div ref="controls" class="tray-close__actions">
-        <t-button theme="default" variant="text" @click="cancel">{{ $t('common.cancel') }}</t-button>
-        <t-button :theme="choose ? 'default' : 'danger'" :variant="choose ? 'outline' : 'base'"
-          @click="link?.resolve('exit', remember)">{{ $t('trayClose.exit') }}</t-button>
-        <t-button v-if="choose" theme="primary" @click="link?.resolve('background', remember)">
-          {{ $t('trayClose.background') }}
-        </t-button>
-      </div>
-    </template>
-  </t-dialog>
+      <t-checkbox v-if="choose" v-model="remember" class="tray-close__remember">{{ $t('trayClose.remember') }}</t-checkbox>
+      <template #footer>
+        <div ref="controls" class="tray-close__actions">
+          <t-button theme="default" variant="text" @click="cancel">{{ $t('common.cancel') }}</t-button>
+          <t-button :theme="choose ? 'default' : 'danger'" :variant="choose ? 'outline' : 'base'"
+            @click="requestExit">{{ choose ? $t('trayClose.exit') + '…' : $t('trayClose.exit') }}</t-button>
+          <t-button v-if="choose" theme="primary" @click="link?.resolve('background', remember)">
+            {{ $t('trayClose.background') }}
+          </t-button>
+        </div>
+      </template>
+    </t-dialog>
+  </dialog>
 </template>
 
 <style lang="less">
-.tray-close {
+dialog.tray-close {
+  margin: 0;
+  border: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  background: transparent;
+  &::backdrop { background: transparent; }
+  .t-button:focus-visible, .t-checkbox:focus-within {
+    outline: 2px solid var(--td-brand-color-7);
+    outline-offset: 2px;
+  }
+  .t-button--theme-primary { color: var(--td-gray-color-14); }
+  .t-button--theme-danger {
+    --td-error-color: var(--td-error-color-7);
+    --td-error-color-hover: var(--td-error-color-8);
+  }
+  :root[theme-mode="dark"] & .t-button--theme-danger {
+    --td-error-color: var(--td-error-color-6);
+    --td-error-color-hover: var(--td-error-color-5);
+    --td-error-color-active: var(--td-error-color-4);
+  }
   .t-dialog__header-content { flex: 1; min-width: 0; }
   .tray-close__title {
     display: flex;
@@ -138,7 +194,7 @@ onBeforeUnmount(() => {
     .t-button + .t-button { margin-inline-start: 0; }
   }
   @media (prefers-reduced-motion: reduce) {
-    &, .t-dialog, .t-dialog__mask, .t-button, .t-checkbox__input {
+    &, .t-dialog__ctx .t-dialog, .t-dialog__ctx .t-dialog__mask, .t-button, .t-checkbox__input {
       transition: none;
       animation: none;
     }

@@ -1,5 +1,5 @@
 <template>
-  <section ref="workspace" class="attachment-workbench" aria-labelledby="attachment-workbench-title">
+  <section ref="workspace" class="attachment-workbench" @focusin="rememberTrigger" aria-labelledby="attachment-workbench-title">
     <header class="attachment-header">
       <h3 id="attachment-workbench-title">{{ $t('workbench.attachmentWorkbench.title') }}</h3>
       <t-space v-if="canWrite && view" size="small" break-line>
@@ -51,7 +51,7 @@
       </div>
     </t-loading>
 
-    <t-dialog v-model:visible="showPreview" :header="$t('workbench.attachmentWorkbench.dialogs.extractTitle')" width="560px" attach="body" :confirm-btn="{ content: selected.some(id => importResults[id]?.error) ? $t('workbench.attachmentWorkbench.dialogs.retrySelected') : $t('workbench.attachmentWorkbench.dialogs.importSelected'), disabled: !selected.length, loading: busy }" @confirm="importSelected">
+    <t-dialog :z-index="2600" dialog-class-name="attachment-action-dialog" @opened="focusDialog" @closed="restoreTrigger" v-model:visible="showPreview" :header="$t('workbench.attachmentWorkbench.dialogs.extractTitle')" width="560px" attach="body" :confirm-btn="{ content: selected.some(id => importResults[id]?.error) ? $t('workbench.attachmentWorkbench.dialogs.retrySelected') : $t('workbench.attachmentWorkbench.dialogs.importSelected'), disabled: !selected.length, loading: busy }" @confirm="importSelected">
       <t-alert v-if="activeDialog === 'preview' && (error || message)" :theme="error ? 'error' : messageTheme" :role="error || messageTheme === 'warning' ? 'alert' : 'status'">{{ error || message }}</t-alert>
       <t-form label-align="top">
         <t-form-item :label="$t('workbench.attachmentWorkbench.dialogs.selectAttachment')">
@@ -73,7 +73,7 @@
       </t-form>
     </t-dialog>
 
-    <t-dialog v-model:visible="showUpload" :header="$t('workbench.attachmentWorkbench.dialogs.uploadTitle')" width="480px" attach="body"
+    <t-dialog :z-index="2600" dialog-class-name="attachment-action-dialog" @opened="focusDialog" @closed="restoreTrigger" v-model:visible="showUpload" :header="$t('workbench.attachmentWorkbench.dialogs.uploadTitle')" width="480px" attach="body"
       :confirm-btn="{ content: $t('workbench.attachmentWorkbench.dialogs.upload'), disabled: !uploadFile, loading: busy }" @confirm="upload">
       <t-alert v-if="activeDialog === 'upload' && (error || message)" :theme="error ? 'error' : messageTheme" :role="error || messageTheme === 'warning' ? 'alert' : 'status'">{{ error || message }}</t-alert>
       <t-form label-align="top">
@@ -84,7 +84,7 @@
       </t-form>
     </t-dialog>
 
-    <t-dialog v-model:visible="showPicker" :header="$t('workbench.attachmentWorkbench.dialogs.linkTitle')" width="560px" attach="body"
+    <t-dialog :z-index="2600" dialog-class-name="attachment-action-dialog" @opened="focusDialog" @closed="restoreTrigger" v-model:visible="showPicker" :header="$t('workbench.attachmentWorkbench.dialogs.linkTitle')" width="560px" attach="body"
       :confirm-btn="{ content: $t('workbench.attachmentWorkbench.dialogs.linkAction'), disabled: !picked, loading: busy }" @confirm="linkPicked">
       <t-alert v-if="activeDialog === 'picker' && (error || message)" :theme="error ? 'error' : messageTheme" :role="error || messageTheme === 'warning' ? 'alert' : 'status'">{{ error || message }}</t-alert>
       <t-form label-align="top">
@@ -104,7 +104,7 @@
       </t-form>
     </t-dialog>
 
-    <t-dialog v-model:visible="showArchive" :header="$t('workbench.attachmentWorkbench.dialogs.archiveTitle')" width="480px" attach="body"
+    <t-dialog :z-index="2600" dialog-class-name="attachment-action-dialog" @opened="focusDialog" @closed="restoreTrigger" v-model:visible="showArchive" :header="$t('workbench.attachmentWorkbench.dialogs.archiveTitle')" width="480px" attach="body"
       :confirm-btn="{ content: $t('workbench.attachmentWorkbench.dialogs.moveToFolder'), disabled: !archiveIDs.length, loading: busy }" @confirm="archive">
       <t-alert v-if="activeDialog === 'archive' && (error || message)" :theme="error ? 'error' : messageTheme" :role="error || messageTheme === 'warning' ? 'alert' : 'status'">{{ error || message }}</t-alert>
       <t-form label-align="top">
@@ -118,7 +118,7 @@
       </t-form>
     </t-dialog>
 
-    <t-dialog v-model:visible="showEdit" :header="$t('workbench.attachmentWorkbench.dialogs.editTitle')" attach="body"
+    <t-dialog :z-index="2600" dialog-class-name="attachment-action-dialog" @opened="focusDialog" @closed="restoreTrigger" v-model:visible="showEdit" :header="$t('workbench.attachmentWorkbench.dialogs.editTitle')" attach="body"
       :confirm-btn="{ content: $t('workbench.attachmentWorkbench.dialogs.save'), disabled: referenceID === undefined, loading: busy }" @confirm="save">
       <t-alert v-if="activeDialog === 'edit' && (error || message)" :theme="error ? 'error' : messageTheme" :role="error || messageTheme === 'warning' ? 'alert' : 'status'">{{ error || message }}</t-alert>
       <t-form label-align="top">
@@ -132,7 +132,7 @@
       </t-form>
     </t-dialog>
 
-    <t-dialog :visible="!!pendingAction" :header="pendingAction?.action === 'delete' ? $t('workbench.attachmentWorkbench.dialogs.deleteTitle') : $t('workbench.attachmentWorkbench.dialogs.detachTitle')" attach="body"
+    <t-dialog :z-index="2600" dialog-class-name="attachment-action-dialog" @opened="focusDialog" @closed="restoreTrigger" :visible="!!pendingAction" :header="pendingAction?.action === 'delete' ? $t('workbench.attachmentWorkbench.dialogs.deleteTitle') : $t('workbench.attachmentWorkbench.dialogs.detachTitle')" attach="body"
       :confirm-btn="{ content: pendingAction?.action === 'delete' ? $t('workbench.attachmentWorkbench.dialogs.deleteFile') : $t('workbench.attachmentWorkbench.actions.detach'), theme: 'danger', loading: busy }"
       @close="pendingAction = null" @cancel="pendingAction = null" @confirm="executeAction">
       <t-alert v-if="activeDialog === 'action' && (error || message)" :theme="error ? 'error' : messageTheme" :role="error || messageTheme === 'warning' ? 'alert' : 'status'">{{ error || message }}</t-alert>
@@ -145,6 +145,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { containTabFocus } from './workbenchFocus'
 import { useRouter } from 'vue-router'
 import { nativeKnowledgeLocation } from '@/router/documentLocations'
 import { useI18n } from 'vue-i18n'
@@ -212,6 +213,25 @@ function readerDirty() {
   return showPreview.value || showUpload.value || showPicker.value || showArchive.value || showEdit.value || !!pendingAction.value
 }
 defineExpose({readerDirty})
+let trigger: HTMLElement | null = null
+let releaseDialogFocus: (() => void) | undefined
+function rememberTrigger(event: FocusEvent) {
+  // Vue may re-render the opener before TDesign fires before-open.
+  if (!activeDialog.value && event.target instanceof HTMLElement) trigger = event.target
+}
+function focusDialog() {
+  const dialog = Array.from(document.querySelectorAll<HTMLElement>('.attachment-action-dialog'))
+    .find(el => el.getClientRects().length)
+  releaseDialogFocus?.()
+  if (dialog) releaseDialogFocus = containTabFocus(dialog)
+}
+function restoreTrigger() {
+  if (activeDialog.value) return
+  releaseDialogFocus?.()
+  releaseDialogFocus = undefined
+  if (trigger?.isConnected && !trigger.matches(':disabled')) trigger.focus({ preventScroll: true })
+  trigger = null
+}
 function compare(item: AttachmentItem) {
   const parent = view.value
   if (busy.value || !parent?.parent_version || parent.parent_id !== props.documentId || item.state !== 'current') return
@@ -327,6 +347,7 @@ watch(() => [props.kb, props.documentId], () => {
   void load()
 }, { immediate: true })
 onBeforeUnmount(() => {
+  releaseDialogFocus?.()
   disposed = true
   revisionToken++
   clearTimeout(refreshTimer)
