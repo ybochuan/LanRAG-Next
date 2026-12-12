@@ -66,6 +66,7 @@ func MultiKBEvidenceEnabled(ctx context.Context) bool {
 }
 
 type evidenceSliceRequest struct {
+	parentChecklist        bool
 	allowAncillaryOmission bool           // negotiated out of band; old Host sees the unchanged strict body
 	Grants                 []relatedGrant `json:"grants,omitempty"`
 	Inputs                 []SourceInput  `json:"inputs"`
@@ -140,12 +141,13 @@ func checkEvidenceSlice(ctx context.Context, kbID string, inputs []SourceInput, 
 			return zero, ErrUnattributed
 		}
 	}
+	list := native && g.whole && len(g.docs) == 0 && len(docs) > 1 && ParentChecklist(question) && !specificAnnex.MatchString(query) && ctx.Value(strictNamedDocumentKey{}) != true
 	allow := native && g.whole && len(g.docs) == 0 && len(docs) > 1 && !asksForAttachment(query) && !asksForAttachment(question) && ctx.Value(strictNamedDocumentKey{}) != true
 	var out EvidenceSliceResult
-	if err := sourceCall(ctx, evidenceSlicePath, sourceRequest{Scope: SourceScope{g.tenant, kbID}, Slice: &evidenceSliceRequest{allowAncillaryOmission: allow, Inputs: inputs, Query: query, Question: question, Grants: grants}}, &out); err != nil {
+	if err := sourceCall(ctx, evidenceSlicePath, sourceRequest{Scope: SourceScope{g.tenant, kbID}, Slice: &evidenceSliceRequest{parentChecklist: list, allowAncillaryOmission: allow, Inputs: inputs, Query: query, Question: question, Grants: grants}}, &out); err != nil {
 		return zero, err
 	}
-	if !out.validCoverage(docs, allow) || len(out.CorrectionItems) > 6 || len(out.CorrectionContent) > 6000 || len(out.AnnotationPolicy) > 800 || len(out.DeadlinePolicy) > 800 {
+	if !out.validCoverage(docs, allow || list) || len(out.CorrectionItems) > 6 || len(out.CorrectionContent) > 6000 || len(out.AnnotationPolicy) > 800 || len(out.DeadlinePolicy) > 800 {
 		return zero, ErrUnattributed
 	}
 	switch out.Status {

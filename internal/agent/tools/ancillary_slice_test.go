@@ -19,7 +19,7 @@ func TestCheckedNativeAgentOmitsUnversionedAncillaryOnly(t *testing.T) {
 	b.Score = .93
 	c := checkedRow("A", "other", "c2", "retained-second")
 	c.Score = .9
-	for _, mode := range []string{"mixed", "project", "strict-failure"} {
+	for _, mode := range []string{"mixed", "forms", "project", "strict-failure"} {
 		t.Run(mode, func(t *testing.T) {
 			ts := types.SearchTargets{{Type: types.SearchTargetTypeKnowledgeBase, KnowledgeBaseID: "A", TenantID: 7}, {Type: types.SearchTargetTypeKnowledgeBase, KnowledgeBaseID: "B", TenantID: 7}}
 			svc := &stubKnowledgeBaseService{results: []*types.SearchResult{c.SearchResult, b.SearchResult, a.SearchResult}}
@@ -32,7 +32,11 @@ func TestCheckedNativeAgentOmitsUnversionedAncillaryOnly(t *testing.T) {
 				v.CorrectionContent = ""
 				v.AnnotationPolicy = ""
 			}
-			answer, err := reg.searchCheckedKnowledge(t.Context(), "q", "q", func(context.Context, string, []extensionbridge.SourceInput, string, string) (extensionbridge.EvidenceSliceResult, error) {
+			q := "q"
+			if mode == "forms" {
+				q = "需要填写哪些附件表格？"
+			}
+			answer, err := reg.searchCheckedKnowledge(t.Context(), q, q, func(context.Context, string, []extensionbridge.SourceInput, string, string) (extensionbridge.EvidenceSliceResult, error) {
 				if mode == "strict-failure" {
 					return extensionbridge.EvidenceSliceResult{}, context.Canceled
 				}
@@ -44,6 +48,12 @@ func TestCheckedNativeAgentOmitsUnversionedAncillaryOnly(t *testing.T) {
 			raw, _ := json.Marshal(answer)
 			if strings.Contains(string(raw), "OMITTED-") {
 				t.Fatal("omitted source escaped")
+			}
+			if mode == "forms" {
+				if len(answer.Refs) != 2 || !strings.Contains(answer.Policy, "完整清单") {
+					t.Fatal("missing checked parent or list disclaimer")
+				}
+				return
 			}
 			if mode == "mixed" {
 				if answer.AttachmentStates["A"] != extensionbridge.BoundAttachmentsPartial || len(answer.Refs) != 2 || answer.Refs[0].ID != "c1" || answer.Refs[1].ID != "c2" || answer.Status != "partial_sources" || answer.Correction != "retained-correction" || len(answer.Refs[0].CorrectionItems) != 1 {

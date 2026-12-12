@@ -29,6 +29,7 @@ type answerEvidence struct {
 
 	status           string
 	promptBinding    string
+	checklist        bool
 	omittedCardKB    map[string]bool
 	attachmentPins   map[string]map[string]string
 	attachmentStates map[string]extensionbridge.BoundAttachmentState
@@ -110,7 +111,7 @@ func (m *answerEvidence) filter(ctx context.Context, cm *types.ChatManage, check
 	cm.RerankResult = nil
 	cm.CorrectionCandidates = nil
 	cm.Truncation = nil
-	*m = answerEvidence{}
+	*m = answerEvidence{checklist: extensionbridge.ParentChecklist(cm.Query)}
 	if len(ranked) == 0 {
 		return ErrNoVerifiedAnswer.Err
 	}
@@ -240,7 +241,7 @@ func (m *answerEvidence) filter(ctx context.Context, cm *types.ChatManage, check
 			if m.omittedCardKB == nil {
 				m.omittedCardKB = map[string]bool{}
 			}
-			m.omittedCardKB[kb] = true
+			m.omittedCardKB[kb] = !m.checklist
 			allowed = slices.DeleteFunc(allowed, func(r *types.SearchResult) bool {
 				return slices.Contains(result.OmittedAncillaryDocumentIDs, r.KnowledgeID)
 			})
@@ -298,7 +299,7 @@ func (m *answerEvidence) attachments(ctx context.Context, cm *types.ChatManage) 
 			m.attachmentStates[kb] = extensionbridge.BoundAttachmentsPartial
 			continue
 		}
-		m.attachmentStates[kb] = extensionbridge.EnrichBoundAnswerAttachments(ctx, kb, m.attachmentPins[kb], rows, cm.SearchTargets)
+		m.attachmentStates[kb] = extensionbridge.EnrichBoundAnswerAttachments(extensionbridge.WithChecklistCards(ctx, m.checklist), kb, m.attachmentPins[kb], rows, cm.SearchTargets)
 	}
 }
 
@@ -307,6 +308,9 @@ func (m *answerEvidence) addGuidance(msgs []chat.Message, handle func(string) st
 		return msgs
 	}
 	msgs = slices.Clone(msgs)
+	if m.checklist {
+		msgs[0].Content += "\n" + extensionbridge.ChecklistPolicy
+	}
 	if len(m.relatedLabels) > 0 {
 		msgs[0].Content += "\n" + extensionbridge.RelatedEvidencePolicy
 		if handle != nil {

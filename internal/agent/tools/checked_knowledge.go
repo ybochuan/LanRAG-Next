@@ -159,7 +159,7 @@ func checkedKnowledgeResults(ctx context.Context, final []*searchResultWithMeta,
 			if out.omittedCardKB == nil {
 				out.omittedCardKB = map[string]bool{}
 			}
-			out.omittedCardKB[kb] = true
+			out.omittedCardKB[kb] = !extensionbridge.ParentChecklist(question)
 		}
 		g.ok = true
 		if v.Status == "applied" {
@@ -212,6 +212,9 @@ func checkedKnowledgeResults(ctx context.Context, final []*searchResultWithMeta,
 		out.Status = "partial_sources"
 	}
 	body, _ := json.Marshal(rows)
+	if extensionbridge.ParentChecklist(question) {
+		policies = append(policies, extensionbridge.ChecklistPolicy)
+	}
 	out.Policy = strings.Join(policies, "\n")
 	out.Correction = strings.Join(corrections, "\n")
 	out.Result = &types.ToolResult{Success: true, Output: string(body), Data: map[string]any{"display_type": "search_results", "count": len(rows), "results": rows}}

@@ -76,3 +76,27 @@ func TestBoundCardsNoFalseUniqueFromOtherTruncatedParent(t *testing.T) {
 		t.Fatalf("%s %#v", state, refs)
 	}
 }
+
+func TestChecklistCardsOnlyConfirmedAndInScope(t *testing.T) {
+	for _, explicit := range []bool{false, true} {
+		ts := types.SearchTargets{{Type: types.SearchTargetTypeKnowledgeBase, TenantID: 7, KnowledgeBaseID: "a"}, {Type: types.SearchTargetTypeKnowledgeBase, TenantID: 7, KnowledgeBaseID: "b"}}
+		if explicit {
+			ts[0].Type = types.SearchTargetTypeKnowledge
+			ts[0].KnowledgeIDs = []string{"p"}
+		}
+		ctx := types.WithCaller(t.Context(), types.Caller{UserID: "u", TenantID: 7, Role: types.TenantRoleContributor})
+		ctx = WithChecklistCards(withMultiKBEvidence(ctx, "u", "s", "x", ts), true)
+		r := &types.SearchResult{KnowledgeBaseID: "a", KnowledgeID: "p", Metadata: map[string]string{"related_attachments": "stale"}}
+		state := enrichBoundCards(ctx, "a", map[string]string{"p": "vp"}, []*types.SearchResult{r}, ts, func(_ context.Context, q boundPinsRequest) (boundPinsResponse, error) {
+			var cards []RelatedAttachment
+			for _, kind := range []string{"candidate", "confirmed", "manual"} {
+				cards = append(cards, RelatedAttachment{KnowledgeID: kind, KnowledgeBaseID: "a", ParentDocumentID: "p", FileName: kind + ".pdf", DownloadURL: "/api/v1/knowledge/" + kind + "/download", MappingStatus: kind})
+			}
+			return boundPinsResponse{q.RequestID, 7, []string{"a"}, map[string][]RelatedAttachment{"p": cards}, false}, nil
+		})
+		got := r.Metadata["related_attachments"]
+		if state != BoundAttachmentsPartial || strings.Contains(got, "candidate") || explicit && got != "" || !explicit && (!strings.Contains(got, "confirmed/download") || !strings.Contains(got, "manual/download")) {
+			t.Fatal(state, got)
+		}
+	}
+}

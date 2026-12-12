@@ -17,6 +17,7 @@ import (
 )
 
 type SliceRequest struct {
+	ParentChecklist        bool            `json:"-"`
 	AllowAncillaryOmission bool            `json:"-"`
 	Grants                 []relatedGrant  `json:"grants,omitempty"`
 	Inputs                 []InputEvidence `json:"inputs"`
@@ -154,10 +155,56 @@ func (r *Runs) CheckSlice(ctx context.Context, s Scope, q SliceRequest) (SliceRe
 	if len(byDoc) > 32 || len(chunks) > 64 || len(docsWithContent) != len(byDoc) {
 		return zero, ErrInvalid
 	}
+	// A checklist excludes native unversioned child bodies before pinning.
+	// This grants neither a download nor permission to use any child field.
+	separated := map[string]string{}
+	if q.ParentChecklist && len(byDoc) > 1 && slices.ContainsFunc(q.Grants, func(g relatedGrant) bool { return g.KB == s.KnowledgeBaseID && g.Whole }) {
+		reader, ok := r.verifier.(sliceAttachmentReader)
+		if !ok {
+			return zero, ErrUnavailable
+		}
+		ids := make([]string, 0, len(byDoc))
+		for d := range byDoc {
+			ids = append(ids, d)
+		}
+		live, err := reader.SliceAttachmentDocuments(ctx, s, ids)
+		if err != nil {
+			return zero, ErrUnavailable
+		}
+		native := map[string]NativeAttachmentIdentity{}
+		for _, d := range live {
+			if d.TenantID != s.TenantID || d.KnowledgeBaseID != s.KnowledgeBaseID || byDoc[d.ID] == nil || native[d.ID].ID != "" {
+				return zero, ErrEvidence
+			}
+			native[d.ID] = d
+		}
+		err = r.db.View(ctx, func(tx *sql.Tx) error {
+			for _, d := range native {
+				parent := native[d.ParentDocumentID]
+				if !d.IsAttachment || parent.ID == "" || parent.IsAttachment {
+					continue
+				}
+				ok, err := checklistChildTx(ctx, tx, s, d.ID, parent.ID)
+				if err != nil {
+					return err
+				}
+				if ok {
+					separated[d.ID] = parent.ID
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			return zero, ErrEvidence
+		}
+	}
 	versions := map[string]string{}
 	absent := map[string]string{}
 	var refs []SourceRef
 	for doc, fs := range byDoc {
+		if separated[doc] != "" {
+			continue
+		}
 		ref, err := v.VerifySliceDocument(ctx, s, doc, fs)
 		if errors.Is(err, ErrUnavailable) {
 			return zero, ErrUnavailable
@@ -229,6 +276,13 @@ func (r *Runs) CheckSlice(ctx context.Context, s Scope, q SliceRequest) (SliceRe
 			}
 		}
 		now := r.now().UTC()
+		for child, parent := range separated {
+			ok, e := checklistChildTx(ctx, tx, s, child, parent)
+			if e != nil || !ok || versions[parent] == "" {
+				return ErrEvidence
+			}
+			out.OmittedAncillaryDocumentIDs = append(out.OmittedAncillaryDocumentIDs, child)
+		}
 		readable := maps.Clone(prepared)
 		for d := range absent {
 			child := live[d]

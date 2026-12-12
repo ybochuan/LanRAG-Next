@@ -104,6 +104,7 @@ func TestOnlyUnversionedBoundAncillaryCanBeOmittedFromCheckedHTTP(t *testing.T) 
 	key := strings.Repeat("s", 32)
 	runs := provenance.NewRuns(db, NewComponentVerifier(rd, reg), auth, []byte(key))
 	srv := provenance.NewHTTPServer(runs, provenance.New(db, auth), key, []provenance.Scope{s}).WithBeforeGenerateKey(key)
+	forms := false
 	call := func(ids []string, allow bool, bad string, want int) map[string]any {
 		t.Helper()
 		var fs []provenance.InputEvidence
@@ -116,6 +117,9 @@ func TestOnlyUnversionedBoundAncillaryCanBeOmittedFromCheckedHTTP(t *testing.T) 
 		}
 		body, _ := json.Marshal(map[string]any{"request_id": "rq", "scope": s, "slice": map[string]any{"query": "invoices reimbursement", "question": "invoices reimbursement", "inputs": fs, "grants": []map[string]any{{"kb": "kb", "whole": true}}}})
 		r := httptest.NewRequest("POST", "/bridge/check-evidence-slice", bytes.NewReader(body))
+		if forms {
+			r.Header.Set("X-AgentRAG-Parent-Checklist", "1")
+		}
 		if allow {
 			r.Header.Set("X-AgentRAG-Allow-Ancillary-Omission", "1")
 		}
@@ -140,6 +144,12 @@ func TestOnlyUnversionedBoundAncillaryCanBeOmittedFromCheckedHTTP(t *testing.T) 
 		t.Fatal(out)
 	}
 	call(ids, false, "", 403)
+	forms = true
+	call(ids, false, "child", 200)
+	call(ids, false, "doc", 403)
+	call([]string{"child"}, false, "", 403)
+	call([]string{"peer", "child"}, false, "", 403)
+	forms = false
 	call(ids, true, "child", 403)
 	call([]string{"child"}, true, "", 403)
 	call([]string{"peer", "child"}, true, "", 403)

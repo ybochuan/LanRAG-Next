@@ -16,6 +16,15 @@ import (
 	"github.com/google/uuid"
 )
 
+type checklistCardsKey struct{}
+
+func WithChecklistCards(ctx context.Context, enabled bool) context.Context {
+	if !enabled {
+		return ctx
+	}
+	return context.WithValue(ctx, checklistCardsKey{}, true)
+}
+
 type BoundAttachmentState string
 
 const (
@@ -130,6 +139,8 @@ func enrichBoundCards(ctx context.Context, kb string, versions map[string]string
 		return BoundAttachmentsUnavailable
 	}
 	kept := map[string]string{}
+	checklist, _ := ctx.Value(checklistCardsKey{}).(bool)
+	filtered := false
 	partial := res.Partial
 	for _, items := range res.Links {
 		if len(items) >= 32 {
@@ -145,6 +156,10 @@ func enrichBoundCards(ctx context.Context, kb string, versions map[string]string
 		for _, a := range items {
 			if a.KnowledgeBaseID != kb || a.ParentDocumentID != parent || !sourceID(a.KnowledgeID) || a.KnowledgeID == parent || a.FileName == "" || a.DownloadURL != "/api/v1/knowledge/"+url.PathEscape(a.KnowledgeID)+"/download" {
 				return BoundAttachmentsUnavailable
+			}
+			if checklist && (a.MappingStatus != "confirmed" && a.MappingStatus != "manual" || !whole || !g.whole || partial) {
+				filtered = true
+				continue
 			}
 			if (whole && g.whole) || inherit[parent] && (g.whole || g.docs[parent]) || g.docs[a.KnowledgeID] {
 				valid = append(valid, a)
@@ -165,7 +180,7 @@ func enrichBoundCards(ctx context.Context, kb string, versions map[string]string
 			r.Metadata["related_attachments"] = kept[r.KnowledgeID]
 		}
 	}
-	if partial {
+	if partial || filtered {
 		return BoundAttachmentsPartial
 	}
 	if len(kept) == 0 {

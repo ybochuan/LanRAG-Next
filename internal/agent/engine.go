@@ -266,6 +266,9 @@ func (e *AgentEngine) buildSystemPrompt(ctx context.Context) string {
 		logger.Debugf(ctx, "[Agent][Prompt] section=%s bytes=%d", section.Name, len(section.Content))
 	}
 	prompt := renderSystemPromptSections(sections) + e.collaborationGuidance()
+	if req, ok := ctx.Value(knowledgeEvidenceKey{}).(knowledgeEvidenceRequest); ok && extensionbridge.ParentChecklist(req.query) && !extensionbridge.MultiKBEvidenceEnabled(ctx) {
+		prompt += "\n" + extensionbridge.ChecklistPolicy
+	}
 	if e.runNote != "" {
 		prompt += "\n\n" + e.runNote
 	}

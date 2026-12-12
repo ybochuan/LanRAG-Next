@@ -119,6 +119,11 @@ func EnrichAttachmentResults(ctx context.Context, tenant uint64, kbs []string, r
 			seen[r.KnowledgeID] = true
 		}
 	}
+	// A checklist must only consume the version-bound cards path. The
+	// single-file source ledger has no authority to expand to sibling files.
+	if ctx.Value(checklistCardsKey{}) == true {
+		return
+	}
 	key := os.Getenv("AGENTRAG_MANAGEMENT_KEY")
 	if len(ids) == 0 || len(kbs) == 0 || len(key) < 32 {
 		return

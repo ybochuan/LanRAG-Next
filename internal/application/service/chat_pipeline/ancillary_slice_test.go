@@ -17,8 +17,12 @@ func TestMultiKBOrdinaryOmitsUnversionedAncillaryOnly(t *testing.T) {
 	cm.SearchTargets = types.SearchTargets{{Type: types.SearchTargetTypeKnowledgeBase, KnowledgeBaseID: "A", TenantID: 7}, {Type: types.SearchTargetTypeKnowledgeBase, KnowledgeBaseID: "B", TenantID: 7}}
 	ctx, _ := extensionbridge.BeginSourceRunForTargets(t.Context(), "u", "s", "a", cm.SearchTargets)
 	ctx = WithAnswerEvidence(ctx)
-	for _, mode := range []string{"mixed", "project", "reject"} {
+	for _, mode := range []string{"mixed", "forms", "project", "reject"} {
 		t.Run(mode, func(t *testing.T) {
+			cm.Query = "which policy?"
+			if mode == "forms" {
+				cm.Query = "需要填写哪些附件表格？"
+			}
 			cm.MergeResult = nil
 			for _, d := range []string{"main", "child", "other"} {
 				row := &types.SearchResult{ID: "c-" + d, KnowledgeBaseID: "A", KnowledgeID: d, KnowledgeTitle: d, Content: "original-" + d, ChunkType: string(types.ChunkTypeText)}
@@ -39,13 +43,13 @@ func TestMultiKBOrdinaryOmitsUnversionedAncillaryOnly(t *testing.T) {
 			}}
 			err := p.OnEvent(ctx, types.INTO_CHAT_MESSAGE, cm, func() *PluginError { return nil })
 			m := answerEvidenceFrom(ctx)
-			if mode != "mixed" {
+			if mode != "mixed" && mode != "forms" {
 				if err == nil || len(cm.MergeResult) > 0 || mode == "project" && m.status != "project_required" {
 					t.Fatal("expected closed", err, m.status)
 				}
 				return
 			}
-			if m.attachmentStates["A"] != extensionbridge.BoundAttachmentsPartial || err != nil || m.status != "partial_sources" || len(cm.MergeResult) != 2 || cm.MergeResult[0].KnowledgeID != "main" || cm.MergeResult[1].KnowledgeID != "other" || len(cm.MergeResult[0].CorrectionItems) != 1 {
+			if (mode != "forms" && m.attachmentStates["A"] != extensionbridge.BoundAttachmentsPartial) || err != nil || m.status != "partial_sources" || len(cm.MergeResult) != 2 || cm.MergeResult[0].KnowledgeID != "main" || cm.MergeResult[1].KnowledgeID != "other" || len(cm.MergeResult[0].CorrectionItems) != 1 {
 				t.Fatal("wrong surviving refs", err, m.status, len(cm.MergeResult))
 			}
 			msgs, reg := prepareMessagesWithModelContext(ctx, cm)
@@ -53,6 +57,9 @@ func TestMultiKBOrdinaryOmitsUnversionedAncillaryOnly(t *testing.T) {
 			var body string
 			for _, msg := range msgs {
 				body += msg.Content
+			}
+			if mode == "forms" && !strings.Contains(body, "完整清单") {
+				t.Fatal("missing list disclaimer")
 			}
 			if strings.Contains(body, "original-child") || !strings.Contains(body, "FORMAL FIX") {
 				t.Fatal("model evidence/guidance incorrect")

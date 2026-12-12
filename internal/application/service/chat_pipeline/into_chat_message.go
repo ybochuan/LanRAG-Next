@@ -103,6 +103,14 @@ func (p *PluginIntoChatMessage) OnEvent(ctx context.Context,
 		if len(attachmentKBs) == 0 {
 			attachmentKBs = chatManage.SearchTargets.GetAllKnowledgeBaseIDs()
 		}
+		if extensionbridge.ParentChecklist(chatManage.Query) {
+			ctx = extensionbridge.WithChecklistCards(ctx, true)
+			if chatManage.SystemPromptOverride != "" {
+				chatManage.SystemPromptOverride += "\n" + extensionbridge.ChecklistPolicy
+			} else {
+				chatManage.SummaryConfig.Prompt += "\n" + extensionbridge.ChecklistPolicy
+			}
+		}
 		extensionbridge.EnrichAttachmentResults(ctx, chatManage.TenantID, attachmentKBs, chatManage.MergeResult)
 	}
 	pipelineInfo(ctx, "IntoChatMessage", "input", map[string]interface{}{

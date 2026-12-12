@@ -82,12 +82,7 @@ func checkAncillaryTx(ctx context.Context, tx *sql.Tx, s Scope, d, parent Native
  WHERE (a.tenant_id,a.knowledge_base_id,a.attachment_id,a.parent_document_id,a.attachment_file_hash,a.parent_file_hash)=(?1,?2,?3,?4,?5,?6)
  AND a.submitted=1 AND a.retired_at IS NULL AND a.removed_at IS NULL AND a.detached_at IS NULL AND a.cleanup_started=0
  AND NOT EXISTS (SELECT 1 FROM ext_attachment_delete_intents WHERE tenant_id=?1 AND knowledge_base_id=?2 AND document_id IN (?3,?4))
- AND NOT EXISTS (SELECT 1 FROM ext_document_version_family WHERE tenant_id=?1 AND knowledge_base_id=?2 AND document_id=?3)
- AND NOT EXISTS (SELECT 1 FROM ext_supplement_current WHERE tenant_id=?1 AND knowledge_base_id=?2 AND document_id=?3)
- AND NOT EXISTS (SELECT 1 FROM ext_document_relations WHERE tenant_id=?1 AND status='active' AND ((knowledge_base_id,document_id)=(?2,?3) OR (target_knowledge_base_id,target_document_id)=(?2,?3)))
- AND NOT EXISTS (SELECT 1 FROM ext_repeal_notices WHERE tenant_id=?1 AND knowledge_base_id=?2 AND document_id=?3 AND status<>'revoked')
- AND NOT EXISTS (SELECT 1 FROM ext_feedback_corrections WHERE tenant_id=?1 AND knowledge_base_id=?2 AND document_id=?3 AND superseded_by IS NULL)
- AND NOT EXISTS (SELECT 1 FROM ext_qa_feedback WHERE tenant_id=?1 AND knowledge_base_id=?2 AND status='approved' AND rating IN ('supplement','correction') AND json_extract(feedback_anchor,'$.document_id')=?3)`, fmt.Sprint(s.TenantID), s.KnowledgeBaseID, d.ID, parent.ID, d.FileHash, parent.FileHash, parentVersion).Scan(&header, &kind, &importID, &sha)
+`+independentSourceGuard, fmt.Sprint(s.TenantID), s.KnowledgeBaseID, d.ID, parent.ID, d.FileHash, parent.FileHash, parentVersion).Scan(&header, &kind, &importID, &sha)
 	if e != nil || header != sliceFileDigest(parent.FileHash) {
 		return ErrEvidence
 	}
@@ -96,3 +91,22 @@ func checkAncillaryTx(ctx context.Context, tx *sql.Tx, s Scope, d, parent Native
 	}
 	return nil
 }
+
+// Only classify a child already present with its native parent. A stale or
+// unreadable file is never read here. BoundAttachmentCards independently
+// requires current parent pins, both file hashes and download authorization.
+func checklistChildTx(ctx context.Context, tx *sql.Tx, s Scope, child, parent string) (bool, error) {
+	var ok bool
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM ext_attachment_links a
+ WHERE (a.tenant_id,a.knowledge_base_id,a.attachment_id,a.parent_document_id)=(?1,?2,?3,?4)
+ AND a.submitted=1 AND a.retired_at IS NULL AND a.removed_at IS NULL AND a.detached_at IS NULL AND a.cleanup_started=0
+`+independentSourceGuard+`)`, fmt.Sprint(s.TenantID), s.KnowledgeBaseID, child, parent).Scan(&ok)
+	return ok, err
+}
+
+const independentSourceGuard = ` AND NOT EXISTS (SELECT 1 FROM ext_document_version_family WHERE tenant_id=?1 AND knowledge_base_id=?2 AND document_id=?3)
+ AND NOT EXISTS (SELECT 1 FROM ext_supplement_current WHERE tenant_id=?1 AND knowledge_base_id=?2 AND document_id=?3)
+ AND NOT EXISTS (SELECT 1 FROM ext_document_relations WHERE tenant_id=?1 AND status='active' AND ((knowledge_base_id,document_id)=(?2,?3) OR (target_knowledge_base_id,target_document_id)=(?2,?3)))
+ AND NOT EXISTS (SELECT 1 FROM ext_repeal_notices WHERE tenant_id=?1 AND knowledge_base_id=?2 AND document_id=?3 AND status<>'revoked')
+ AND NOT EXISTS (SELECT 1 FROM ext_feedback_corrections WHERE tenant_id=?1 AND knowledge_base_id=?2 AND document_id=?3 AND superseded_by IS NULL)
+ AND NOT EXISTS (SELECT 1 FROM ext_qa_feedback WHERE tenant_id=?1 AND knowledge_base_id=?2 AND status='approved' AND rating IN ('supplement','correction') AND json_extract(feedback_anchor,'$.document_id')=?3)`

@@ -20,10 +20,13 @@ func TestNativeAncillaryNegotiationIsAtomicAndLegacyCompatible(t *testing.T) {
 	for _, d := range []string{"primary", "child", "other"} {
 		ins = append(ins, SourceInput{DocumentID: d, ChunkID: d + "-chunk", Field: "content", ValueHash: SourceFieldHash(d)})
 	}
-	for _, mode := range []string{"partial", "old-healthy", "old-missing", "all", "foreign", "overlap", "duplicate", "incomplete", "correction-on-omitted", "strict", "attachment-question", "explicit-file", "explicit-title", "chinese-annex"} {
+	for _, mode := range []string{"partial", "forms", "old-healthy", "old-missing", "all", "foreign", "overlap", "duplicate", "incomplete", "correction-on-omitted", "strict", "attachment-question", "explicit-file", "explicit-title", "chinese-annex"} {
 		t.Run(mode, func(t *testing.T) {
 			cctx := ctx
 			orig := "Which policy?"
+			if mode == "forms" {
+				orig = "需要填写哪些附件表格？"
+			}
 			if mode == "attachment-question" {
 				orig = "What does Appendix A say?"
 			}
@@ -49,8 +52,11 @@ func TestNativeAncillaryNegotiationIsAtomicAndLegacyCompatible(t *testing.T) {
 				if len(q.Slice.Inputs) != 3 {
 					t.Fatal("downgrade retried with narrowed inputs")
 				}
+				if (r.Header.Get("X-AgentRAG-Parent-Checklist") == "1") != (mode == "forms") {
+					t.Fatal("checklist negotiation")
+				}
 				enabled := r.Header.Get("X-AgentRAG-Allow-Ancillary-Omission") == "1"
-				if enabled != (mode != "strict" && mode != "attachment-question" && mode != "explicit-file" && mode != "explicit-title" && mode != "chinese-annex") {
+				if enabled != (mode != "forms" && mode != "strict" && mode != "attachment-question" && mode != "explicit-file" && mode != "explicit-title" && mode != "chinese-annex") {
 					t.Fatal("wrong opt-in", enabled)
 				}
 				res := map[string]any{"status": "checked_no_match", "versions": map[string]string{"primary": "vp", "other": "vo"}, "omitted_ancillary_document_ids": []string{"child"}}
@@ -85,7 +91,7 @@ func TestNativeAncillaryNegotiationIsAtomicAndLegacyCompatible(t *testing.T) {
 				fn = CheckEvidenceSlice
 			}
 			v, err := fn(cctx, "a", ins, orig, orig)
-			accept := mode == "partial" || mode == "old-healthy"
+			accept := mode == "forms" || mode == "partial" || mode == "old-healthy"
 			if calls != 1 || (err == nil) != accept {
 				t.Fatal("mode, calls, err", mode, calls, err)
 			}

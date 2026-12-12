@@ -120,6 +120,8 @@ func (s *HTTPServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.URL.Path == "/bridge/check-evidence-slice" && q.Slice != nil {
 		vs := r.Header.Values("X-AgentRAG-Allow-Ancillary-Omission")
+		ls := r.Header.Values("X-AgentRAG-Parent-Checklist")
+		q.Slice.ParentChecklist = len(ls) == 1 && ls[0] == "1" && len(vs) == 0
 		q.Slice.AllowAncillaryOmission = len(vs) == 1 && vs[0] == "1"
 	}
 	data, e := s.execute(r.Context(), r.URL.Path, q)

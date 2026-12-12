@@ -177,6 +177,9 @@ func sourceCall(ctx context.Context, path string, q sourceRequest, out any) erro
 		return ErrUnattributed
 	}
 	req.Header.Set("Authorization", "Bearer "+key)
+	if path == evidenceSlicePath && q.Slice != nil && q.Slice.parentChecklist {
+		req.Header.Set("X-AgentRAG-Parent-Checklist", "1")
+	}
 	if path == evidenceSlicePath && q.Slice != nil && q.Slice.allowAncillaryOmission {
 		req.Header.Set("X-AgentRAG-Allow-Ancillary-Omission", "1")
 	}

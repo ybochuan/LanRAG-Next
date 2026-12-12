@@ -32,6 +32,7 @@ type knowledgeEvidenceRequest struct {
 // WithKnowledgeEvidence carries the original user query, explicit scope selection,
 // and a previous user query whose retrieval source is still authorized.
 func WithKnowledgeEvidence(ctx context.Context, selected bool, query, previousQuery string) context.Context {
+	ctx = extensionbridge.WithChecklistCards(ctx, extensionbridge.ParentChecklist(query))
 	return context.WithValue(ctx, knowledgeEvidenceKey{}, knowledgeEvidenceRequest{selected, query, previousQuery})
 }
 
