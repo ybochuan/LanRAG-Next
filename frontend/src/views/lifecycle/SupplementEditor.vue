@@ -20,7 +20,7 @@
    <t-form v-if="canWrite" class="supplement-form" label-align="top">
     <div class="supplement-picker">
      <t-form-item :label="$t('workbench.supplement.parentKb')">
-      <t-select v-model="parentKB" :options="parentKBOptions" :disabled="locked" class="kb-select" @change="changeParentKB" />
+      <t-select v-model="parentKB" :options="parentKBOptions" :disabled="locked" class="kb-select" />
      </t-form-item>
      <t-form-item :label="$t('workbench.supplement.search')">
       <t-input v-model="query" :placeholder="$t('workbench.supplement.searchPlaceholder')" :disabled="locked" clearable />
@@ -30,19 +30,21 @@
     <p v-if="candidateBusy" role="status" class="subtle">{{ $t('workbench.supplement.loadingDocs') }}</p>
     <div v-else-if="filtered.length" class="choices" role="group" :aria-label="$t('workbench.supplement.search')">
      <t-checkbox-group v-model="selected" class="choice-group">
-      <label v-for="candidate in filtered" :key="candidate.document_id" class="choice-row">
-       <t-checkbox :value="selectionKey(parentKB, candidate.document_id)" :disabled="locked || (selected.length >= 8 && !selected.includes(selectionKey(parentKB, candidate.document_id)))">
+      <label v-for="candidate in filtered" :key="candidate.key" class="choice-row">
+       <t-checkbox :value="candidate.key" :disabled="locked || (selected.length >= 8 && !selected.includes(candidate.key))">
         <span class="choice-title">{{ candidate.title || candidate.document_id }}</span>
         <small>{{ candidate.document_id }}</small>
        </t-checkbox>
       </label>
      </t-checkbox-group>
     </div>
-    <p v-if="!candidateBusy && !filtered.length" class="subtle">{{ $t('workbench.supplement.noDocs') }}</p>
-    <p v-if="!candidateBusy" class="subtle">{{ $t('workbench.supplement.totalDocs', { n: filtered.length }) }}</p>
+    <t-pagination v-if="serverMode && !candidateBusy && !candidateError && total > pageSize" :current="page" :total="total" :page-size="pageSize"
+     :show-page-size="false" :total-content="false" theme="simple" size="small" :disabled="locked" @current-change="loadCandidates" />
+    <p v-if="!candidateBusy && !candidateError && !filtered.length" class="subtle">{{ $t('workbench.supplement.noDocs') }}</p>
+    <p v-if="!candidateBusy && !candidateError && (!serverMode || total <= pageSize)" class="subtle">{{ $t('workbench.supplement.totalDocs', { n: filtered.length }) }}</p>
     <p class="subtle">{{ $t('workbench.supplement.selected', { n: selected.length }) }}</p>
     <div v-if="selectedRefs.length" class="selected-tags">
-     <t-tag v-for="item in selectedRefs" :key="`${item.kb}:${item.id}`" variant="light" closable :disabled="locked" @close="removeSelected(item.kb, item.id)">{{ title(item.kb, item.id) }}</t-tag>
+     <t-tag v-for="item in selectedRefs" :key="`${item.kb}:${item.id}`" variant="light" closable :disabled="locked" @close="removeSelected(item.kb, item.id)"><template v-if="item.kb !== kb">{{ parentKBOptions.find(option=>option.value===item.kb)?.label || item.kb }} · </template>{{ title(item.kb, item.id) }}</t-tag>
     </div>
     <div class="actions">
      <t-button theme="primary" :loading="saving" :disabled="locked || conflict" @click="save">{{ saving ? $t('workbench.supplement.saving') : $t('workbench.supplement.save') }}</t-button>
@@ -68,79 +70,115 @@ const { t, locale }=useI18n()
 // TDesign select needs a data option list instead of inline <option> children.
 const parentKBOptions=computed(()=>props.knowledgeBases.map(item=>({label:item.name,value:item.id})))
 const emit=defineEmits<{saved:[];busy:[value:boolean]}>()
-const value=ref<api.SupplementView>(),selected=ref<string[]>([]),candidates=ref<api.DocumentRow[]>([])
+type ParentRef={kb:string;id:string}
+type Candidate=api.DocumentRow & {kb:string;key:string}
+const value=ref<api.SupplementView>(),selectedRefs=ref<ParentRef[]>([]),candidates=ref<Candidate[]>([])
 const loading=ref(false),saving=ref(false),error=ref(''),success=ref(''),conflict=ref(false)
 const candidateBusy=ref(false),candidateError=ref(''),page=ref(1),total=ref(0),query=ref(''),parentKB=ref(props.kb)
 const serverMode=ref(false)
+const pageSize=computed(()=>query.value.trim()?50:100)
 let searchTimer:ReturnType<typeof setTimeout>|undefined
-async function searchCandidates(){
- const token=candidateFence.begin(),kb=parentKB.value,kw=query.value.trim()
- if(!kw){void loadCandidates();return}
- candidateBusy.value=true;candidateError.value=''
- try{const data=await api.overview(kb,1,'active',kw,50);if(!candidateFence.current(token))return;candidates.value=data.documents;total.value=data.total;for(const row of data.documents)if(row.title)titles.set(`${kb}:${row.document_id}`,row.title)}
- catch(e){if(candidateFence.current(token))candidateError.value=errorMessage(e,t)}
- finally{if(candidateFence.current(token))candidateBusy.value=false}
-}
-watch(query,()=>{if(!serverMode.value)return;clearTimeout(searchTimer);searchTimer=setTimeout(()=>{void searchCandidates()},350)})
 const titles=reactive(new Map<string,string>())
 const fence=requestFence(),candidateFence=requestFence()
 const locked=computed(()=>saving.value||props.parentBusy)
 const selectionKey=(kb:string,id:string)=>`${kb}\u0000${id}`
-const selectedRefs=computed(()=>selected.value.map(raw=>{const at=raw.indexOf('\u0000');return{ kb:raw.slice(0,at),id:raw.slice(at+1)}}).filter(item=>item.kb&&item.id))
 const mixedParents=computed(()=>new Set(selectedRefs.value.map(item=>item.kb)).size>1)
-const filtered=computed(()=>candidates.value.filter(v=>(parentKB.value!==props.kb||v.document_id!==props.documentId)&&(v.title||v.document_id).toLowerCase().includes(query.value.toLowerCase())))
-const title=(kb:string,id:string)=>titles.get(`${kb}:${id}`)||id
+const filtered=computed(()=>{
+ const kw=query.value.trim().toLowerCase()
+ return candidates.value.filter(row=>row.kb===parentKB.value && (row.kb!==props.kb||row.document_id!==props.documentId)
+  && (serverMode.value||row.title?.toLowerCase().includes(kw)||row.document_id.toLowerCase().includes(kw)))
+})
+// Off-page selections retain their original KB. Only the displayed response may add new pairs.
+const selected=computed({
+ get:()=>selectedRefs.value.map(item=>selectionKey(item.kb,item.id)),
+ set:(keys:string[])=>{
+  if(!props.canWrite||locked.value||candidateBusy.value||keys.length>8)return
+  const known=new Map(selectedRefs.value.map(item=>[selectionKey(item.kb,item.id),item]))
+  for(const row of filtered.value)known.set(row.key,{kb:row.kb,id:row.document_id})
+  if(keys.every(key=>known.has(key)))selectedRefs.value=keys.map(key=>known.get(key)!)
+ },
+})
+const title=(kb:string,id:string)=>titles.get(selectionKey(kb,id))||id
 const date=(raw:string)=>new Date(raw).toLocaleString(locale.value)
 function setSelected(view:api.SupplementView){
- const kbs=view.parent_knowledge_base_ids||[]
- selected.value=view.parents.map((id,index)=>selectionKey(kbs[index]||props.kb,id))
+ selectedRefs.value=view.parents.map((id,index)=>({kb:view.parent_knowledge_base_ids?.[index]||props.kb,id}))
 }
-function removeSelected(kb:string,id:string){selected.value=selected.value.filter(value=>value!==selectionKey(kb,id))}
-async function loadCandidates(){
- const token=candidateFence.begin(),kb=parentKB.value
- candidateBusy.value=true;candidateError.value=''
+function removeSelected(kb:string,id:string){
+ if(!locked.value)selectedRefs.value=selectedRefs.value.filter(item=>item.kb!==kb||item.id!==id)
+}
+const candidateKB=computed(()=>props.canWrite&&value.value?parentKB.value:'')
+async function loadCandidates(nextPage=1){
+ const kb=candidateKB.value
+ if(!kb)return
+ const token=candidateFence.begin(),kw=query.value.trim(),size=pageSize.value
+ candidateBusy.value=true;candidateError.value='';candidates.value=[]
  try{
-  // Small KB: load the whole active set so a keyword never misses an off-page
-  // parent. Large KB: show the first page and let the server answer keywords.
-  const first=await api.overview(kb,1,'active','',100)
+  const first=await api.overview(kb,nextPage,'active',kw,size)
   if(!candidateFence.current(token))return
-  serverMode.value=first.total>300
-  if(serverMode.value){
-   candidates.value=first.documents;total.value=first.total
-  }else{
-   const rows:api.DocumentRow[]=[...first.documents];let fetched=first.documents.length
-   for(let p=2;p<=20&&fetched<first.total;p++){
-    const result=await api.overview(kb,p,'active','',100)
-    if(!candidateFence.current(token))return
-    fetched+=result.documents.length
-    rows.push(...result.documents)
-    if(!result.documents.length)break
+  const rows=[...first.documents]
+  if(!kw&&nextPage===1){
+   // A search typed before the initial response needs a server request on large KBs.
+   serverMode.value=first.total>300
+   if(serverMode.value&&query.value.trim()){void loadCandidates();return}
+   if(!serverMode.value){
+    for(let p=2;p<=20&&rows.length<first.total;p++){
+     const result=await api.overview(kb,p,'active','',size)
+     if(!candidateFence.current(token))return
+     if(!result.documents.length)break
+     rows.push(...result.documents)
+    }
    }
-   candidates.value=rows;total.value=first.total
   }
-  for(const row of candidates.value)if(row.title)titles.set(`${kb}:${row.document_id}`,row.title)
-}catch(e){if(candidateFence.current(token)){candidates.value=[];candidateError.value=errorMessage(e,t)}}finally{if(candidateFence.current(token))candidateBusy.value=false}
+  page.value=nextPage;total.value=first.total
+  candidates.value=rows.map(row=>({...row,kb,key:selectionKey(kb,row.document_id)}))
+  for(const row of candidates.value)if(row.title)titles.set(row.key,row.title)
+ }catch(e){if(candidateFence.current(token))candidateError.value=errorMessage(e,t)}
+ finally{if(candidateFence.current(token))candidateBusy.value=false}
 }
-async function loadSelectedTitles(view:api.SupplementView){
- const kbs=view.parent_knowledge_base_ids||[]
- await Promise.all(view.parents.map(async(id,index)=>{
-  const kb=kbs[index]||props.kb
-  if(titles.has(`${kb}:${id}`))return
-  try{const name=await documentTitle(kb,id);if(name)titles.set(`${kb}:${id}`,name)}catch{}
+watch(candidateKB,kb=>{
+ clearTimeout(searchTimer)
+ candidateFence.invalidate()
+ serverMode.value=false;query.value='';page.value=1;total.value=0
+ candidates.value=[];candidateError.value='';candidateBusy.value=false
+ if(kb)void loadCandidates()
+},{flush:'sync'})
+watch(query,()=>{
+ if(!serverMode.value)return
+ clearTimeout(searchTimer)
+ candidateFence.invalidate()
+ candidateBusy.value=true;candidateError.value='';candidates.value=[]
+ searchTimer=setTimeout(()=>void loadCandidates(),350)
+},{flush:'sync'})
+async function loadSelectedTitles(token:number){
+ await Promise.all(selectedRefs.value.map(async({kb,id})=>{
+  const key=selectionKey(kb,id)
+  if(titles.has(key))return
+  try{const name=await documentTitle(kb,id);if(fence.current(token)&&name)titles.set(key,name)}catch{}
  }))
 }
-function changeParentKB(){query.value='';candidates.value=[];void loadCandidates()}
 async function reload(){
  const token=fence.begin();loading.value=true;error.value='';success.value='';conflict.value=false;value.value=undefined
- try{const result=await api.supplements(props.kb,props.documentId);if(fence.current(token)){value.value=result.supplements;setSelected(result.supplements);void loadSelectedTitles(result.supplements);const kbs=[...new Set((result.supplements.parent_knowledge_base_ids||[]).filter(Boolean))];if(!kbs.includes(parentKB.value))parentKB.value=kbs[0]||props.kb}}catch(e){if(fence.current(token))error.value=errorMessage(e,t)}finally{if(fence.current(token))loading.value=false}
+ try{
+  const result=await api.supplements(props.kb,props.documentId)
+  if(!fence.current(token))return
+  setSelected(result.supplements)
+  if(!selectedRefs.value.some(item=>item.kb===parentKB.value))parentKB.value=selectedRefs.value[0]?.kb||props.kb
+  // Resolve the declaration's parent scope before allowing the candidate request.
+  value.value=result.supplements
+  void loadSelectedTitles(token)
+ }catch(e){if(fence.current(token))error.value=errorMessage(e,t)}
+ finally{if(fence.current(token))loading.value=false}
 }
 async function save(){
  if(!value.value||!props.canWrite||locked.value||conflict.value)return
  const token=fence.begin();saving.value=true;emit('busy',true);error.value='';success.value=''
  try{const refs=selectedRefs.value;const body=supplementCommand(value.value.revision,refs.map(item=>item.id),props.documentId,crypto.randomUUID(),refs.map(item=>item.kb));const result=await api.saveSupplements(props.kb,props.documentId,body);if(!fence.current(token))return;value.value=result.supplements;setSelected(result.supplements);success.value=result.evaluation_status==='pending'?t('workbench.supplementExtra.relationSaved'):t('workbench.supplementExtra.dependencySaved');emit('saved')}catch(e){if(fence.current(token)){error.value=errorMessage(e,t);conflict.value=httpStatus(e)===409}}finally{if(fence.current(token)){saving.value=false;emit('busy',false)}}
 }
-watch(()=>[props.kb,props.documentId],()=>{fence.invalidate();candidateFence.invalidate();saving.value=false;emit('busy',false);titles.clear();parentKB.value=props.kb;page.value=1;query.value='';selected.value=[];candidates.value=[];void reload();void loadCandidates()},{immediate:true})
-onBeforeUnmount(()=>{fence.invalidate();candidateFence.invalidate();emit('busy',false)})
+watch(()=>[props.kb,props.documentId],()=>{
+ value.value=undefined;saving.value=false;emit('busy',false);titles.clear();parentKB.value=props.kb;selectedRefs.value=[]
+ void reload()
+},{immediate:true})
+onBeforeUnmount(()=>{clearTimeout(searchTimer);fence.invalidate();candidateFence.invalidate();emit('busy',false)})
 </script>
 
 <style scoped>

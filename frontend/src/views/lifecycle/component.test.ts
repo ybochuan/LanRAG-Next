@@ -74,7 +74,7 @@ function mountSetup(api: Record<string, unknown>, routeQuery: Record<string, str
     'vue-i18n': { useI18n: () => ({ t: (key: string, params?: Record<string, unknown>) => translate(key, params), locale: { value: 'zh-CN' } }) },
     './model': model,
   }
-  const state = scope.run(() => new Function('require', 'defineProps', 'setInterval', 'clearInterval', 'window', 'document', 'exports', `${code}\nreturn {canReadGovernanceHealth,governanceHeaderIssue,acceptHealthSnapshot,governanceSection,showGovernanceSection,workspaceView,primaryWorkspace,feedbackSection,openWorkspaceTab,showFeedbackSection,visibleWorkspaceTabs,visibleDetailGroups,openCurrentVersionCorrections,kb,tab,data,busy,error,reviewItems,reviewError,reviewBusy,reviewsLoaded,taskQueuesLoaded,taskBusy,taskCleanupItems,taskCleanupPage,taskCleanupError,taskFeedbackItems,taskFeedbackPage,taskFeedbackHasMore,taskFeedbackError,taskRevisionItems,taskRevisionPage,taskRevisionHasMore,taskRevisionError,taskQueues,loadTaskCleanup,loadTaskFeedback,loadTaskRevisions,loadTaskQueues,refreshTasks,retryTaskQueue,moveTaskQueue,openTaskRecord,attachmentTaskList,attachmentTaskError,attachmentTaskDocuments,taskReasonLabel,attachmentTaskSection,collapsedTaskSections,isTaskSectionCollapsed,toggleTaskSection,openPendingAttachment,loadOverview,loadReviews,loadAll,loadKnowledgeBases,filter,titleQuery,openDocument,openLinkedDocument,showWorkspace,submitDocument,reloadDocument,applyDateConflictDraft,dateForm,dateConflictDraft,documentConflict,detailError,openParseFailureInNative,canRetryNativeParse,retryNativeParse,retryingNativeParse,cleanupItems,cleanupFocusId,cleanupLocateMiss,isCleanupTarget,vFocusCleanupRecord,loadCleanup,confirmCleanup,cleanupPage,cleanupTotal,cleanupFilter,cleanupActionCount,cleanupSelected,cleanupSelectionCount,cleanupSelectable,cleanupPageAllSelected,cleanupPageIndeterminate,toggleCleanupSelection,toggleCleanupPageSelection,clearCleanupSelection,batchCleanup,allDocuments,loadMoreDocuments,documentPageError,nextDocumentPage,documentGroups,mainDocumentCount,attachmentCount,isDocumentExpanded,toggleDocument,loadDocumentAttachments,sortDocuments,attachmentMatchesQuery,ruleForm,ruleDirty,ruleOutdated,resetRuleForm,submitRules,navigateReader,detail,governanceSync,detailTab,selectedID,selectedKB,viewLocked,supplementBusy,attachmentTagBusy,resolveAttachmentTag};`)(
+  const state = scope.run(() => new Function('require', 'defineProps', 'setInterval', 'clearInterval', 'window', 'document', 'exports', `${code}\nreturn {syncScopeQuery,canReadGovernanceHealth,governanceHeaderIssue,acceptHealthSnapshot,governanceSection,showGovernanceSection,workspaceView,primaryWorkspace,feedbackSection,openWorkspaceTab,showFeedbackSection,visibleWorkspaceTabs,visibleDetailGroups,openCurrentVersionCorrections,kb,tab,data,busy,error,reviewItems,reviewError,reviewBusy,reviewsLoaded,taskQueuesLoaded,taskBusy,taskCleanupItems,taskCleanupPage,taskCleanupError,taskFeedbackItems,taskFeedbackPage,taskFeedbackHasMore,taskFeedbackError,taskRevisionItems,taskRevisionPage,taskRevisionHasMore,taskRevisionError,taskQueues,loadTaskCleanup,loadTaskFeedback,loadTaskRevisions,loadTaskQueues,refreshTasks,retryTaskQueue,moveTaskQueue,openTaskRecord,attachmentTaskList,attachmentTaskError,attachmentTaskDocuments,taskReasonLabel,attachmentTaskSection,collapsedTaskSections,isTaskSectionCollapsed,toggleTaskSection,openPendingAttachment,loadOverview,loadReviews,loadAll,loadKnowledgeBases,filter,titleQuery,openDocument,openLinkedDocument,showWorkspace,submitDocument,reloadDocument,applyDateConflictDraft,dateForm,dateConflictDraft,documentConflict,detailError,openParseFailureInNative,canRetryNativeParse,retryNativeParse,retryingNativeParse,cleanupItems,cleanupFocusId,cleanupLocateMiss,isCleanupTarget,vFocusCleanupRecord,loadCleanup,confirmCleanup,cleanupPage,cleanupTotal,cleanupFilter,cleanupActionCount,cleanupSelected,cleanupSelectionCount,cleanupSelectable,cleanupPageAllSelected,cleanupPageIndeterminate,toggleCleanupSelection,toggleCleanupPageSelection,clearCleanupSelection,batchCleanup,allDocuments,loadMoreDocuments,documentPageError,nextDocumentPage,documentGroups,mainDocumentCount,attachmentCount,isDocumentExpanded,toggleDocument,loadDocumentAttachments,sortDocuments,attachmentMatchesQuery,ruleForm,ruleDirty,ruleOutdated,resetRuleForm,submitRules,navigateReader,openReader,detailCanWrite,detail,governanceSync,detailTab,selectedID,selectedKB,viewLocked,supplementBusy,attachmentTagBusy,resolveAttachmentTag};`)(
     (id: string) => modules[id], () => ({}), () => 0, () => {}, {}, { activeElement: null, querySelector: () => null }, {},
   ))
   return { state, route, captured, pushes, marks, warnings, guards, tagCalls, mount: () => mount?.(), unmount: () => unmount?.(), stop: () => scope.stop() }
@@ -96,7 +96,55 @@ test('detail 404 reports native parse failure only after matching the visible do
   } finally { app.stop() }
 })
 
-test('detail errors do not infer parse failure for inaccessible, mismatched or healthy documents', async () => {
+test('detail 404 with an authorized completed document offers only the unversioned reader until governance arrives', async () => {
+  const native = { id: 'doc', knowledge_base_id: 'kb', parse_status: 'completed' }
+  let status = 404
+  let reads = 0
+  const app = mountSetup({
+    documentDetail: async () => {
+      if (status !== 200) throw { $httpStatus: status }
+      return { snapshot: { current: { state: 'pending' }, annotations: {} }, can_write: true }
+    },
+    getKnowledgeDetails: async () => { reads++; return { success: true, data: native } },
+  }, { kb: 'kb' }, [{ id: 'kb', name: '测试库', type: 'document' }], undefined, true)
+  try {
+    await app.mount()
+    await app.state.openDocument('doc', 'Sample', 'life', 'kb')
+    assert.equal(app.state.detailError.value, '')
+    assert.equal(app.state.detail.value, undefined)
+    assert.equal(app.state.detailCanWrite.value, false)
+    assert.equal(app.state.canRetryNativeParse.value, false)
+    await app.state.submitDocument()
+    await app.state.retryNativeParse()
+    app.state.openParseFailureInNative()
+    assert.deepEqual(app.pushes, [])
+    await app.state.openReader()
+    assert.deepEqual(app.pushes, [{ ...readerRoute({ kb: 'kb', id: 'doc' }), state: { readerOrigin: 'return-id' } }])
+    assert.equal(app.captured[0]?.area, 'drawer')
+    status = 403
+    const reloading = app.state.reloadDocument()
+    await app.state.openReader()
+    await reloading
+    await app.state.openReader()
+    assert.equal(app.pushes.length, 1)
+    assert.equal(app.state.detailError.value, translate('workbench.errors.readOnly'))
+    status = 200
+    await app.state.reloadDocument()
+    assert.equal(app.state.detailCanWrite.value, true)
+    assert.equal(app.state.detail.value.snapshot.current.state, 'pending')
+    assert.equal(reads, 1)
+  } finally { app.unmount(); app.stop() }
+})
+
+test('native-only detail has a sync notice and reader, not a governance editor or false error', () => {
+  const source = parse(readFileSync(new URL('./LifecycleView.vue', import.meta.url), 'utf8')).descriptor.template!.content
+  assert.match(source, /v-if="detail \|\| nativeGovernancePending"[^>]*@click="openReader"/)
+  assert.match(source, /v-if="detail"[^>]*@click="openCurrentVersionCorrections"/)
+  assert.match(source, /<t-alert v-if="nativeGovernancePending" theme="info" role="status">[\s\S]*?workbench\.errors\.nativeGovernancePending[\s\S]*?@click="reloadDocument"/)
+  assert.match(translate('workbench.errors.nativeGovernancePending'), /已解析.*治理.*同步/)
+})
+
+test('detail errors do not offer a reader for inaccessible, mismatched or unconfirmed documents', async () => {
   const same = { id: 'doc', knowledge_base_id: 'kb', parse_status: 'failed' }
   for (const scenario of [
     { status: 403, probe: false, get: async () => ({ success: true, data: same }), error: 'readOnly' },
@@ -104,7 +152,11 @@ test('detail errors do not infer parse failure for inaccessible, mismatched or h
     { status: 404, probe: true, get: async () => { throw { $httpStatus: 403 } }, error: 'notFound' },
     { status: 404, probe: true, get: async () => ({ success: true, data: { ...same, id: 'other' } }), error: 'notFound' },
     { status: 404, probe: true, get: async () => ({ success: true, data: { ...same, knowledge_base_id: 'other' } }), error: 'notFound' },
-    { status: 404, probe: true, get: async () => ({ success: true, data: { ...same, parse_status: 'completed' } }), error: 'notFound' },
+    { status: 404, probe: true, get: async () => { throw { $httpStatus: 404 } }, error: 'notFound' },
+    { status: 404, probe: true, get: async () => { throw new Error('timeout') }, error: 'unavailable' },
+    { status: 404, probe: true, get: async () => ({ success: false, data: { ...same, parse_status: 'completed' } }), error: 'notFound' },
+    { status: 404, probe: true, get: async () => ({ success: true, data: { ...same, parse_status: 'completed', knowledge_base_id: 'other' } }), error: 'notFound' },
+    { status: 404, probe: true, get: async () => ({ success: true, data: { ...same, parse_status: 'completed', id: 'other' } }), error: 'notFound' },
   ]) {
     let probes = 0
     const app = mountSetup({
@@ -116,6 +168,7 @@ test('detail errors do not infer parse failure for inaccessible, mismatched or h
       assert.equal(probes, Number(scenario.probe))
       assert.equal(app.state.detailError.value, translate(`workbench.errors.${scenario.error}`))
       app.state.openParseFailureInNative()
+      await app.state.openReader()
       assert.deepEqual(app.pushes, [])
     } finally { app.stop() }
   }
@@ -131,12 +184,13 @@ test('detail 404 maps a still-processing native document to parse-in-progress, n
       await app.state.openDocument('doc', 'Parsing sample', 'life', 'kb')
       assert.equal(app.state.detailError.value, translate('workbench.errors.nativeParseProcessing'))
       app.state.openParseFailureInNative()
+      await app.state.openReader()
       assert.deepEqual(app.pushes, [])
     } finally { app.stop() }
   }
 })
 
-test('a delayed native parse status cannot replace the error for another document', async () => {
+for (const status of ['failed', 'completed']) test('a delayed native ' + status + ' response cannot replace the error for another document', async () => {
   let resolveNative!: (response: object) => void
   let probes = 0
   const nativePending = new Promise<object>(resolve => { resolveNative = resolve })
@@ -148,8 +202,10 @@ test('a delayed native parse status cannot replace the error for another documen
     const old = app.state.openDocument('old', 'Old', 'life', 'kb')
     await new Promise<void>(resolve => setImmediate(resolve))
     await app.state.openDocument('new', 'New', 'life', 'kb')
-    resolveNative({ success: true, data: { id: 'old', knowledge_base_id: 'kb', parse_status: 'failed' } })
+    resolveNative({ success: true, data: { id: 'old', knowledge_base_id: 'kb', parse_status: status } })
     await old
+    await app.state.openReader()
+    assert.deepEqual(app.pushes, [])
     assert.equal(probes, 1)
     assert.equal(app.state.detailError.value, translate('workbench.errors.readOnly'))
   } finally { app.stop() }
@@ -1512,4 +1568,18 @@ test('attachment notice opens and scrolls only the matching library attachment q
     assert.deepEqual(scrolls, [{ block: 'nearest' }])
     assert.equal(view.state.selectedID.value, '')
   } finally { view.stop() }
+})
+
+test('association deep-link fields never carry to another knowledge base', () => {
+  const query = { kb: 'a', view: 'associations', relationDocument: 'doc-a', relationEndpoint: 'doc-a',
+    relationType: 'conflicts_with', relationStatus: 'confirmed', relationKB: 'a', relationPage: '3', record: 'relation-a' }
+  const app = mountSetup({}, query, [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }])
+  try {
+    app.state.kb.value = 'a'
+    app.state.syncScopeQuery()
+    assert.deepEqual(app.pushes.at(-1), { name: 'documents', query })
+    app.state.kb.value = 'b'
+    app.state.syncScopeQuery()
+    assert.deepEqual(app.pushes.at(-1), { name: 'documents', query: { kb: 'b', view: 'associations' } })
+  } finally { app.stop() }
 })

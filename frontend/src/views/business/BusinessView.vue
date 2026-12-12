@@ -567,16 +567,24 @@ async function openAssociationGraph(){
 
 async function restoreAssociation(){
   const scope=kb.value
-  if(!props.document && route.query.view==='associations' && route.query.kb===scope){
+  if(!props.document && route.query.view==='associations'){
+    // The workbench can remount under the new KB before router.replace finishes.
+    if(route.query.kb!==undefined && route.query.kb!==scope)return
     const edgeType=routeText('relationType'),status=routeText('relationStatus'),requestedPage=Number(routeText('relationPage'))
+    const endpoint=routeText('relationEndpoint'),target=routeText('relationDocument')
+    // A legacy reader clause link put the document in the current-edge query.
+    // Only the record list includes clause records. Preserve independent queries
+    // on panel-only links, cross-KB returns and links with an explicit endpoint.
+    const legacyClause=clauseRelation(edgeType) && !endpoint && !routeText('relationKB') &&
+      !status && !requestedPage && !route.query.record
     relationFilters.value={
       edgeType:relationTypeOptions.value.some(option=>option.value===edgeType)?edgeType:'',
       status:relationStatusOptions.value.some(option=>option.value===status)?status:'',
-      documentId:routeText('relationEndpoint'),
+      documentId:legacyClause ? target : endpoint,
     }
     page.value=Number.isInteger(requestedPage)&&requestedPage>0&&requestedPage<=10000?requestedPage:1
     queryScope.value=routeText('relationKB')||scope
-    queryDocument.value=routeText('relationDocument')
+    queryDocument.value=legacyClause ? '' : target
   }
   const version=generation
   const scroll=router.options.history.state.associationScroll
@@ -943,6 +951,22 @@ watch(()=>auth.effectiveTenantId,()=>{
   void loadKBs()
 },{flush:'sync'})
 watch(()=>route.query.kb,value=>{if(!props.scope&&typeof value==='string'&&knowledgeBases.value.some(v=>v.id===value))kb.value=value})
+// Same-KB association links reuse this component. Reset only the old
+// association reads, not the KB authority, editor or unrelated workspaces.
+watch([()=>route.query.kb,...associationQueryKeys.map(key=>()=>routeText(key))],()=>{
+  if(kind.value!=='relation' || props.document || !kb.value || route.query.view!=='associations' ||
+    (props.scope && props.scope!==kb.value) || (route.query.kb!==undefined && route.query.kb!==kb.value) ||
+    navigatingToGraph.value || writeLocked.value)return
+  generation++
+  clearRecordDetail()
+  clearRelatedResult()
+  records.value=[]
+  routedRecord=''
+  recordTrigger=undefined
+  queryOpen.value=false
+  success.value=''
+  void restoreAssociation()
+})
 watch(()=>route.query.record,value=>{if(typeof value==='string'&&value)void openRouteRecord();else routedRecord=''})
 watch(()=>props.scope,()=>void loadKBs())
 watch(writeLocked,value=>emit('locked',value))

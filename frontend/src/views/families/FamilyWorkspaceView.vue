@@ -141,7 +141,7 @@
                       <div class="workspace-cell workspace-cell-status" role="cell"><t-tag variant="light" size="small" :theme="row.status==='active'?'success':'default'">{{ relationStatus(row) }}</t-tag></div>
                       <div class="workspace-cell workspace-cell-actions" role="cell">
                         <t-button v-if="localRelationEndpoint(row)" size="small" variant="text" :disabled="locked" @click="openRelationRecord(row)">{{ $t('workbench.revisionImpact.open') }}</t-button>
-                        <t-button v-if="row.document_id && row.target_document_id" :data-reader-family="row.id" variant="text" size="small" :disabled="locked" @click="readRelation(row)">{{ $t('reader.compare') }}</t-button>
+                        <t-button v-if="canReadRelation(row)" :data-reader-family="row.id" variant="text" size="small" :disabled="locked" @click="readRelation(row)">{{ $t('reader.compare') }}</t-button>
                         <t-button v-for="action in relationActions(row)" :key="action" variant="outline" size="small" :disabled="locked"
                           @click="changeRelation(row,action)">{{ actionLabel(action, t) }}</t-button>
                       </div>
@@ -173,7 +173,7 @@
                       </div>
                       <div class="workspace-cell workspace-cell-status" role="cell"><t-tag variant="light" size="small" :theme="row.status==='applied'?'success':row.status==='needs_review'?'warning':'default'">{{ replacementStatus(row.status) }}</t-tag></div>
                       <div class="workspace-cell workspace-cell-actions" role="cell">
-                        <t-button v-if="row.old_document_id && row.new_document_id" :data-reader-family="row.id" variant="text" size="small" :disabled="locked" @click="compareReplacement(row)">{{ $t('reader.compare') }}</t-button>
+                        <t-button v-if="canCompareReplacement(row)" :data-reader-family="row.id" variant="text" size="small" :disabled="locked" @click="compareReplacement(row)">{{ $t('reader.compare') }}</t-button>
                         <t-button v-if="canWrite && row.status==='pending_review' && !approvalBlock(row)" theme="primary" size="small" :disabled="locked"
                           @click="approve(row)">{{ $t('workbench.familyUi.approveReplacement') }}</t-button>
                         <t-button v-if="canWrite && ['pending_review','scheduled','needs_review'].includes(row.status)" variant="outline" size="small"
@@ -247,7 +247,7 @@
                   <li v-for="step in history.steps" :key="step.id">
                     {{ title(step.old_document_id) }} → {{ title(step.new_document_id) }}
                     <small>{{ $t('workbench.familyUi.effectiveAt', { date: date(step.effective_at, locale) }) }} · {{ $t('workbench.familyUi.oldLeavesSearch') }}</small>
-                    <t-button :data-reader-family="step.id" variant="text" size="small" :disabled="locked" @click="compareReplacement(step, true)">{{ $t('reader.compare') }}</t-button>
+                    <t-button v-if="canCompareReplacement(step)" :data-reader-family="step.id" variant="text" size="small" :disabled="locked" @click="compareReplacement(step, true)">{{ $t('reader.compare') }}</t-button>
                   </li>
                 </ol>
                 <p>{{ $t('workbench.familyUi.confirmedFinal') }} · <strong>{{ title(history.final_document_id) }}</strong></p>
@@ -406,11 +406,14 @@ function readHistory() {
     view:'history', source:{kind:'family',family:current.business_family_id},
   })
 }
+function canCompareReplacement(row:api.FamilyReplacement) {
+  return !!(row.old_document_id && row.new_document_id && row.old_version_node_id?.trim() && row.new_version_node_id?.trim())
+}
 function compareReplacement(row:api.FamilyReplacement, historyPreview=false) {
-  if (locked.value || !row.old_document_id || !row.new_document_id) return
+  if (locked.value || !canCompareReplacement(row)) return
   emit('read', {
-    left:{kb:kb.value,id:row.old_document_id,version:row.old_version_node_id || undefined},
-    right:{kb:kb.value,id:row.new_document_id},
+    left:{kb:kb.value,id:row.old_document_id,version:row.old_version_node_id},
+    right:{kb:kb.value,id:row.new_document_id,version:row.new_version_node_id},
     source:{kind:'family',family:row.business_family_id,record:row.id,historyPreview},
   })
 }
@@ -428,11 +431,15 @@ function openRelationRecord(row:api.FamilyRelation) {
   }
   void router.push({name:'documents',query:{kb:kb.value,view:'associations',relationEndpoint:endpoint,record:row.id}})
 }
+function canReadRelation(row:api.FamilyRelation) {
+  return !!(row.document_id && row.target_document_id &&
+    (row.current === true || (row.source_version_id?.trim() && row.target_version_id?.trim())))
+}
 function readRelation(row:api.FamilyRelation) {
-  if (locked.value || !row.document_id || !row.target_document_id) return
+  if (locked.value || !canReadRelation(row)) return
   emit('read', {
-    left:{kb:row.knowledge_base_id || kb.value,id:row.document_id},
-    right:{kb:row.target_knowledge_base_id || kb.value,id:row.target_document_id},
+    left:{kb:row.knowledge_base_id || kb.value,id:row.document_id,version:row.source_version_id?.trim() || undefined},
+    right:{kb:row.target_knowledge_base_id || kb.value,id:row.target_document_id,version:row.target_version_id?.trim() || undefined},
     source:{kind:'family',family:familyId.value,record:row.id,revision:row.revision},
   })
 }

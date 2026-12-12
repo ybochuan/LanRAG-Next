@@ -24,6 +24,8 @@ export interface FamilyRelation {
   target_document_id: string
   knowledge_base_id?: string
   target_knowledge_base_id?: string
+  source_version_id?: string
+  target_version_id?: string
   edge_type: string
   status: string
   revision: number
@@ -45,6 +47,7 @@ export interface FamilyReplacement {
   old_document_id: string
   old_version_node_id: string
   new_document_id: string
+  new_version_node_id?: string
   effective_at: string
   applied_at?: string
   revision: number

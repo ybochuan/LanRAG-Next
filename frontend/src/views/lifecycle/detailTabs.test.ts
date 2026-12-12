@@ -19,8 +19,9 @@ test('all drawer tabs control the persistent panel labelled by the active tab', 
   assert.match(tabList, /aria-controls="panel-document-detail"/)
   const panel = source.match(/<div ref="drawerBody"[^>]*>/)?.[0] ?? ''
   assert.match(panel, /id="panel-document-detail"/)
-  assert.match(panel, /role="tabpanel"/)
-  assert.match(panel, /:aria-labelledby="'detail-tab-'\+detailTab"/)
+  assert.match(tabList, /v-if="!nativeGovernancePending"/)
+  assert.match(panel, /:role="nativeGovernancePending \? undefined : 'tabpanel'"/)
+  assert.match(panel, /:aria-labelledby="nativeGovernancePending \? undefined : 'detail-tab-'\+detailTab"/)
 })
 
 test('keyboard walks the visible enabled tabs without activating a document action', async (t) => {

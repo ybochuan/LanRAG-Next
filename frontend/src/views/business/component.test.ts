@@ -56,7 +56,7 @@ function mountSetup(
   const readerApi = {}
   new Function('require', 'exports', readerApiCode)((id: string) => modules[id], readerApi)
   modules['../document-reader/readerApi'] = readerApi
-  const state = scope.run(() => new Function('require', 'defineProps', 'defineEmits', 'defineExpose', 'setInterval', 'clearInterval', 'window', 'exports', `${code}\nreturn {isLiteProduct,openAssociationGraph,familyEndpoints,openEndpointFamily,kb,detail,clauseDecision,clauseDecisionNote,pending,canWrite,perform,beginWrite,confirmWrite,resetScope,loadTitles,loadRecords,loadAuthority,loadKBs,titles,records,error,authorityError,feedbackTab,queryDocument,queryResult,queryRelated,correctionSource,correctionSourceLoading,correctionSourceError,loadCorrectionSource, recordReaderEntries, readRecord, openRecord, readerState, restoreReaderState, queryError, queryWarning};`)(
+  const state = scope.run(() => new Function('require', 'defineProps', 'defineEmits', 'defineExpose', 'setInterval', 'clearInterval', 'window', 'exports', `${code}\nreturn {isLiteProduct,openAssociationGraph,familyEndpoints,openEndpointFamily,kb,detail,clauseDecision,clauseDecisionNote,pending,canWrite,perform,beginWrite,confirmWrite,resetScope,loadTitles,loadRecords,loadAuthority,loadKBs,titles,records,error,authorityError,feedbackTab,queryDocument,queryResult,queryRelated,correctionSource,correctionSourceLoading,correctionSourceError,loadCorrectionSource, recordReaderEntries, readRecord, openRecord, readerState, restoreReaderState, queryError, queryWarning, visibleQueryRows};`)(
     (id: string) => modules[id], () => props, () => (...args: unknown[]) => events.push(args), () => {}, () => 0, () => {}, { addEventListener() {}, removeEventListener() {} }, {},
   ))
   return { state, events, warnings, guards, props, overviewCalls: () => overviewCalls, stop: () => scope.stop() }
@@ -107,6 +107,111 @@ test('association deep link opens the original fixed record within the selected 
     await new Promise(resolve => setTimeout(resolve, 0))
     assert.deepEqual(requests, [[1, 'notice-a', ''], [1, 'notice-a', supplement.id]])
     assert.equal(view.state.detail.value?.target_version_id, 'policy-v1')
+  } finally { view.stop() }
+})
+
+test('new and legacy reader clause shortcuts scope the list without querying unrelated current edges', async () => {
+  const query = vue.reactive<Record<string, string>>({ kb: 'kb-a', view: 'associations', relationDocument: 'old', relationType: 'exception_to' })
+  const lists: string[][] = [], panels: string[][] = []
+  const view = mountSetup({
+    relationRecords: async (kb: string, page: number, filters: {documentId:string;edgeType:string}) => {
+      lists.push([kb, filters.documentId, filters.edgeType, String(page)])
+      return []
+    },
+    related: async (kb: string, id: string) => { panels.push([kb, id]); return [{edge_type:'cites'}] },
+  }, {}, { section: 'associations', scope: 'kb-a' }, undefined, query)
+  const settle = () => new Promise(resolve => setImmediate(resolve))
+  try {
+    await view.state.loadKBs(); await settle()
+    assert.deepEqual(lists, [['kb-a', 'old', 'exception_to', '1']])
+    assert.equal(view.state.queryResult.value, undefined)
+    delete query.relationDocument
+    Object.assign(query, { relationEndpoint: 'new', relationType: 'conflicts_with' })
+    await settle()
+    assert.deepEqual(lists.at(-1), ['kb-a', 'new', 'conflicts_with', '1'])
+    assert.equal(view.state.queryResult.value, undefined)
+    query.relationType = 'exception_to'
+    await settle()
+    assert.deepEqual(lists.at(-1), ['kb-a', 'new', 'exception_to', '1'])
+    assert.equal(view.state.queryResult.value, undefined)
+    delete query.relationEndpoint; delete query.relationType
+    await settle()
+    assert.deepEqual(lists.at(-1), ['kb-a', '', '', '1'])
+    assert.equal(view.state.queryResult.value, undefined)
+    assert.deepEqual(panels, [])
+    assert.equal(lists.length, 4)
+  } finally { view.stop() }
+})
+
+test('a same-KB clause navigation fences the previous list, current relations and detail', async () => {
+  const query = vue.reactive<Record<string,string>>({ kb:'kb-a', view:'associations', relationDocument:'a', relationEndpoint:'a' })
+  const releases: Array<() => void> = []
+  const hold = (row: unknown) => new Promise(resolve => { releases.push(() => resolve([row])) })
+  const view = mountSetup({
+    relationRecords: async (_kb:string, _page:number, filters:{documentId:string}, _doc:string, id:string) =>
+      filters.documentId === 'a' ? hold({id:id || 'old-list'}) : [{id:'new-list'}],
+    related: async (_kb:string, id:string) => id === 'a' ? hold({document_id:'old-peer',edge_type:'exception_to'}) : [{document_id:'new-peer',edge_type:'exception_to'}],
+  }, {}, { section:'associations', scope:'kb-a' }, undefined, query)
+  try {
+    await view.state.loadKBs(); await vue.nextTick()
+    const pendingDetail = view.state.openRecord({ id:'old-detail' })
+    assert.equal(releases.length, 3)
+    delete query.relationDocument
+    Object.assign(query, { relationEndpoint:'b', relationType:'exception_to' })
+    await new Promise(resolve => setImmediate(resolve))
+    releases.forEach(release => release())
+    await pendingDetail; await new Promise(resolve => setImmediate(resolve))
+    assert.deepEqual(view.state.records.value, [{id:'new-list'}])
+    assert.equal(view.state.queryResult.value, undefined)
+    assert.equal(view.state.detail.value, undefined)
+    assert.equal(view.state.error.value, '')
+  } finally { view.stop() }
+})
+
+test('panel-only and cross-KB queries keep their independent list endpoint', async () => {
+  const query = vue.reactive<Record<string,string>>({ kb:'kb-a', view:'associations', relationDocument:'peer' })
+  const view = mountSetup({
+    relationRecords: async () => [],
+    related: async () => [{edge_type:'cites'}],
+  }, {}, { section:'associations', scope:'kb-a' }, undefined, query)
+  try {
+    await view.state.loadKBs(); await new Promise(resolve => setImmediate(resolve))
+    assert.equal(view.state.readerState().relationFilters.documentId, '')
+    Object.assign(query, { relationKB:'kb-b', relationType:'conflicts_with' })
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(view.state.readerState().queryScope, 'kb-b')
+    assert.equal(view.state.readerState().relationFilters.documentId, '')
+    assert.deepEqual(view.state.visibleQueryRows.value, [{edge_type:'cites'}])
+    delete query.relationKB
+    Object.assign(query, { relationEndpoint:'explicit', relationPage:'3' })
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(view.state.readerState().relationFilters.documentId, 'explicit')
+    assert.equal(view.state.readerState().queryDocument, 'peer')
+    assert.equal(view.state.readerState().page, 3)
+  } finally { view.stop() }
+})
+
+test('a remounted KB ignores the old KB route and can restore an unscoped clause bookmark in its own scope', async () => {
+  const query = vue.reactive<Record<string,string>>({ kb:'kb-a', view:'associations', relationEndpoint:'old-a', relationType:'exception_to' })
+  const lists: string[][] = []
+  const view = mountSetup({
+    relationRecords: async (kb:string, _page:number, filters:{documentId:string;edgeType:string}) => {
+      lists.push([kb, filters.documentId, filters.edgeType])
+      return []
+    },
+  }, {}, {section:'associations', scope:'kb-b'}, undefined, query)
+  try {
+    await view.state.loadKBs(); await new Promise(resolve => setImmediate(resolve))
+    assert.deepEqual(lists, [], 'KB B must not use a link that still belongs to A')
+    query.kb = 'kb-b'
+    delete query.relationEndpoint; delete query.relationType
+    await new Promise(resolve => setImmediate(resolve))
+    assert.deepEqual(lists, [['kb-b', '', '']])
+    delete query.kb
+    Object.assign(query, {relationDocument:'bookmark-b', relationType:'conflicts_with'})
+    await new Promise(resolve => setImmediate(resolve))
+    assert.deepEqual(lists.at(-1), ['kb-b', 'bookmark-b', 'conflicts_with'])
+    assert.equal(view.state.queryResult.value, undefined)
   } finally { view.stop() }
 })
 

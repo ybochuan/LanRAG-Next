@@ -331,21 +331,25 @@
     <span v-else>{{ $t('workbench.lifecycle.documentDetails') }}</span>
    </template>
    <template #header-actions>
-     <t-button v-if="detail" size="small" variant="outline" :disabled="detailLocked || viewLocked" data-reader-origin="document" @click="openReader">{{ $t('reader.readOriginal') }}</t-button>
+     <t-button v-if="detail || nativeGovernancePending" size="small" variant="outline" :disabled="detailLocked || viewLocked" data-reader-origin="document" @click="openReader">{{ $t('reader.readOriginal') }}</t-button>
     <t-button v-if="detail" variant="outline" size="small" :disabled="detailLocked" :loading="openingCorrections" @click="openCurrentVersionCorrections">{{ $t('workbench.lifecycle.feedbackDocument') }}</t-button>
     <t-button variant="text" shape="square" :aria-label="$t('workbench.lifecycle.closeDocumentDetails')" :disabled="detailLocked" @click="closeDocument"><t-icon name="close" /></t-button>
    </template>
    <template #header-extra>
-    <nav class="detail-tabs" role="tablist" @keydown="moveTabFocus" :aria-label="$t('workbench.lifecycle.detailTabs')">
+    <nav class="detail-tabs" v-if="!nativeGovernancePending" role="tablist" @keydown="moveTabFocus" :aria-label="$t('workbench.lifecycle.detailTabs')">
      <template v-for="(group, groupIndex) in visibleDetailGroups" :key="group.labelKey">
       <span v-if="groupIndex" class="detail-tab-divider" aria-hidden="true"></span>
       <t-button v-for="item in group.tabs" :key="item.key" class="detail-tab" :class="{ 'is-active': detailTab===item.key }" size="small" variant="text" :disabled="detailLocked" role="tab" :id="'detail-tab-'+item.key" aria-controls="panel-document-detail" :tabindex="detailTab===item.key ? 0 : -1" :aria-selected="detailTab===item.key" @click="detailTab=item.key">{{ $t(item.labelKey) }}</t-button>
      </template>
     </nav>
    </template>
-   <div ref="drawerBody" class="detail-drawer-body" id="panel-document-detail" role="tabpanel" :aria-labelledby="'detail-tab-'+detailTab" tabindex="0">
+   <div ref="drawerBody" class="detail-drawer-body" id="panel-document-detail" :role="nativeGovernancePending ? undefined : 'tabpanel'" :aria-labelledby="nativeGovernancePending ? undefined : 'detail-tab-'+detailTab" tabindex="0">
      <div v-if="detailBusy && !detail" role="status" class="wb-loading"><t-loading size="small" :loading="true" /> <span>{{ $t('workbench.lifecycle.loadingDocument') }}</span></div>
-     <t-alert v-if="detailError" :theme="nativeReparseSubmitted ? 'success' : 'error'" :role="nativeReparseSubmitted ? 'status' : 'alert'">
+     <t-alert v-if="nativeGovernancePending" theme="info" role="status">
+      {{ $t('workbench.errors.nativeGovernancePending') }}
+      <t-button variant="text" size="small" :disabled="detailLocked" @click="reloadDocument">{{ $t('workbench.common.reload') }}</t-button>
+     </t-alert>
+     <t-alert v-else-if="detailError" :theme="nativeReparseSubmitted ? 'success' : 'error'" :role="nativeReparseSubmitted ? 'status' : 'alert'">
       {{ detailError }}
       <t-button v-if="canRetryNativeParse" variant="outline" size="small" :loading="retryingNativeParse" :disabled="retryingNativeParse || !allowNavigation()" @click="retryNativeParse">{{ $t('workbench.lifecycle.retryNativeParse') }}</t-button>
       <t-button v-if="detailParseFailureTarget" variant="text" size="small" :disabled="!allowNavigation()" @click="openParseFailureInNative">{{ $t('workbench.lifecycle.openNativeLibrary') }}</t-button>
@@ -797,7 +801,8 @@ const selectedID=ref(''),selectedKB=ref(''),selectedTitle=ref(''),detail=ref<api
 const supplementBusy=ref(false), childLocked=ref(false), viewLocked=ref(false)
 const supplementRevision=ref(0)
 const detailLocked=computed(()=>savingDocument.value||supplementBusy.value||childLocked.value)
-const detailCanWrite=computed(()=>detail.value?.can_write ?? (selectedKB.value===kb.value ? !!data.value?.can_write : false))
+const nativeGovernancePending=ref(false)
+const detailCanWrite=computed(()=>!nativeGovernancePending.value && (detail.value?.can_write ?? (selectedKB.value===kb.value ? !!data.value?.can_write : false)))
 const retryingNativeParse=ref(false),nativeReparseSubmitted=ref(false),nativeReparseNeedsReload=ref(false)
 const canRetryNativeParse=computed(()=>isLiteProduct && !nativeReparseNeedsReload.value &&
  detailParseFailureTarget.value?.params.kbId===selectedKB.value &&
@@ -915,6 +920,7 @@ function onDrawerVisible(value:boolean){if(!value)void closeDocument()}
 async function closeDocument(){
  if(detailLocked.value)return
  if(hasDateDraft.value&&!(await confirmAction({title:t('workbench.lifecycle.closeConfirmTitle'),body:t('workbench.lifecycle.closeConfirmBody'),confirmText:t('workbench.lifecycle.closeConfirmText')})))return
+ nativeGovernancePending.value=false
  detailFence.invalidate();detailParseFailureTarget.value=undefined;selectedID.value='';selectedKB.value='';detail.value=undefined;detailError.value='';documentSuccess.value='';dateBaseline.value='';dateConflictDraft.value=undefined
  const trigger=previousFocus
  previousFocus=null
@@ -1286,6 +1292,8 @@ function syncListQuery(){
 function syncScopeQuery(){
  if(workspaceView.value==='feedback-materials'&&!feedbackReview.value){
   void router.replace({name:'documents',query:{kb:kb.value,view:'feedback-materials'}})
+ }else if(workspaceView.value==='associations'&&route.query.kb!==kb.value){
+  void router.replace({name:'documents',query:{kb:kb.value,view:'associations'}})
  }else if(workspaceView.value)void router.replace({name:'documents',query:{...route.query,kb:kb.value}})
  else syncListQuery()
 }
@@ -1335,7 +1343,7 @@ async function openVersionCorrections(scope:string,id:string,version:string,hist
 }
 function openWorkspaceDocument(id:string,title:string,kbOverride?:string){void openDocument(id,title,'life',kbOverride)}
 function openReader(){
- if(!detail.value||!selectedKB.value||!selectedID.value)return
+ if((!detail.value && !nativeGovernancePending.value)||!selectedKB.value||!selectedID.value)return
  const left={kb:selectedKB.value,id:selectedID.value}
  return navigateReader({left,source:{kind:'document',record:previousFocus?.dataset.readerReview}},'drawer')
 }
@@ -1411,7 +1419,7 @@ async function nativeParseStatus(scope:string,id:string):Promise<string|undefine
  try{
   const result=await getKnowledgeDetails(encodeURIComponent(id)) as NativeParseResponse
   return isSameNativeDocument(result,scope,id) ? result.data?.parse_status : undefined
- }catch{return undefined}
+ }catch(e){return deniedScope(httpStatus(e)) ? undefined : 'unavailable'}
 }
 async function nativeParseFailed(scope:string,id:string):Promise<boolean>{
  return await nativeParseStatus(scope,id)==='failed'
@@ -1454,6 +1462,7 @@ async function loadDocument(fresh=false){
  const token=detailFence.begin(),scope=selectedKB.value,id=selectedID.value,key=detailKey(scope,id)
  detail.value=undefined;detailError.value='';detailParseFailureTarget.value=undefined;documentSuccess.value='';detailBusy.value=true
  nativeReparseSubmitted.value=false;nativeReparseNeedsReload.value=false
+ nativeGovernancePending.value=false
  if(fresh)detailCache.delete(key)
  try{
   const hit=detailCache.get(key)
@@ -1473,6 +1482,11 @@ async function loadDocument(fresh=false){
    detailError.value=t('workbench.errors.nativeParseFailed')
   }else if(nativeStatus==='processing'||nativeStatus==='pending'){
    detailError.value=t('workbench.errors.nativeParseProcessing')
+  }else if(nativeStatus==='completed'){
+   // Native access permits reading, not a fabricated governance snapshot or version.
+   nativeGovernancePending.value=true
+  }else if(nativeStatus==='unavailable'){
+   detailError.value=t('workbench.errors.unavailable')
   }else detailError.value=errorMessage(e,t)
  }
  finally{if(detailFence.current(token))detailBusy.value=false}
@@ -1525,6 +1539,7 @@ watch(kb,()=>{
  clearTimeout(searchTimer)
  cancelListRequest();reviewFence.invalidate();cleanupFence.invalidate();cleanupMutationFence.invalidate();detailFence.invalidate();ruleFence.invalidate();taskCleanupFence.invalidate();taskFeedbackFence.invalidate();taskRevisionFence.invalidate();revisionImpactFence.invalidate()
  savingDocument.value=false;supplementBusy.value=false;childLocked.value=false;viewLocked.value=false;savingRules.value=false;ruleBase.value=undefined
+ nativeGovernancePending.value=false
  data.value=undefined;detail.value=undefined;detailParseFailureTarget.value=undefined;selectedID.value='';selectedKB.value='';dateBaseline.value='';dateConflictDraft.value=undefined
  const snapshot=readerRestore.value?.kb===kb.value ? readerRestore.value : undefined
  tagGroups.value=snapshot?.tagGroups

@@ -41,7 +41,7 @@ function setup(workspace: (kb:string,id:string) => Promise<unknown>, loseFirstRe
   }
   const window = {confirm(message:string){prompts.push(message);return approved}}
   const state = scope.run(()=>new Function('require','exports','window','defineProps','defineEmits','defineExpose',`${code}
-    return {isLiteProduct,kb,familyId,family,canWrite,members,recoverDocument,recoverReason,loadFamilies,loadView,recoverHead,approve,confirmSuggestions,perform,pending,compareReplacement,readHistory,openVersionHistory,relations,openRelationRecord,readerState,restoreReaderFocus,workspace,tab};
+    return {isLiteProduct,kb,familyId,family,canWrite,members,recoverDocument,recoverReason,loadFamilies,loadView,recoverHead,approve,confirmSuggestions,perform,pending,compareReplacement,readRelation,readHistory,openVersionHistory,relations,openRelationRecord,readerState,restoreReaderFocus,workspace,tab};
   `)((id:string)=>modules[id],{},window,()=>props,()=>(...args:unknown[])=>events.push(args),()=>{}))
   return {state,calls,prompts,warnings,events,routes,allow:()=>{approved=true},overviewCalls:()=>overviewCalls,stop:()=>scope.stop()}
 }
@@ -62,15 +62,48 @@ test('Lite version families keep reader history and suppress the graph shortcut'
   } finally { view.stop() }
 })
 
-test('a replacement compares the actual old and new documents with the known old pin', async () => {
+test('both replacement entry points compare the exact two recorded version nodes', async () => {
   const view = setup(async (_, id) => snapshot(id))
   try {
     view.state.kb.value = 'kb-family'; await vue.nextTick()
-    view.state.compareReplacement({ id: 'replacement', business_family_id: 'family', old_document_id: 'old', old_version_node_id: 'version-old', new_document_id: 'new' })
-    assert.deepEqual(view.events.at(-1), ['read', {
-      left: { kb: 'kb-family', id: 'old', version: 'version-old' }, right: { kb: 'kb-family', id: 'new' },
-      source: { kind: 'family', family: 'family', record: 'replacement', historyPreview: false },
-    }])
+    const row = { id:'replacement', business_family_id:'family', old_document_id:'old',
+      old_version_node_id:'version-old', new_document_id:'new', new_version_node_id:'version-new' }
+    for (const historyPreview of [false,true]) {
+      view.state.compareReplacement(row, historyPreview)
+      assert.deepEqual(view.events.at(-1), ['read', {
+        left:{kb:'kb-family',id:'old',version:'version-old'},
+        right:{kb:'kb-family',id:'new',version:'version-new'},
+        source:{kind:'family',family:'family',record:'replacement',historyPreview},
+      }])
+    }
+    const count=view.events.length
+    view.state.compareReplacement({...row,new_version_node_id:''}, true)
+    view.state.compareReplacement({...row,old_version_node_id:' '})
+    assert.equal(view.events.length,count)
+  } finally { view.stop() }
+})
+
+test('family relation comparison keeps source and target pins in their own knowledge bases', async () => {
+  const view=setup(async (_, id) => snapshot(id))
+  try {
+    view.state.kb.value='local'; await vue.nextTick()
+    const row={id:'relation',revision:3,document_id:'source',knowledge_base_id:'outside',
+      target_document_id:'target',target_knowledge_base_id:'local',
+      source_version_id:'source-old',target_version_id:'target-old',current:false}
+    view.state.readRelation(row)
+    const request=view.events.at(-1)?.[1]
+    assert.deepEqual(request,{
+      left:{kb:'outside',id:'source',version:'source-old'},
+      right:{kb:'local',id:'target',version:'target-old'},
+      source:{kind:'family',family:view.state.familyId.value,record:'relation',revision:3},
+    })
+    const count=view.events.length
+    view.state.readRelation({...row,target_version_id:''})
+    assert.equal(view.events.length,count)
+    view.state.readRelation({...row,current:true,source_version_id:undefined,target_version_id:undefined})
+    const current=view.events.at(-1)?.[1] as {left:{version?:string};right:{version?:string}}
+    assert.equal(current.left.version,undefined)
+    assert.equal(current.right.version,undefined)
   } finally { view.stop() }
 })
 

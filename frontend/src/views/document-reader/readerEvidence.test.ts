@@ -187,7 +187,8 @@ test('relation sidebar changes owner only on explicit wide selection and fences 
     groupedRelations: vue.ComputedRef<ReturnType<typeof readerRelations.groupReaderRelations>>
     openRelation(item: readerRelations.VerifiedRelation, action: boolean | 'evidence'): Promise<void>
     openRelationRecords(): void
-  }>('DocumentReaderView', 'relationSide, activeSide, narrow, panel, groupedRelations, openRelation, openRelationRecords', {}, {
+    onQuestionAction(action: { value: string }): Promise<void>
+  }>('DocumentReaderView', 'relationSide, activeSide, narrow, panel, groupedRelations, openRelation, openRelationRecords, onQuestionAction', {}, {
     vue: { ...vue, onMounted() {}, onBeforeUnmount() {} },
     'vue-router': { useRoute: () => route, useRouter: () => ({ options: { history: { state: {} } },
       replace: (location: unknown) => navigations.push(location), push: (location: unknown) => navigations.push(location),
@@ -211,10 +212,18 @@ test('relation sidebar changes owner only on explicit wide selection and fences 
   const shown = () => state.groupedRelations.value.flatMap(group => group.documents.flatMap(doc => doc.edges))
   await nextTask()
   assert.deepEqual(requests, ['library/notice-a'])
+  await state.onQuestionAction({ value: 'exception_to' })
+  assert.deepEqual(navigations.pop(), { name: 'documents', query: {
+    kb: 'library', view: 'associations', relationEndpoint: 'notice-a', relationType: 'exception_to',
+  } })
   route.query.compare = 'policy-b'
   state.activeSide.value = 'B'
   await nextTask()
   assert.equal(state.relationSide.value, 'A')
+  await state.onQuestionAction({ value: 'conflicts_with' })
+  assert.deepEqual(navigations.pop(), { name: 'documents', query: {
+    kb: 'library', view: 'associations', relationEndpoint: 'policy-b', relationType: 'conflicts_with',
+  } })
   assert.deepEqual(requests, ['library/notice-a'])
 
   deferB = true
@@ -259,6 +268,9 @@ test('relation sidebar changes owner only on explicit wide selection and fences 
   state.relationSide.value = 'B'
   await nextTask()
   assert.equal(requests.length, reads, 'fixed B never fetches current B relationships')
+  state.activeSide.value = 'B'
+  await state.onQuestionAction({ value: 'exception_to' })
+  assert.equal(navigations.length, 0, 'a historical pane must not open a current document clause query')
   assert.equal(shown().length, 0)
   state.panel.value = 'history'
   assert.equal(state.relationSide.value, 'A')

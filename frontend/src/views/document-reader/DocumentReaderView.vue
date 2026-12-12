@@ -511,7 +511,7 @@ async function onQuestionAction({ value }: { value?: string | number }) {
   const origin = comparisonQuestion.value
   if (value === 'exception_to' || value === 'conflicts_with') {
     const doc = currentQuestion.value?.left
-    if (doc) void router.push({ name: 'documents', query: { kb: doc.kb, view: 'associations', relationDocument: doc.id, relationType: value } })
+    if (doc) void router.push({ name: 'documents', query: { kb: doc.kb, view: 'associations', relationEndpoint: doc.id, relationType: value } })
     return
   }
   if (value !== 'current' && value !== 'compare' && value !== 'applicability') return
