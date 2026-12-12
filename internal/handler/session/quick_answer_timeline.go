@@ -2,6 +2,7 @@ package session
 
 import (
 	"context"
+	"slices"
 	"sync"
 	"time"
 
@@ -14,10 +15,12 @@ import (
 // the set is what decides whether the step survives a reload — not whether it
 // produced citations. Keep in sync with RAG_TIMELINE_TOOL_NAMES on the frontend.
 var quickAnswerTimelineTools = map[string]struct{}{
-	"query_understand":   {},
-	"knowledge_search":   {},
-	"attachment_parsing": {},
-	"image_analysis":     {},
+	"query_understand":      {},
+	"knowledge_search":      {},
+	"rerank_candidates":     {},
+	"verify_answer_sources": {},
+	"attachment_parsing":    {},
+	"image_analysis":        {},
 }
 
 // quickAnswerTimelineRecorder persists the fast-answer pipeline's timeline into
@@ -28,10 +31,12 @@ var quickAnswerTimelineTools = map[string]struct{}{
 // parsed an attachment, came back from history with no steps at all and lost
 // the timeline it had while streaming.
 type quickAnswerTimelineRecorder struct {
-	mu        sync.Mutex
-	msg       *types.Message
-	pending   map[string]map[string]any
-	startedAt map[string]time.Time
+	mu         sync.Mutex
+	msg        *types.Message
+	pending    map[string]map[string]any
+	startedAt  map[string]time.Time
+	startOrder map[string]int
+	nextOrder  int
 }
 
 // registerQuickAnswerTimelineRecorder subscribes to the pipeline's tool events
@@ -43,9 +48,10 @@ func registerQuickAnswerTimelineRecorder(bus *event.EventBus, msg *types.Message
 		return
 	}
 	rec := &quickAnswerTimelineRecorder{
-		msg:       msg,
-		pending:   make(map[string]map[string]any),
-		startedAt: make(map[string]time.Time),
+		msg:        msg,
+		pending:    make(map[string]map[string]any),
+		startedAt:  make(map[string]time.Time),
+		startOrder: make(map[string]int),
 	}
 	bus.On(event.EventAgentToolCall, rec.onToolCall)
 	bus.On(event.EventAgentToolResult, rec.onToolResult)
@@ -58,6 +64,10 @@ func (r *quickAnswerTimelineRecorder) onToolCall(_ context.Context, evt event.Ev
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if _, ok := r.startOrder[types.PipelineToolCallIDPrefix+data.ToolCallID]; !ok {
+		r.nextOrder++
+		r.startOrder[types.PipelineToolCallIDPrefix+data.ToolCallID] = r.nextOrder
+	}
 	r.pending[data.ToolCallID] = data.Arguments
 	r.startedAt[data.ToolCallID] = time.Now()
 	return nil
@@ -96,6 +106,11 @@ func (r *quickAnswerTimelineRecorder) onToolResult(_ context.Context, evt event.
 			Data:    data.Data,
 		},
 		Duration: duration,
+	})
+	// A consolidated search can finish after the more specific phases that it
+	// encloses. Replay in event-start order, not result arrival order.
+	slices.SortStableFunc(r.msg.AgentSteps[0].ToolCalls, func(a, b types.ToolCall) int {
+		return r.startOrder[a.ID] - r.startOrder[b.ID]
 	})
 	return nil
 }

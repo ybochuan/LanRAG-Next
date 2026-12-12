@@ -1,4 +1,4 @@
-export const RAG_PIPELINE_TOOL_NAMES = new Set(['query_understand', 'knowledge_search'])
+export const RAG_PIPELINE_TOOL_NAMES = new Set(['query_understand', 'knowledge_search', 'rerank_candidates', 'verify_answer_sources'])
 
 /** Retrieval tools that can produce citations. `search_knowledge` is the legacy alias. */
 export const RAG_RETRIEVAL_TOOL_NAMES = new Set(['knowledge_search', 'search_knowledge'])

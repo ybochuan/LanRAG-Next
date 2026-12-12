@@ -47,12 +47,12 @@
         @forget="forgetMemory"
       />
 
-      <div v-for="(step, index) in steps" :key="step.id" class="tree-child" :class="{
+      <div v-for="(step, index) in liveSteps" :key="step.id" class="tree-child" :class="{
         'tree-child-last':
           !showDoneRow
           && !showWaitStep
           && !showThinkingStep
-          && index === steps.length - 1,
+          && index === liveSteps.length - 1,
       }">
         <div class="tree-branch" />
         <div class="tree-child-content">
@@ -151,7 +151,8 @@
               :aria-expanded="showExpandedTimeline"
               @click="toggleExpanded"
             >
-              {{ referenceSummaryText || collapsedStatusText }}
+              <span class="tree-root-status">{{ collapsedStatusText }}</span>
+              <span v-if="referenceSummaryText" class="tree-root-reference"> · {{ referenceSummaryText }}</span>
               <template #suffix>
                 <ChatTimelineIcon width="14" height="14"
                   class="tree-root-expand__icon"
@@ -196,6 +197,7 @@
                   <div class="action-title">
                     <ChatTimelineIcon class="action-title-icon" :name="step.iconName" :active="step.pending && !hasAnswer && !session?.is_completed" />
                     <span class="action-name" :class="{ 'is-running': step.pending }">{{ step.title }}</span>
+                    <span v-if="step.durationText" class="tree-root-reference"> · {{ step.durationText }}</span>
                   </div>
                 </div>
                 <div v-if="step.summaryHtml" class="search-results-summary-fixed">
@@ -254,6 +256,7 @@ import { useChatMemoryRow } from '@/composables/useChatMemoryRow'
 import { getAgentToolIconName } from '@/utils/agent-tool-icons'
 import {
   getKnowledgeSearchSummaryHtml,
+  getRagPipelinePhase,
   getRagPipelineStepTitle,
   getRetrievalSearchSource,
 } from '@/utils/agent-tool-display'
@@ -378,7 +381,10 @@ const steps = computed(() => {
         toolName,
         pending,
         iconName: getAgentToolIconName(toolName, searchSource),
-        title: getRagPipelineStepTitle(t, {
+        durationText: !pending && typeof event.duration_ms === 'number' && event.duration_ms >= 0
+          ? new Intl.NumberFormat(undefined, { style: 'unit', unit: 'second', unitDisplay: 'short', maximumFractionDigits: 2 }).format(event.duration_ms / 1000)
+          : '',
+        title: getRagPipelinePhase(t, toolName, pending, event.success, toolData) ?? getRagPipelineStepTitle(t, {
           tool_name: toolName,
           pending,
           success: event.success as boolean | undefined,
@@ -389,6 +395,12 @@ const steps = computed(() => {
         canOpenReferences,
       }
     })
+})
+
+// A nested reranking/source check may run before the consolidated search is complete.
+const liveSteps = computed(() => {
+  const active = steps.value.filter((step) => step.pending).at(-1)
+  return active ? [active] : []
 })
 
 const allStepsDone = computed(
@@ -492,14 +504,14 @@ const memoryIsLast = computed(
 const liveStatusText = computed(() => {
   if (showPrePipelineWait.value) return t('chat.preparingAnswer')
   if (showWaitStep.value) return waitStepText.value
-  return ''
+  return liveSteps.value[0]?.title || ''
 })
 
 const collapsedStatusText = computed(() => {
   if (steps.value.length === 0) {
     return hasThinking.value ? t('agentStream.toolStatus.thinkingDone') : ''
   }
-  return t('agentStream.ragPipeline.searchDone')
+  return t('chat.retrievalProcess.review')
 })
 
 const referenceSummaryText = computed(() => {

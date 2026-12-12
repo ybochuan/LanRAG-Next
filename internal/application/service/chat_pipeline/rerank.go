@@ -76,8 +76,10 @@ func (p *PluginRerank) OnEvent(ctx context.Context,
 	// Get rerank model from service. A model that cannot be loaded (deleted,
 	// misconfigured) degrades to retrieval order like a failed rerank call,
 	// as the search APIs do, rather than failing every turn of the session.
+	endProgress := BeginAnswerStageProgress(ctx, chatManage, RerankProgressTool)
 	rerankModel, err := p.modelService.GetRerankModel(ctx, chatManage.RerankModelID)
 	if err != nil {
+		endProgress("failed")
 		diag.Outcome = types.RerankOutcomeModelUnavailable
 		diag.Error = err.Error()
 		pipelineWarn(ctx, "Rerank", "get_model_fallback", map[string]interface{}{
@@ -123,6 +125,11 @@ func (p *PluginRerank) OnEvent(ctx context.Context,
 	res := reranking.Rerank(ctx, rerankModel, chatManage.RewriteQuery, chatManage.SearchResult, opts)
 	*diag = res.Diagnostics
 	diag.ModelID = chatManage.RerankModelID
+	if diag.Outcome == types.RerankOutcomeModelError {
+		endProgress("failed")
+	} else {
+		endProgress("done")
+	}
 
 	if diag.Outcome == types.RerankOutcomeModelError {
 		// Rerank API failed — fall back to the retrieval results so the

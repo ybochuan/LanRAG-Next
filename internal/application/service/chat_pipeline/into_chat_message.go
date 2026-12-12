@@ -86,7 +86,9 @@ func (p *PluginIntoChatMessage) OnEvent(ctx context.Context,
 			}
 			return ErrSearchNothing
 		}
+		endProgress := BeginAnswerStageProgress(ctx, chatManage, VerifySourcesProgressTool)
 		if err := m.filter(ctx, chatManage, rev.FinalChecker(p.checkSlice)); err != nil {
+			endProgress("failed")
 			if errors.Is(err, ErrEvidenceBudget.Err) {
 				return ErrEvidenceBudget
 			}
@@ -97,8 +99,10 @@ func (p *PluginIntoChatMessage) OnEvent(ctx context.Context,
 		}
 		m.attachments(ctx, chatManage)
 		if err := m.related(ctx, chatManage, p.relatedReader, extensionbridge.ExploreCurrentRelations); err != nil {
+			endProgress("failed")
 			return ErrNoVerifiedAnswer
 		}
+		endProgress("done")
 	} else {
 		if err := guardPromptResults(ctx, chatManage); err != nil {
 			return &PluginError{Err: err, Description: "Extension Bridge prompt policy failed", ErrorType: "bridge_prompt_policy_failed"}

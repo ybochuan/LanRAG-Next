@@ -169,6 +169,28 @@ type RagPipelineEvent = {
   tool_data?: Record<string, unknown> | null
 }
 
+
+const retrievalIssues = new Set([
+  'no_matches', 'low_relevance', 'embedding_unavailable', 'reranker_unavailable',
+  'embedding_and_reranker_unavailable', 'evidence_unverified', 'evidence_budget',
+  'project_required', 'retrieval_unavailable', 'retrieval_failed',
+])
+
+/** Render only the fixed phase/outcome identifiers; never surface raw bridge or provider errors. */
+export function getRagPipelinePhase(
+  t: ComposerTranslation, tool: string, pending: boolean, success: unknown,
+  data: Record<string, unknown> | null,
+): string | undefined {
+  if (!pending && tool === 'knowledge_search' &&
+    typeof data?.retrieval_issue === 'string' && retrievalIssues.has(data.retrieval_issue)) {
+    return t('agentStream.search.retrievalIssue.' + data.retrieval_issue)
+  }
+  const step = tool === 'rerank_candidates' ? 'rerank' : tool === 'verify_answer_sources' ? 'verify' : undefined
+  if (!step) return undefined
+  const state = pending ? 'pending' : data?.outcome === 'cancelled' ? 'cancelled' : success === false ? 'failed' : 'done'
+  return t('chat.retrievalProcess.' + step + '.' + state)
+}
+
 export function getRagPipelineStepTitle(t: ComposerTranslation, event: RagPipelineEvent): string {
   const toolName = String(event.tool_name || '')
   const pending = event.pending === true

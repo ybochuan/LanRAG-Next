@@ -5389,6 +5389,11 @@ pendingDraft: "읽기 센터를 열기 전에 현재 편집을 완료하거나 �
       thisYear: '{month}월 {day}일 {time}',
       otherYear: '{year}년 {month}월 {day}일 {time}',
     },
+    retrievalProcess: {
+      review: "검색 과정 보기",
+      rerank: { pending: "후보 순위를 다시 매기는 중…", done: "후보 재정렬 완료", failed: "재정렬을 사용할 수 없어 검색 순서를 유지함", cancelled: "재정렬 중지" },
+      verify: { pending: "인용 출처를 확인하는 중…", done: "인용 출처 확인 완료", failed: "인용 출처를 확인하지 못함", cancelled: "인용 출처 확인 중지" },
+    },
     preparingAnswer: '답변을 준비하고 있습니다…',
     connectingModelAndGeneratingAnswer: '모델에 연결하여 답변을 생성하고 있습니다…',
     modelStillResponding: '모델 응답이 평소보다 오래 걸리고 있습니다. 계속 기다리는 중…',

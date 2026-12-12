@@ -5389,6 +5389,11 @@ pendingDraft: "Завершите или отмените текущие изм�
       thisYear: '{day}.{month} {time}',
       otherYear: '{day}.{month}.{year} {time}',
     },
+    retrievalProcess: {
+      review: "Показать ход поиска",
+      rerank: { pending: "Переранжируем результаты…", done: "Результаты переранжированы", failed: "Переранжирование недоступно, сохранён порядок поиска", cancelled: "Переранжирование остановлено" },
+      verify: { pending: "Проверяем источники цитат…", done: "Проверка источников завершена", failed: "Не удалось проверить источники цитат", cancelled: "Проверка источников остановлена" },
+    },
     preparingAnswer: 'Подготовка ответа…',
     connectingModelAndGeneratingAnswer: 'Подключение к модели и создание ответа…',
     modelStillResponding: 'Модель отвечает дольше обычного, продолжаем ждать…',

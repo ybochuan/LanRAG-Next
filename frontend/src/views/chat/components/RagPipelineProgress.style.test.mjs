@@ -19,7 +19,8 @@ test('rag pipeline uses agent-style timeline structure', () => {
 
 test('rag pipeline persists and collapses after the answer arrives', () => {
   assert.match(source, /showCollapsedRoot/)
-  assert.match(source, /\{\{ referenceSummaryText \|\| collapsedStatusText \}\}/)
+  assert.match(source, /class="tree-root-status">\{\{ collapsedStatusText \}\}/)
+  assert.match(source, /v-if="referenceSummaryText" class="tree-root-reference"/)
   assert.match(source, /hasThinking\.value/)
   assert.match(source, /const visible = computed\([\s\S]*showPrePipelineWait\.value/)
 })

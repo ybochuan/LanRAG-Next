@@ -151,8 +151,9 @@
                             </div>
                         </div>
                         <div v-if="showGlobalTypingIndicator" class="chat-global-wait" role="status"
-                            :aria-label="t('chat.thinkingAlt')">
+                            aria-live="polite">
                             <span class="chat-global-wait__spinner" aria-hidden="true"></span>
+                            <span class="chat-global-wait__label">{{ t('chat.preparingAnswer') }}</span>
                         </div>
                     </div>
                 </div>
@@ -2389,6 +2390,9 @@ onBeforeRouteUpdate((to, from, next) => {
     .chat-global-wait {
         display: flex;
         align-items: center;
+        gap: 8px;
+        color: var(--td-text-color-secondary);
+        font-size: var(--td-font-size-body-small);
         min-height: 28px;
         padding-left: 4px;
     }

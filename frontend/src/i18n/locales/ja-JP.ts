@@ -4801,6 +4801,11 @@ pendingDraft: "リーダーを開く前に、現在の編集を完了するか�
       thisYear: '{month}/{day} {time}',
       otherYear: '{year}/{month}/{day} {time}',
     },
+    retrievalProcess: {
+      review: "検索プロセスを表示",
+      rerank: { pending: "候補を再ランク付け中…", done: "候補の再ランク付け完了", failed: "再ランク付け不可、検索順を使用", cancelled: "再ランク付けを停止" },
+      verify: { pending: "引用元を確認中…", done: "引用元の確認完了", failed: "引用元を確認できませんでした", cancelled: "引用元の確認を停止" },
+    },
     preparingAnswer: '回答を準備しています…',
     connectingModelAndGeneratingAnswer: 'モデルに接続して回答を生成しています…',
     modelStillResponding: 'モデルの応答に通常より時間がかかっています。お待ちください…',

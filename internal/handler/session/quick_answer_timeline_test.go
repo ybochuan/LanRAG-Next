@@ -162,3 +162,33 @@ func TestQuickAnswerFallbackTruncationSurvivesCompletion(t *testing.T) {
 		})
 	}
 }
+
+func TestQuickAnswerTimelineRetainsOverlappingEvidenceStagesInStartOrder(t *testing.T) {
+	bus := event.NewEventBus()
+	msg := &types.Message{}
+	registerQuickAnswerTimelineRecorder(bus, msg)
+	ctx := context.Background()
+	stages := []struct{ id, name string }{
+		{"search", "knowledge_search"},
+		{"rerank", "rerank_candidates"},
+		{"check", "verify_answer_sources"},
+	}
+	for _, st := range stages {
+		require.NoError(t, bus.Emit(ctx, event.Event{Type: event.EventAgentToolCall, Data: event.AgentToolCallData{ToolCallID: st.id, ToolName: st.name}}))
+	}
+	for _, i := range []int{1, 2, 0} {
+		st := stages[i]
+		require.NoError(t, bus.Emit(ctx, event.Event{Type: event.EventAgentToolResult, Data: event.AgentToolResultData{
+			ToolCallID: st.id, ToolName: st.name, Success: i != 2, Duration: int64(i + 1), Data: map[string]interface{}{"outcome": "verified-fixture"},
+		}}))
+	}
+	require.Len(t, msg.AgentSteps, 1)
+	calls := msg.AgentSteps[0].ToolCalls
+	require.Len(t, calls, 3)
+	for i, st := range stages {
+		assert.Equal(t, st.name, calls[i].Name)
+		assert.Equal(t, int64(i+1), calls[i].Duration)
+	}
+	assert.False(t, calls[2].Result.Success)
+	assert.Equal(t, "verified-fixture", calls[2].Result.Data["outcome"])
+}
