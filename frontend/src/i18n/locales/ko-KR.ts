@@ -2265,6 +2265,18 @@ pendingDraft: "읽기 센터를 열기 전에 현재 편집을 완료하거나 �
     },
     search: {
       noResults: '일치하는 내용을 찾을 수 없습니다',
+      retrievalIssue: {
+        no_matches: "일치하는 자료가 없습니다",
+        low_relevance: "후보를 찾았지만 관련성이 부족합니다",
+        embedding_unavailable: "임베딩 서비스를 사용할 수 없습니다",
+        reranker_unavailable: "재순위 지정 서비스를 사용할 수 없습니다",
+        embedding_and_reranker_unavailable: "임베딩 및 재순위 지정 서비스를 사용할 수 없습니다",
+        evidence_unverified: "검색된 자료의 버전 또는 정정 사항을 확인하지 못했습니다",
+        evidence_budget: "확인할 원문 단락 수가 한도를 초과했습니다",
+        project_required: "확인할 프로젝트를 지정하세요",
+        retrieval_unavailable: "지식 베이스 검색 서비스를 일시적으로 사용할 수 없습니다",
+        retrieval_failed: "검색을 완료하지 못했습니다",
+      },
       candidatesBelowThreshold: '후보 {count}개를 찾았지만 관련성이 부족해 답변에 사용하지 않았습니다',
       foundResultsFromFiles: '{files}개 파일에서 {count}개 결과 발견',
       foundResults: '{count}개 결과 발견',

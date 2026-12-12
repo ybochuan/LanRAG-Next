@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/Tencent/WeKnora/internal/config"
 	"github.com/Tencent/WeKnora/internal/logger"
@@ -471,6 +472,7 @@ func (p *PluginSearch) searchByTargets(
 	var results []*types.SearchResult
 	var firstErr error
 	var errOnce sync.Once
+	var embeddingUnavailable atomic.Bool
 	recordError := func(err error) {
 		if err != nil {
 			errOnce.Do(func() { firstErr = err })
@@ -491,6 +493,7 @@ func (p *PluginSearch) searchByTargets(
 			if modelKey != "" && !disableVector {
 				emb, err := p.queryVector(ctx, targets[0].KnowledgeBaseID, queryText, chatManage.QueryImage)
 				if err != nil {
+					embeddingUnavailable.Store(true)
 					searchableTargets = make([]*types.SearchTarget, 0, len(targets))
 					for _, target := range targets {
 						kb := kbMap[target.KnowledgeBaseID]
@@ -586,6 +589,9 @@ func (p *PluginSearch) searchByTargets(
 	}
 
 	wg.Wait()
+	if m := answerEvidenceFrom(ctx); m != nil && embeddingUnavailable.Load() {
+		m.embeddingUnavailable = true
+	}
 
 	pipelineInfo(ctx, "Search", "kb_result_summary", map[string]interface{}{
 		"total_hits": len(results),

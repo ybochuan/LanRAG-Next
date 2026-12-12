@@ -858,8 +858,8 @@ func (s *sessionService) KnowledgeQAByEvent(ctx context.Context,
 			return ctxErr
 		}
 
-		if err == chatpipeline.ErrNoVerifiedAnswer {
-			content := chatpipeline.EvidenceFallback(ctx)
+		if err == chatpipeline.ErrNoVerifiedAnswer || err == chatpipeline.ErrEvidenceBudget {
+			content := chatpipeline.RetrievalFallbackText(ctx, chatManage, err, 0)
 			chatManage.ChatResponse = &types.ChatResponse{Content: content}
 			s.emitFallbackAnswer(ctx, chatManage, content)
 			return nil
@@ -867,7 +867,14 @@ func (s *sessionService) KnowledgeQAByEvent(ctx context.Context,
 		if err == chatpipeline.ErrSearchNothing {
 			if extensionbridge.MultiKBEvidenceEnabled(ctx) {
 				// No native hits differs from verification failure; don't list libraries to a fallback model.
-				s.handleFixedFallback(ctx, chatManage)
+				n := max(len(chatManage.SearchResult), len(chatManage.RerankResult))
+				content := chatpipeline.DegradedRetrievalFallbackText(ctx, chatManage, err, n)
+				if content == "" {
+					s.handleFixedFallback(ctx, chatManage)
+					return nil
+				}
+				chatManage.ChatResponse = &types.ChatResponse{Content: content}
+				s.emitFallbackAnswer(ctx, chatManage, content)
 				return nil
 			}
 			if chatManage.FallbackStrategy != types.FallbackStrategyModel {

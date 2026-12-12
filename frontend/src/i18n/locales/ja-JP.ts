@@ -8049,6 +8049,18 @@ pendingDraft: "リーダーを開く前に、現在の編集を完了するか�
     },
     search: {
       noResults: '一致するコンテンツが見つかりません',
+      retrievalIssue: {
+        no_matches: "一致する資料が見つかりません",
+        low_relevance: "候補は見つかりましたが、関連性が不足しています",
+        embedding_unavailable: "埋め込みサービスを利用できません",
+        reranker_unavailable: "再ランキングサービスを利用できません",
+        embedding_and_reranker_unavailable: "埋め込みと再ランキングのサービスを利用できません",
+        evidence_unverified: "一致した資料の版または訂正を確認できませんでした",
+        evidence_budget: "照合する原文の上限を超えました",
+        project_required: "照合するプロジェクトを指定してください",
+        retrieval_unavailable: "ナレッジベース検索サービスを一時的に利用できません",
+        retrieval_failed: "検索を完了できませんでした",
+      },
       candidatesBelowThreshold: '{count}件の候補が一致しましたが、関連性が不十分なため回答には使用しませんでした',
       foundResultsFromFiles: '{files}件のファイルから{count}件の結果が見つかりました',
       foundResults: '{count}件の結果が見つかりました',

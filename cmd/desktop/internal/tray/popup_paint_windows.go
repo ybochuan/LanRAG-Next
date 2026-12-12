@@ -76,12 +76,12 @@ func (p *popup) paint(hwnd uintptr) {
 func (p *popup) drawPanel(dc uintptr) {
 	px := func(n int32) int32 { return dip(n, p.dpi) }
 	t := p.palette
-	fill(dc, rect{0, 0, px(264), px(244)}, t.Divider, 0)
-	fill(dc, rect{1, 1, px(264) - 1, px(244) - 1}, t.Surface, px(t.Radius))
-	for _, y := range []int32{49, 192} {
-		fill(dc, rect{px(16), px(y), px(248), px(y) + 1}, t.Divider, 0)
+	fill(dc, rect{0, 0, px(menuWidth), px(menuHeight)}, t.Divider, 0)
+	fill(dc, rect{1, 1, px(menuWidth) - 1, px(menuHeight) - 1}, t.Surface, px(t.Radius))
+	for _, y := range []int32{menuFirstDivider, menuLastDivider} {
+		fill(dc, rect{px(16), px(y), px(menuWidth - 16), px(y) + 1}, t.Divider, 0)
 	}
-	p.label(dc, rect{px(20), px(51), px(244), px(77)}, t.Heading, t.Muted)
+	p.label(dc, rect{px(16), px(menuHeadingTop), px(menuWidth - 16), px(menuHeadingBottom)}, t.Heading, t.Muted)
 }
 
 func (p *popup) drawRow(i int, d *drawItem) {
@@ -110,7 +110,7 @@ func (p *popup) drawRow(i int, d *drawItem) {
 		p.drawMark(d.dc, i, ink)
 	}
 	area := d.area
-	area.left += px(36)
+	area.left += px(menuTextInset)
 	area.right -= px(10)
 	p.label(d.dc, area, t.Labels[i], fg)
 }
@@ -126,8 +126,8 @@ func (p *popup) drawMark(dc uintptr, i int, ink uint32) {
 	old, _, _ := selectObject.Call(dc, pen)
 	defer deleteObject.Call(pen)
 	defer selectObject.Call(dc, old)
-	start := func(x, y int32) { moveTo.Call(dc, px(12+x), px(10+y), 0) }
-	line := func(x, y int32) { lineTo.Call(dc, px(12+x), px(10+y)) }
+	start := func(x, y int32) { moveTo.Call(dc, px(9+x), px(7+y), 0) }
+	line := func(x, y int32) { lineTo.Call(dc, px(9+x), px(7+y)) }
 	switch i {
 	case 0:
 		start(6, 3)
@@ -141,7 +141,7 @@ func (p *popup) drawMark(dc uintptr, i int, ink uint32) {
 		start(7, 9)
 		line(14, 2)
 	case 4:
-		arc.Call(dc, px(14), px(12), px(27), px(25), px(16), px(11), px(24), px(11))
+		arc.Call(dc, px(11), px(9), px(24), px(22), px(13), px(8), px(21), px(8))
 		start(8, 1)
 		line(8, 8)
 	default:

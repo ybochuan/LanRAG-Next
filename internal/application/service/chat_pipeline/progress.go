@@ -198,6 +198,10 @@ func EndRetrievalProgress(
 		count, docCount, webCount = 0, 0, 0
 	}
 
+	issue := retrievalIssue(ctx, chatManage, stageErr, candidateCount)
+	if stageErr != nil && stageErr != ErrSearchNothing {
+		count, docCount, webCount = 0, 0, 0
+	}
 	searchSource := retrievalSearchSource(chatManage)
 	if count > 0 {
 		switch {
@@ -243,6 +247,7 @@ func EndRetrievalProgress(
 				"web_count":       webCount,
 				"search_source":   searchSource,
 				"candidate_count": candidateCount,
+				"retrieval_issue": issue,
 			},
 		},
 	})

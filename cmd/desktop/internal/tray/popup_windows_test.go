@@ -58,16 +58,16 @@ func TestHiddenMenuRendersAndDoesNotActivate(t *testing.T) {
 		theme.Surface = bg
 		p.drawPanel(dc)
 		check(120, 20, bg)
-		check(100, uintptr(dip(49, 144)), theme.Divider)
-		item := drawItem{child: p.rows[0], dc: dc, area: rect{0, 0, 372, 54}, state: 0x10}
+		check(100, uintptr(dip(menuFirstDivider, 144)), theme.Divider)
+		item := drawItem{child: p.rows[0], dc: dc, area: rect{0, 0, dip(menuWidth-2*menuInset, 144), dip(menuRowHeight, 144)}, state: 0x10}
 		user32.NewProc("SendMessageW").Call(p.window, 0x2b, 1, uintptr(unsafe.Pointer(&item)))
 		check(240, 18, theme.Hover)
 		p.keyboard = true
 		p.drawRow(2, &item)
 		check(240, 0, theme.Brand)
-		check(27, 33, theme.Brand)
+		check(uintptr(dip(15, 144)), uintptr(dip(19, 144)), theme.Brand)
 		p.drawRow(4, &item)
-		check(30, 21, theme.Danger)
+		check(uintptr(dip(17, 144)), uintptr(dip(11, 144)), theme.Danger)
 		p.keyboard = false
 	}
 	p.visible = true

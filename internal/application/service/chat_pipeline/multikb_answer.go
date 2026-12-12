@@ -28,13 +28,15 @@ type answerEvidence struct {
 	relationHints []extensionbridge.RelatedHint
 	relatedLabels []struct{ chunk, kind string }
 
-	status           string
-	promptBinding    string
-	checklist        bool
-	omittedCardKB    map[string]bool
-	attachmentPins   map[string]map[string]string
-	attachmentStates map[string]extensionbridge.BoundAttachmentState
-	slices           []extensionbridge.EvidenceSliceResult
+	status               string
+	embeddingUnavailable bool
+	trimmed              int
+	promptBinding        string
+	checklist            bool
+	omittedCardKB        map[string]bool
+	attachmentPins       map[string]map[string]string
+	attachmentStates     map[string]extensionbridge.BoundAttachmentState
+	slices               []extensionbridge.EvidenceSliceResult
 }
 
 func WithAnswerEvidence(ctx context.Context) context.Context {
@@ -106,13 +108,18 @@ type sliceChecker func(context.Context, string, []extensionbridge.SourceInput, s
 
 func (m *answerEvidence) filter(ctx context.Context, cm *types.ChatManage, check sliceChecker) error {
 	ranked := cm.MergeResult
+	hits := cm.RerankResult
+	if len(hits) == 0 {
+		hits = cm.SearchResult
+	}
+	priority := evidenceSlicePriority(hits, m.reverse.Rows)
 	cm.MergeResult = nil
 	// Raw ranks and stale snapshots cannot supply references or progress after this boundary.
 	cm.SearchResult = nil
 	cm.RerankResult = nil
 	cm.CorrectionCandidates = nil
 	cm.Truncation = nil
-	*m = answerEvidence{checklist: extensionbridge.ParentChecklist(cm.Query)}
+	*m = answerEvidence{checklist: extensionbridge.ParentChecklist(cm.Query), embeddingUnavailable: m.embeddingUnavailable}
 	if len(ranked) == 0 {
 		return ErrNoVerifiedAnswer.Err
 	}
@@ -172,6 +179,7 @@ func (m *answerEvidence) filter(ctx context.Context, cm *types.ChatManage, check
 	good := map[*types.SearchResult]bool{}
 	project := false
 	applied := false
+	budgetBlocked := false
 	for _, kb := range order {
 		group := groups[kb]
 		if conflict[kb] {
@@ -203,6 +211,11 @@ func (m *answerEvidence) filter(ctx context.Context, cm *types.ChatManage, check
 				continue
 			}
 			allowed = append(allowed, r)
+		}
+		before := len(allowed)
+		allowed = boundedEvidenceForSlice(allowed, priority)
+		trimmed := before - len(allowed)
+		for _, r := range allowed {
 			names = append(names, r.KnowledgeTitle, r.KnowledgeFilename)
 			add := func(field, chunk string, value any) {
 				f := extensionbridge.SourceInput{DocumentID: r.KnowledgeID, ChunkID: chunk, Field: field, ValueHash: extensionbridge.SourceFieldHash(value)}
@@ -223,8 +236,18 @@ func (m *answerEvidence) filter(ctx context.Context, cm *types.ChatManage, check
 		if len(allowed) == 0 {
 			continue
 		}
+		// Strict intent comes from all permitted candidates, not just the truncated slice.
+		if trimmed > 0 {
+			names = names[:0]
+			for _, r := range group {
+				if permit[r.KnowledgeID] {
+					names = append(names, r.KnowledgeTitle, r.KnowledgeFilename)
+				}
+			}
+		}
 		result, err := check(extensionbridge.WithNamedDocumentCheck(ctx, correctionQuery(cm), cm.Query, names...), kb, inputs, correctionQuery(cm), cm.Query)
 		if err != nil {
+			budgetBlocked = budgetBlocked || errors.Is(err, extensionbridge.ErrEvidenceSliceBudget)
 			invalid = true
 			continue
 		}
@@ -251,6 +274,10 @@ func (m *answerEvidence) filter(ctx context.Context, cm *types.ChatManage, check
 			invalid = true
 			continue
 		}
+		m.trimmed += trimmed
+		if trimmed > 0 {
+			pipelineInfo(ctx, "EvidenceBudget", "trimmed", map[string]interface{}{"candidate_count": before, "sent_count": before - trimmed})
+		}
 		applied = applied || result.Status == "applied"
 		m.slices = append(m.slices, result)
 		if m.attachmentPins == nil {
@@ -269,6 +296,9 @@ func (m *answerEvidence) filter(ctx context.Context, cm *types.ChatManage, check
 		}
 	}
 	if len(cm.MergeResult) == 0 {
+		if budgetBlocked {
+			return ErrEvidenceBudget.Err
+		}
 		if project && !invalid {
 			m.status = "project_required"
 		}
@@ -311,6 +341,9 @@ func (m *answerEvidence) addGuidance(msgs []chat.Message, handle func(string) st
 	msgs = slices.Clone(msgs)
 	if m.checklist {
 		msgs[0].Content += "\n" + extensionbridge.ChecklistPolicy
+	}
+	if m.trimmed > 0 {
+		msgs[0].Content += "\n仅依据给出的已核对片段回答；相邻片段受核对数量限制有所省略，不要声称已穷尽资料。"
 	}
 	if len(m.relatedLabels) > 0 {
 		msgs[0].Content += "\n" + extensionbridge.RelatedEvidencePolicy

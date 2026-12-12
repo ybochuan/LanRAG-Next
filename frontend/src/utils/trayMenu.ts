@@ -47,7 +47,7 @@ export function connectTrayMenu(runtime: TrayRuntime, t: Translate) {
       surface: color('--td-bg-color-container'), hover: color('--td-bg-color-container-hover'),
       divider: color('--td-component-stroke'), text: color('--td-text-color-primary'),
       muted: color('--td-text-color-secondary'), brand: color('--td-brand-color-7'),
-      danger: color('--td-error-color-8'), font: menuMetric(token('--app-text-md'), 13),
+      danger: color('--td-error-color-8'), font: menuMetric(token('--td-font-size-body-small'), 12),
       radius: menuMetric(token('--app-radius-md'), 8),
       motion: motion.matches ? 0 : menuMetric(token('--app-motion-fast'), 150),
       heading: t('trayClose.onClose'), labels: menuLabels(t),

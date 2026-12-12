@@ -2,6 +2,7 @@ package chatpipeline
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"github.com/Tencent/WeKnora/internal/extensionbridge"
 	"html"
@@ -86,6 +87,9 @@ func (p *PluginIntoChatMessage) OnEvent(ctx context.Context,
 			return ErrSearchNothing
 		}
 		if err := m.filter(ctx, chatManage, rev.FinalChecker(p.checkSlice)); err != nil {
+			if errors.Is(err, ErrEvidenceBudget.Err) {
+				return ErrEvidenceBudget
+			}
 			return ErrNoVerifiedAnswer
 		}
 		if rev.Partial || rev.ProjectRequired {

@@ -23,7 +23,10 @@
                 <div v-for="[lib, items] in groups" :key="lib" class="citation-group">
                   <span class="subtle">{{ lib }}</span>
                   <t-radio v-for="item in items" :key="item.selection_handle" :value="item.selection_handle">
-                    [{{ item.reference_index }}] {{ item.document_title }} <small>{{ [item.location_label, item.version_label].filter(Boolean).join(' · ') }}</small>
+                    <span class="citation-copy">
+                      <span class="citation-title">[{{ item.reference_index }}] {{ item.document_title }}</span>
+                      <small v-if="item.location_label || item.version_label" class="citation-meta">{{ [item.location_label, item.version_label].filter(Boolean).join(' · ') }}</small>
+                    </span>
                   </t-radio>
                 </div>
               </t-radio-group>
@@ -360,7 +363,7 @@ async function submit() {
 .answer-feedback { color: var(--td-text-color-secondary); font-size: var(--td-font-size-body-small); }
 .answer-feedback--inline { display: inline-flex; align-items: center; }
 .answer-feedback__done { display: inline-flex; align-items: center; color: var(--td-success-color); }
-.answer-feedback-form { display: grid; gap: 12px; }
+.answer-feedback-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .feedback-ratings { margin: 0; min-inline-size: 0; padding: 0; border: 0; }
 .feedback-ratings legend { margin-block-end: 6px; padding: 0; }
 .feedback-ratings :deep(.t-radio-group) { flex-wrap: wrap; }
@@ -377,8 +380,25 @@ async function submit() {
 .answer-feedback-excerpt summary { cursor: pointer; }
 .answer-feedback-excerpt p { margin: 6px 0; white-space: pre-wrap; }
 .answer-feedback-excerpt small { display: block; color: var(--td-text-color-secondary); }
-.citation-options, .citation-group { display: grid; gap: 6px; min-width: 0; }
-.citation-group :deep(.t-radio) { height: auto; white-space: normal; overflow-wrap: anywhere; }
-.citation-group small, .citation-group .subtle { color: var(--td-text-color-secondary); }
+.citation-options, .citation-group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; min-width: 0; }
+.citation-group :deep(.t-radio) {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: start;
+  column-gap: 8px;
+  min-inline-size: 0;
+  block-size: auto;
+  margin: 0;
+}
+.citation-group :deep(.t-radio__input) { margin-block-start: 2px; }
+.citation-group :deep(.t-radio__label) {
+  min-inline-size: 0;
+  margin: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.citation-copy, .citation-title, .citation-meta { display: block; }
+.citation-group .subtle { overflow-wrap: anywhere; }
+.citation-meta, .citation-group .subtle { color: var(--td-text-color-secondary); }
 .answer-feedback-actions { display: flex; gap: 8px; justify-content: flex-end; }
 </style>

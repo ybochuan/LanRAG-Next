@@ -35,7 +35,7 @@ func TestMenuPlacementClampsPhysicalPixels(t *testing.T) {
 		for _, dpi := range []int32{96, 120, 144, 192} {
 			for _, at := range [][2]int32{{work.left, work.top}, {work.right, work.bottom}, {work.left - 200, work.bottom + 100}, {work.right, work.top}} {
 				r, ok := menuBounds(work, at[0], at[1], dpi)
-				if !ok || r.left < work.left || r.top < work.top || r.right > work.right || r.bottom > work.bottom || r.right-r.left != dip(264, dpi) || r.bottom-r.top != dip(244, dpi) {
+				if !ok || r.left < work.left || r.top < work.top || r.right > work.right || r.bottom > work.bottom || r.right-r.left != dip(232, dpi) || r.bottom-r.top != dip(198, dpi) {
 					t.Fatalf("offscreen menu %d %v %v", dpi, at, r)
 				}
 			}
@@ -52,5 +52,23 @@ func TestMenuKeysAndSelection(t *testing.T) {
 	}
 	if currentRow(ask) != 1 || currentRow(background) != 2 || currentRow(exit) != 3 {
 		t.Error("preference selection")
+	}
+}
+
+func TestCompactMenuRowsAndSeparatorsAtDPI(t *testing.T) {
+	for _, dpi := range []int32{96, 120, 144, 168, 192} {
+		tops := menuRowTops()
+		for i, top := range tops {
+			end := dip(top+menuRowHeight, dpi)
+			if end >= dip(menuHeight, dpi) || (i < 4 && end > dip(tops[i+1], dpi)) {
+				t.Fatalf("row overlap or clipping at %d", dpi)
+			}
+		}
+		if dip(tops[0]+menuRowHeight, dpi) >= dip(menuFirstDivider, dpi) ||
+			dip(tops[3]+menuRowHeight, dpi) >= dip(menuLastDivider, dpi) ||
+			dip(menuHeadingBottom, dpi) > dip(tops[1], dpi) ||
+			dip(menuLastDivider+1, dpi) >= dip(tops[4], dpi) {
+			t.Fatalf("divider or heading overlap at %d", dpi)
+		}
 	}
 }

@@ -50,12 +50,26 @@ func (p *palette) typeface() string {
 	}
 }
 
+const (
+	menuWidth         int32 = 232
+	menuHeight        int32 = 198
+	menuRowHeight     int32 = 30
+	menuInset         int32 = 8
+	menuFirstDivider  int32 = 43
+	menuLastDivider   int32 = 155
+	menuHeadingTop    int32 = 44
+	menuHeadingBottom int32 = 60
+	menuTextInset     int32 = 32
+)
+
+func menuRowTops() [5]int32 { return [5]int32{6, 60, 90, 120, 161} }
+
 type rect struct{ left, top, right, bottom int32 }
 
 func dip(n, dpi int32) int32 { return (n*dpi + 48) / 96 }
 
 func menuBounds(work rect, x, y, dpi int32) (rect, bool) {
-	w, h, pad := dip(264, dpi), dip(244, dpi), dip(6, dpi)
+	w, h, pad := dip(menuWidth, dpi), dip(menuHeight, dpi), dip(6, dpi)
 	if work.right-work.left < w+2*pad || work.bottom-work.top < h+2*pad {
 		return rect{}, false
 	}

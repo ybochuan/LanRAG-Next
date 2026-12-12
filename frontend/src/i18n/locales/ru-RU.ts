@@ -2265,6 +2265,18 @@ pendingDraft: "Завершите или отмените текущие изм�
     },
     search: {
       noResults: 'Совпадения не найдены',
+      retrievalIssue: {
+        no_matches: "Подходящих материалов не найдено",
+        low_relevance: "Материалы найдены, но их релевантность недостаточна",
+        embedding_unavailable: "Сервис векторного поиска недоступен",
+        reranker_unavailable: "Сервис переранжирования недоступен",
+        embedding_and_reranker_unavailable: "Сервисы векторного поиска и переранжирования недоступны",
+        evidence_unverified: "Найденные материалы не прошли проверку версии или исправлений",
+        evidence_budget: "Превышен лимит фрагментов для проверки",
+        project_required: "Укажите проект, чтобы проверить его исправления",
+        retrieval_unavailable: "Сервис поиска по базе знаний временно недоступен",
+        retrieval_failed: "Не удалось завершить поиск",
+      },
       candidatesBelowThreshold: 'Найдено кандидатов: {count}, ни один не подошёл по релевантности',
       foundResultsFromFiles: 'Найдено {count} результат(ов) из {files} файл(ов)',
       foundResults: 'Найдено {count} результат(ов)',

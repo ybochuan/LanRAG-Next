@@ -2,6 +2,7 @@ package extensionbridge
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"sync"
 
@@ -9,6 +10,11 @@ import (
 )
 
 const evidenceSlicePath = "/bridge/check-evidence-slice"
+const MaxEvidenceSliceChunks = 64
+const MaxEvidenceSliceDocs = 32
+
+// Keep the checker strict; callers may budget already-authorized candidates before asking.
+var ErrEvidenceSliceBudget = fmt.Errorf("evidence slice budget: %w", ErrUnattributed)
 
 type multiEvidenceKey struct{}
 type nativeSliceGrant struct {
@@ -127,8 +133,11 @@ func checkEvidenceSlice(ctx context.Context, kbID string, inputs []SourceInput, 
 			return zero, ErrUnattributed
 		}
 	}
-	if len(chunks) == 0 || len(chunks) > 64 || len(docs) > 32 {
+	if len(chunks) == 0 {
 		return zero, ErrUnattributed
+	}
+	if len(chunks) > MaxEvidenceSliceChunks || len(docs) > MaxEvidenceSliceDocs {
+		return zero, ErrEvidenceSliceBudget
 	}
 	state.mu.Lock()
 	state.attempts++

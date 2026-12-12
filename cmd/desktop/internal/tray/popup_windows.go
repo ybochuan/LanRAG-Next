@@ -200,7 +200,7 @@ func (p *popup) layout(theme *palette, work rect, x, y, dpi int32, m mode) bool 
 		return false
 	}
 	cls := windows.StringToUTF16Ptr("BUTTON")
-	for i, top := range []int32{8, 77, 113, 149, 200} {
+	for i, top := range menuRowTops() {
 		if p.rows[i] != 0 {
 			destroyWindow.Call(p.rows[i])
 		}
@@ -210,7 +210,7 @@ func (p *popup) layout(theme *palette, work rect, x, y, dpi int32, m mode) bool 
 		}
 		// WS_VISIBLE | WS_CHILD | WS_TABSTOP | BS_OWNERDRAW.
 		p.rows[i], _, _ = createWindow.Call(0, uintptr(unsafe.Pointer(cls)), uintptr(unsafe.Pointer(windows.StringToUTF16Ptr(label))),
-			0x5001000b, px(8), px(top), w-2*px(8), px(36), p.window, uintptr(i+1), p.class.instance, 0)
+			0x5001000b, px(menuInset), px(top), w-2*px(menuInset), px(top+menuRowHeight)-px(top), p.window, uintptr(i+1), p.class.instance, 0)
 		if p.rows[i] == 0 {
 			return false
 		}

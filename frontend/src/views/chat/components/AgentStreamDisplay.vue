@@ -3135,6 +3135,12 @@ const getSearchResultsSummary = (event: any): string => {
   if (!event || !event.tool_data) return '';
 
   const toolData = event.tool_data;
+  if (event.tool_name === 'knowledge_search') {
+    const issue = toolData.retrieval_issue;
+    if (typeof issue === 'string' && ['no_matches', 'low_relevance', 'embedding_unavailable', 'reranker_unavailable', 'embedding_and_reranker_unavailable', 'evidence_unverified', 'evidence_budget', 'project_required', 'retrieval_unavailable', 'retrieval_failed'].includes(issue)) {
+      return t('agentStream.search.retrievalIssue.' + issue);
+    }
+  }
   const count = Number(toolData.results?.length ?? toolData.count ?? 0) || 0;
   if (count === 0) return t('agentStream.search.noResults');
 
