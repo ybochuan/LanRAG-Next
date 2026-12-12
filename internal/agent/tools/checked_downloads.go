@@ -7,7 +7,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/types"
 )
 
-func attachCheckedDownloads(ctx context.Context, refs []*types.SearchResult, targets types.SearchTargets, enrich func(context.Context, string, map[string]string, []*types.SearchResult, types.SearchTargets) extensionbridge.BoundAttachmentState) map[string]extensionbridge.BoundAttachmentState {
+func attachCheckedDownloads(ctx context.Context, refs []*types.SearchResult, targets types.SearchTargets, enrich func(context.Context, string, map[string]string, []*types.SearchResult, types.SearchTargets) extensionbridge.BoundAttachmentState, skipped ...map[string]bool) map[string]extensionbridge.BoundAttachmentState {
 	groups := map[string][]*types.SearchResult{}
 	for _, r := range refs {
 		if r != nil {
@@ -19,7 +19,7 @@ func attachCheckedDownloads(ctx context.Context, refs []*types.SearchResult, tar
 	defer cancel()
 	for _, kb := range extensionbridge.OrderedAttachmentKBs(refs) {
 		rows := groups[kb]
-		if ctx.Err() != nil {
+		if ctx.Err() != nil || len(skipped) > 0 && skipped[0][kb] {
 			states[kb] = extensionbridge.BoundAttachmentsPartial
 			continue
 		}

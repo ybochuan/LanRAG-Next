@@ -29,7 +29,7 @@ type PluginIntoChatMessage struct {
 func NewPluginIntoChatMessage(
 	eventManager *EventManager, messageService interfaces.MessageService, kbService interfaces.KnowledgeBaseService, chunks interfaces.ChunkRepository, docs interfaces.KnowledgeRepository,
 ) *PluginIntoChatMessage {
-	p := NewPluginIntoChatMessageWithChecker(eventManager, messageService, kbService, extensionbridge.CheckEvidenceSlice)
+	p := NewPluginIntoChatMessageWithChecker(eventManager, messageService, kbService, extensionbridge.CheckNativeEvidenceSlice)
 	if chunks != nil && docs != nil {
 		p.relatedReader = extensionbridge.NewRelatedBodyReader(chunks, docs.GetKnowledgeByID)
 	}

@@ -118,6 +118,10 @@ func (s *HTTPServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		fail(403)
 		return
 	}
+	if r.URL.Path == "/bridge/check-evidence-slice" && q.Slice != nil {
+		vs := r.Header.Values("X-AgentRAG-Allow-Ancillary-Omission")
+		q.Slice.AllowAncillaryOmission = len(vs) == 1 && vs[0] == "1"
+	}
 	data, e := s.execute(r.Context(), r.URL.Path, q)
 	if e != nil {
 		status := 503

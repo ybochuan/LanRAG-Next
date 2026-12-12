@@ -21,6 +21,7 @@ type checkedSearchRequest struct {
 
 // CheckedKnowledge is transient, not authority to replay a response.
 type CheckedKnowledge struct {
+	omittedCardKB              map[string]bool // do not recirculate a skipped file as a download card
 	RelatedStatus              string
 	AttachmentStates           map[string]extensionbridge.BoundAttachmentState
 	Result                     *types.ToolResult
@@ -29,7 +30,7 @@ type CheckedKnowledge struct {
 }
 
 func (t *ToolRegistry) SearchCheckedKnowledge(ctx context.Context, query, question string) (*CheckedKnowledge, error) {
-	return t.searchWithCheckedRelated(ctx, query, question, extensionbridge.CheckEvidenceSlice, true)
+	return t.searchWithCheckedRelated(ctx, query, question, extensionbridge.CheckNativeEvidenceSlice, true)
 }
 
 func (t *ToolRegistry) searchCheckedKnowledge(ctx context.Context, query, question string, check sliceChecker) (*CheckedKnowledge, error) {
@@ -63,6 +64,7 @@ type sliceChecker func(context.Context, string, []extensionbridge.SourceInput, s
 // Never pass through the original mixed tool result or its metadata.
 func checkedKnowledgeResults(ctx context.Context, final []*searchResultWithMeta, query, question string, check sliceChecker, partial bool) *CheckedKnowledge {
 	type group struct {
+		names   []string
 		inputs  []extensionbridge.SourceInput
 		invalid bool
 		checked extensionbridge.EvidenceSliceResult
@@ -105,6 +107,7 @@ func checkedKnowledgeResults(ctx context.Context, final []*searchResultWithMeta,
 			continue
 		}
 		chunkOwners[r.ID] = kb
+		g.names = append(g.names, r.KnowledgeTitle, r.KnowledgeFilename)
 		for _, f := range []struct {
 			chunk, field string
 			value        any
@@ -128,14 +131,14 @@ func checkedKnowledgeResults(ctx context.Context, final []*searchResultWithMeta,
 			partial = true
 			continue
 		}
-		v, err := check(ctx, kb, g.inputs, query, question)
+		v, err := check(extensionbridge.WithNamedDocumentCheck(ctx, query, question, g.names...), kb, g.inputs, query, question)
 		if err != nil || !slices.Contains([]string{"checked_no_match", "applied", "project_required"}, v.Status) {
 			partial = true
 			continue
 		}
 		valid := true
 		for _, i := range g.inputs {
-			if v.Versions[i.DocumentID] == "" {
+			if v.Versions[i.DocumentID] == "" && !slices.Contains(v.OmittedAncillaryDocumentIDs, i.DocumentID) {
 				valid = false
 				break
 			}
@@ -150,6 +153,13 @@ func checkedKnowledgeResults(ctx context.Context, final []*searchResultWithMeta,
 		if v.Status == "project_required" {
 			projectPending = true
 			continue
+		}
+		if len(v.OmittedAncillaryDocumentIDs) > 0 {
+			partial = true
+			if out.omittedCardKB == nil {
+				out.omittedCardKB = map[string]bool{}
+			}
+			out.omittedCardKB[kb] = true
 		}
 		g.ok = true
 		if v.Status == "applied" {
@@ -166,7 +176,7 @@ func checkedKnowledgeResults(ctx context.Context, final []*searchResultWithMeta,
 	}
 	for doc := range summaryDocuments {
 		g := groups[doc.kb]
-		if g == nil || g.checked.Versions[doc.doc] == "" {
+		if g == nil || (g.checked.Versions[doc.doc] == "" && !slices.Contains(g.checked.OmittedAncillaryDocumentIDs, doc.doc)) {
 			partial = true
 			break
 		}
@@ -181,6 +191,9 @@ func checkedKnowledgeResults(ctx context.Context, final []*searchResultWithMeta,
 			continue
 		}
 		v := g.checked.Versions[r.KnowledgeID]
+		if v == "" {
+			continue
+		}
 		ref := &types.SearchResult{ID: r.ID, KnowledgeID: r.KnowledgeID, KnowledgeBaseID: r.KnowledgeBaseID, KnowledgeTitle: r.KnowledgeTitle, KnowledgeFilename: r.KnowledgeFilename, Content: r.Content, ChunkType: r.ChunkType, Score: r.Score, Metadata: map[string]string{"source_version_id": v}}
 		for _, c := range g.checked.CorrectionItems {
 			if c.DocumentID == r.KnowledgeID && c.ChunkID == r.ID && c.VersionID == v {

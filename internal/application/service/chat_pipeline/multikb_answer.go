@@ -29,6 +29,7 @@ type answerEvidence struct {
 
 	status           string
 	promptBinding    string
+	omittedCardKB    map[string]bool
 	attachmentPins   map[string]map[string]string
 	attachmentStates map[string]extensionbridge.BoundAttachmentState
 	slices           []extensionbridge.EvidenceSliceResult
@@ -60,6 +61,12 @@ func evidenceRow(r *types.SearchResult) *types.SearchResult {
 	// Embedded images and custom metadata are not independently verified here.
 	// They need not prevent use of an otherwise verifiable native text chunk.
 	base := *r
+	// A native text child can retain a parent locator after citation expansion.
+	// Drop only the locator on our copy. Rewritten bodies are still rejected,
+	// and the slice verifier must match this child's own content and revision.
+	if base.ChunkType == string(types.ChunkTypeText) {
+		base.ParentChunkID = ""
+	}
 	base.ImageInfo = ""
 	base.KnowledgeCustomMetadata = ""
 	if !plainModelSource(&base) || r.ContentRewritten || r.Content == "" || strings.Contains(r.Content, "{{") {
@@ -184,6 +191,7 @@ func (m *answerEvidence) filter(ctx context.Context, cm *types.ChatManage, check
 			invalid = true
 			continue
 		}
+		var names []string
 		var inputs []extensionbridge.SourceInput
 		var allowed []*types.SearchResult
 		seen := map[extensionbridge.SourceInput]bool{}
@@ -193,6 +201,7 @@ func (m *answerEvidence) filter(ctx context.Context, cm *types.ChatManage, check
 				continue
 			}
 			allowed = append(allowed, r)
+			names = append(names, r.KnowledgeTitle, r.KnowledgeFilename)
 			add := func(field, chunk string, value any) {
 				f := extensionbridge.SourceInput{DocumentID: r.KnowledgeID, ChunkID: chunk, Field: field, ValueHash: extensionbridge.SourceFieldHash(value)}
 				if !seen[f] {
@@ -212,7 +221,7 @@ func (m *answerEvidence) filter(ctx context.Context, cm *types.ChatManage, check
 		if len(allowed) == 0 {
 			continue
 		}
-		result, err := check(ctx, kb, inputs, correctionQuery(cm), cm.Query)
+		result, err := check(extensionbridge.WithNamedDocumentCheck(ctx, correctionQuery(cm), cm.Query, names...), kb, inputs, correctionQuery(cm), cm.Query)
 		if err != nil {
 			invalid = true
 			continue
@@ -226,7 +235,17 @@ func (m *answerEvidence) filter(ctx context.Context, cm *types.ChatManage, check
 			invalid = true
 			continue
 		}
-		if slices.ContainsFunc(allowed, func(r *types.SearchResult) bool { return result.Versions[r.KnowledgeID] == "" }) {
+		if len(result.OmittedAncillaryDocumentIDs) > 0 {
+			invalid = true
+			if m.omittedCardKB == nil {
+				m.omittedCardKB = map[string]bool{}
+			}
+			m.omittedCardKB[kb] = true
+			allowed = slices.DeleteFunc(allowed, func(r *types.SearchResult) bool {
+				return slices.Contains(result.OmittedAncillaryDocumentIDs, r.KnowledgeID)
+			})
+		}
+		if len(allowed) == 0 || slices.ContainsFunc(allowed, func(r *types.SearchResult) bool { return result.Versions[r.KnowledgeID] == "" }) {
 			invalid = true
 			continue
 		}
@@ -237,6 +256,7 @@ func (m *answerEvidence) filter(ctx context.Context, cm *types.ChatManage, check
 		}
 		m.attachmentPins[kb] = result.Versions
 		for _, r := range allowed {
+			r.Metadata = map[string]string{"source_version_id": result.Versions[r.KnowledgeID]}
 			good[r] = true
 		}
 		attachCorrectionReferences(allowed, result.CorrectionItems)
@@ -274,7 +294,7 @@ func (m *answerEvidence) attachments(ctx context.Context, cm *types.ChatManage) 
 	defer cancel()
 	for _, kb := range extensionbridge.OrderedAttachmentKBs(cm.MergeResult) {
 		rows := groups[kb]
-		if ctx.Err() != nil {
+		if ctx.Err() != nil || m.omittedCardKB[kb] {
 			m.attachmentStates[kb] = extensionbridge.BoundAttachmentsPartial
 			continue
 		}

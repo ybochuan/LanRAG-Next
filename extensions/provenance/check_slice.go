@@ -6,6 +6,7 @@ import (
 	"errors"
 	"maps"
 	"slices"
+	"sort"
 	"strings"
 	"time"
 
@@ -16,18 +17,20 @@ import (
 )
 
 type SliceRequest struct {
-	Grants   []relatedGrant  `json:"grants,omitempty"`
-	Inputs   []InputEvidence `json:"inputs"`
-	Query    string          `json:"query"`
-	Question string          `json:"question"`
+	AllowAncillaryOmission bool            `json:"-"`
+	Grants                 []relatedGrant  `json:"grants,omitempty"`
+	Inputs                 []InputEvidence `json:"inputs"`
+	Query                  string          `json:"query"`
+	Question               string          `json:"question"`
 }
 type SliceResult struct {
-	Status            string                 `json:"status"`
-	Versions          map[string]string      `json:"versions"`
-	CorrectionItems   []corrections.Identity `json:"correction_items,omitempty"`
-	CorrectionContent string                 `json:"correction_content,omitempty"`
-	AnnotationPolicy  string                 `json:"annotation_policy,omitempty"`
-	DeadlinePolicy    string                 `json:"deadline_policy,omitempty"`
+	OmittedAncillaryDocumentIDs []string               `json:"omitted_ancillary_document_ids,omitempty"`
+	Status                      string                 `json:"status"`
+	Versions                    map[string]string      `json:"versions"`
+	CorrectionItems             []corrections.Identity `json:"correction_items,omitempty"`
+	CorrectionContent           string                 `json:"correction_content,omitempty"`
+	AnnotationPolicy            string                 `json:"annotation_policy,omitempty"`
+	DeadlinePolicy              string                 `json:"deadline_policy,omitempty"`
 }
 type readOnlySliceVerifier interface {
 	VerifySliceDocument(context.Context, Scope, string, []InputEvidence) (SourceRef, error)
@@ -152,17 +155,31 @@ func (r *Runs) CheckSlice(ctx context.Context, s Scope, q SliceRequest) (SliceRe
 		return zero, ErrInvalid
 	}
 	versions := map[string]string{}
+	absent := map[string]string{}
 	var refs []SourceRef
 	for doc, fs := range byDoc {
 		ref, err := v.VerifySliceDocument(ctx, s, doc, fs)
 		if errors.Is(err, ErrUnavailable) {
 			return zero, ErrUnavailable
 		}
+		var missing *UnregisteredSliceSource
+		if q.AllowAncillaryOmission && q.Grants != nil && errors.As(err, &missing) && digest(missing.FileHashDigest) {
+			absent[doc] = missing.FileHashDigest
+			continue
+		}
 		if err != nil || ref.DocumentID != doc || !id(ref.VersionID) {
 			return zero, ErrEvidence
 		}
 		versions[doc] = ref.VersionID
 		refs = append(refs, ref)
+	}
+	var live map[string]NativeAttachmentIdentity
+	if len(absent) > 0 {
+		var err error
+		live, err = r.ancillaryMetadata(ctx, s, absent, versions)
+		if err != nil {
+			return zero, err
+		}
 	}
 	var prepared map[dependencies.SourceRef]bool
 	err := r.db.View(ctx, func(tx *sql.Tx) error {
@@ -187,6 +204,9 @@ func (r *Runs) CheckSlice(ctx context.Context, s Scope, q SliceRequest) (SliceRe
 	}
 	var pins []corrections.SlicePin
 	for pair := range chunks {
+		if versions[pair[0]] == "" {
+			continue
+		}
 		pins = append(pins, corrections.SlicePin{DocumentID: pair[0], VersionID: versions[pair[0]], ChunkID: pair[1]})
 	}
 	out := SliceResult{Versions: versions, Status: "checked_no_match"}
@@ -209,7 +229,18 @@ func (r *Runs) CheckSlice(ctx context.Context, s Scope, q SliceRequest) (SliceRe
 			}
 		}
 		now := r.now().UTC()
-		for ref := range prepared {
+		readable := maps.Clone(prepared)
+		for d := range absent {
+			child := live[d]
+			parent := live[child.ParentDocumentID]
+			if e := checkAncillaryTx(ctx, tx, s, child, parent, versions[parent.ID]); e != nil {
+				return e
+			}
+			readable[dependencies.SourceRef{KnowledgeBaseID: s.KnowledgeBaseID, DocumentID: d}] = true
+			out.OmittedAncillaryDocumentIDs = append(out.OmittedAncillaryDocumentIDs, d)
+		}
+		sort.Strings(out.OmittedAncillaryDocumentIDs)
+		for ref := range readable {
 			var from, until sql.NullString
 			// The immutable observed version was already checked above. A previous sealed
 			// copy (and its mutable provenance head) must not be a prerequisite for QA.

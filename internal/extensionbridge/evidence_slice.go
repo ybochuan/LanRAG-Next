@@ -66,23 +66,32 @@ func MultiKBEvidenceEnabled(ctx context.Context) bool {
 }
 
 type evidenceSliceRequest struct {
-	Grants   []relatedGrant `json:"grants,omitempty"`
-	Inputs   []SourceInput  `json:"inputs"`
-	Query    string         `json:"query"`
-	Question string         `json:"question"`
+	allowAncillaryOmission bool           // negotiated out of band; old Host sees the unchanged strict body
+	Grants                 []relatedGrant `json:"grants,omitempty"`
+	Inputs                 []SourceInput  `json:"inputs"`
+	Query                  string         `json:"query"`
+	Question               string         `json:"question"`
 }
 
 // EvidenceSliceResult binds only the supplied fields. It is never a model-run or copy credential.
 type EvidenceSliceResult struct {
-	Status            string                      `json:"status"`
-	Versions          map[string]string           `json:"versions"`
-	CorrectionItems   []types.CorrectionReference `json:"correction_items,omitempty"`
-	CorrectionContent string                      `json:"correction_content,omitempty"`
-	AnnotationPolicy  string                      `json:"annotation_policy,omitempty"`
-	DeadlinePolicy    string                      `json:"deadline_policy,omitempty"`
+	OmittedAncillaryDocumentIDs []string                    `json:"omitted_ancillary_document_ids,omitempty"`
+	Status                      string                      `json:"status"`
+	Versions                    map[string]string           `json:"versions"`
+	CorrectionItems             []types.CorrectionReference `json:"correction_items,omitempty"`
+	CorrectionContent           string                      `json:"correction_content,omitempty"`
+	AnnotationPolicy            string                      `json:"annotation_policy,omitempty"`
+	DeadlinePolicy              string                      `json:"deadline_policy,omitempty"`
+}
+
+func CheckNativeEvidenceSlice(ctx context.Context, kb string, inputs []SourceInput, query, question string) (EvidenceSliceResult, error) {
+	return checkEvidenceSlice(ctx, kb, inputs, query, question, true)
 }
 
 func CheckEvidenceSlice(ctx context.Context, kbID string, inputs []SourceInput, query, question string) (EvidenceSliceResult, error) {
+	return checkEvidenceSlice(ctx, kbID, inputs, query, question, false)
+}
+func checkEvidenceSlice(ctx context.Context, kbID string, inputs []SourceInput, query, question string, native bool) (EvidenceSliceResult, error) {
 	var zero EvidenceSliceResult
 	state, ok := ctx.Value(multiEvidenceKey{}).(*multiEvidence)
 	if !ok || !sourceID(kbID) || len(inputs) == 0 || len(inputs) > 256 || strings.TrimSpace(query) == "" || strings.TrimSpace(question) == "" || len(query) > 4096 || len(question) > 4096 {
@@ -131,17 +140,13 @@ func CheckEvidenceSlice(ctx context.Context, kbID string, inputs []SourceInput, 
 			return zero, ErrUnattributed
 		}
 	}
+	allow := native && g.whole && len(g.docs) == 0 && len(docs) > 1 && !asksForAttachment(query) && !asksForAttachment(question) && ctx.Value(strictNamedDocumentKey{}) != true
 	var out EvidenceSliceResult
-	if err := sourceCall(ctx, evidenceSlicePath, sourceRequest{Scope: SourceScope{g.tenant, kbID}, Slice: &evidenceSliceRequest{Inputs: inputs, Query: query, Question: question, Grants: grants}}, &out); err != nil {
+	if err := sourceCall(ctx, evidenceSlicePath, sourceRequest{Scope: SourceScope{g.tenant, kbID}, Slice: &evidenceSliceRequest{allowAncillaryOmission: allow, Inputs: inputs, Query: query, Question: question, Grants: grants}}, &out); err != nil {
 		return zero, err
 	}
-	if len(out.Versions) != len(docs) || len(out.CorrectionItems) > 6 || len(out.CorrectionContent) > 6000 || len(out.AnnotationPolicy) > 800 || len(out.DeadlinePolicy) > 800 {
+	if !out.validCoverage(docs, allow) || len(out.CorrectionItems) > 6 || len(out.CorrectionContent) > 6000 || len(out.AnnotationPolicy) > 800 || len(out.DeadlinePolicy) > 800 {
 		return zero, ErrUnattributed
-	}
-	for d := range docs {
-		if !sourceID(out.Versions[d]) {
-			return zero, ErrUnattributed
-		}
 	}
 	switch out.Status {
 	case "checked_no_match", "project_required":
@@ -157,7 +162,7 @@ func CheckEvidenceSlice(ctx context.Context, kbID string, inputs []SourceInput, 
 	}
 	seen := map[string]bool{}
 	for _, item := range out.CorrectionItems {
-		if !sourceID(item.ID) || seen[item.ID] || item.Revision < 1 || out.Versions[item.DocumentID] != item.VersionID || !chunks[[2]string{item.DocumentID, item.ChunkID}] {
+		if !sourceID(item.ID) || seen[item.ID] || item.Revision < 1 || !sourceID(item.VersionID) || out.Versions[item.DocumentID] != item.VersionID || !chunks[[2]string{item.DocumentID, item.ChunkID}] {
 			return zero, ErrUnattributed
 		}
 		seen[item.ID] = true

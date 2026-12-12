@@ -177,6 +177,9 @@ func sourceCall(ctx context.Context, path string, q sourceRequest, out any) erro
 		return ErrUnattributed
 	}
 	req.Header.Set("Authorization", "Bearer "+key)
+	if path == evidenceSlicePath && q.Slice != nil && q.Slice.allowAncillaryOmission {
+		req.Header.Set("X-AgentRAG-Allow-Ancillary-Omission", "1")
+	}
 	req.Header.Set("X-AgentRAG-Bridge-Version", "1")
 	req.Header.Set("Content-Type", "application/json")
 	response, e := sourceHTTPClient.Do(req)

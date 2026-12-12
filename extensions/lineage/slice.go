@@ -104,6 +104,9 @@ func (v *ComponentVerifier) VerifySliceDocument(ctx context.Context, s provenanc
 	var ref provenance.SourceRef
 	err := v.registry.db.View(ctx, func(tx *sql.Tx) error {
 		current, e := currentVersion(ctx, tx, s, doc)
+		if errors.Is(e, sql.ErrNoRows) {
+			return &provenance.UnregisteredSliceSource{FileHashDigest: snapshot.HeaderFields["file_hash"]}
+		}
 		if e != nil || current.RootHash != snapshot.RootHash {
 			return ErrEvidence
 		}
@@ -111,4 +114,20 @@ func (v *ComponentVerifier) VerifySliceDocument(ctx context.Context, s provenanc
 		return nil
 	})
 	return ref, err
+}
+
+// SliceAttachmentDocuments reads only requested, previously native-authorized metadata.
+func (v *ComponentVerifier) SliceAttachmentDocuments(ctx context.Context, s provenance.Scope, ids []string) ([]provenance.NativeAttachmentIdentity, error) {
+	if v == nil || v.reader == nil || !v.reader.scopes[s.KnowledgeBaseID] || v.reader.client == nil || s.TenantID != v.reader.client.TenantID() || len(ids) == 0 || len(ids) > 32 {
+		return nil, provenance.ErrEvidence
+	}
+	docs, e := v.reader.client.AttachmentDocuments(ctx, []string{s.KnowledgeBaseID}, ids)
+	if e != nil {
+		return nil, provenance.ErrUnavailable
+	}
+	out := make([]provenance.NativeAttachmentIdentity, 0, len(docs))
+	for _, d := range docs {
+		out = append(out, provenance.NativeAttachmentIdentity{ID: d.ID, KnowledgeBaseID: d.KnowledgeBaseID, FileHash: d.FileHash, ParentDocumentID: d.ParentDocumentID, ImportID: d.ImportID, ExtractedSHA256: d.ExtractedSHA256, TenantID: d.TenantID, IsAttachment: d.IsAttachment, ParseStatus: d.ParseStatus, EnableStatus: d.EnableStatus})
+	}
+	return out, nil
 }

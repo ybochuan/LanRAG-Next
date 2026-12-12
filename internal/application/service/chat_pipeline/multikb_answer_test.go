@@ -63,7 +63,7 @@ func TestMultiKBAnswerBoundary(t *testing.T) {
 			var ids []string
 			for _, r := range cm.MergeResult {
 				ids = append(ids, r.ID)
-				require.Empty(t, r.Metadata)
+				require.Equal(t, map[string]string{"source_version_id": "v-" + r.KnowledgeID}, r.Metadata)
 				require.Empty(t, r.KnowledgeDescription)
 				require.NotContains(t, r.Content, "UNCHECKED-MERGE")
 			}

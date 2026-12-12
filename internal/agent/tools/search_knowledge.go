@@ -371,7 +371,7 @@ func (t *SearchKnowledgeTool) Execute(ctx context.Context, args json.RawMessage)
 		_, omitted := t.formatWithinBudget(ctx, final, kbIDs, query, mode)
 		checkedReq.answer = checkedKnowledgeResults(ctx, final[:len(final)-omitted], query, checkedReq.question, reverse.FinalChecker(checkedReq.check), len(searchFailures) > 0 || reverse.Partial || reverse.Status == "unavailable")
 
-		checkedReq.answer.AttachmentStates = attachCheckedDownloads(ctx, checkedReq.answer.Refs, searchTargets, extensionbridge.EnrichBoundAnswerAttachments)
+		checkedReq.answer.AttachmentStates = attachCheckedDownloads(ctx, checkedReq.answer.Refs, searchTargets, extensionbridge.EnrichBoundAnswerAttachments, checkedReq.answer.omittedCardKB)
 		if checkedReq.exploreRelated {
 			t.addCheckedRelated(ctx, checkedReq.answer, searchTargets, query, checkedReq.question)
 		}
