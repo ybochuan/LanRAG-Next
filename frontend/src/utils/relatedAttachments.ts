@@ -14,16 +14,18 @@ export interface RelatedAttachment {
   mapping_status?: 'confirmed' | 'candidate' | 'unmatched' | string
   mapping_confidence?: number
   parent_title?: string
+  /** Pinned by the parent reference, never inferred from the filename. */
+  sourceVersion?: string
   kind?: 'supplement'
   index_policy?: string
 }
 
-const identity = (item: RelatedAttachment) => JSON.stringify([item.knowledge_base_id, item.knowledge_id])
-const parentKey = (item: RelatedAttachment) => JSON.stringify([item.knowledge_base_id, item.parent_document_id])
+export const attachmentKey = (item: RelatedAttachment) => JSON.stringify([parentKey(item), item.knowledge_id])
+const parentKey = (item: RelatedAttachment) => JSON.stringify([item.knowledge_base_id, item.parent_document_id, item.sourceVersion])
 
 function validItem(item: any): item is RelatedAttachment {
   return !!item && ['knowledge_id', 'knowledge_base_id', 'parent_document_id', 'file_name', 'download_url']
-    .every(key => typeof item[key] === 'string' && item[key]) &&
+    .every(key => typeof item[key] === 'string' && item[key].trim()) &&
     /^[a-zA-Z0-9_-]+$/.test(item.knowledge_id) && item.download_url === '/api/v1/knowledge/' + item.knowledge_id + '/download'
 }
 
@@ -52,15 +54,20 @@ function collect(session: any) {
     // AttachmentLinks caps each hit at 32. Child-only hits do not attest to sibling uniqueness.
     if (entries.length >= 32) incomplete = true
     const notices = new Set<string>((typed.has(row) && Array.isArray(row.supplements) ? row.supplements : [])
-      .filter(validItem).map((item: RelatedAttachment) => JSON.stringify([identity(item), item.parent_document_id])))
+      .filter(validItem).map((item: RelatedAttachment) => JSON.stringify([item.knowledge_base_id, item.parent_document_id, item.knowledge_id])))
     for (const raw of entries) {
       if (!validItem(raw)) { incomplete = true; continue }
-      parents.add(parentKey(raw))
-      if (hit === raw.parent_document_id) parentHits.add(parentKey(raw))
-      const key = identity(raw)
+      const item: RelatedAttachment = { ...raw }
+      delete item.kind
+      delete item.sourceVersion
+      const pin = row?.metadata?.source_version_id
+      if (hit === item.parent_document_id && row.knowledge_base_id === item.knowledge_base_id &&
+          typeof pin === 'string' && pin.trim()) item.sourceVersion = pin.trim()
+      parents.add(parentKey(item))
+      if (hit === raw.parent_document_id) parentHits.add(parentKey(item))
+      const key = attachmentKey(item)
       const previous = files.get(key)
-      const { kind: _untrusted, ...item } = raw
-      if (notices.has(JSON.stringify([key, item.parent_document_id]))) {
+      if (notices.has(JSON.stringify([item.knowledge_base_id, item.parent_document_id, item.knowledge_id]))) {
         files.set(key, { ...(previous || item), kind: 'supplement' })
       } else if (!previous) files.set(key, item)
       if (previous && (previous.mapping_status !== item.mapping_status || previous.attachment_sequence !== item.attachment_sequence ||
@@ -109,14 +116,20 @@ function verifiedOrdinal(item: RelatedAttachment): number | undefined {
   if (labels.length === 1 && labels[0] === Number(match[1]) && (match[2] || match[3]).trim() === item.reference_title.normalize('NFKC').trim()) return labels[0]
 }
 
-export function answerAttachmentCards(session: any, answer: string): { direct: RelatedAttachment[]; related: RelatedAttachment[] } {
+export function answerAttachmentCards(session: any, answer: string, includeBound = false): { direct: RelatedAttachment[]; related: RelatedAttachment[] } {
   const text = typeof answer === 'string' ? answer.trim() : ''
   if (!text) return { direct: [], related: [] }
   const { result, scopeCertain } = collect(session)
   // A foreign URL containing a native path, filename or label is not an answer mention.
   const links = new Set<string>()
   const prose = text.replace(/(?:[a-z][a-z\d+.-]*:\/\/|\/)[^\s)>\]，。；、）】》]+/giu, token => { links.add(token); return ' ' })
-  const direct = new Set(result.filter(item => links.has(item.download_url)))
+  const direct = new Set<RelatedAttachment>()
+  let ambiguous = false
+  for (const url of links) {
+    const matches = result.filter(item => item.download_url === url)
+    if (matches.length === 1) direct.add(matches[0])
+    else if (matches.length > 1) ambiguous = true
+  }
   const names = new Map<string, RelatedAttachment[]>()
   for (const item of result) {
     for (const name of mentionedNames(item, prose)) {
@@ -125,7 +138,6 @@ export function answerAttachmentCards(session: any, answer: string): { direct: R
       else names.set(name, [item])
     }
   }
-  let ambiguous = false
   for (const matches of names.values()) {
     if (matches.length === 1) direct.add(matches[0])
     else ambiguous = true
@@ -137,7 +149,9 @@ export function answerAttachmentCards(session: any, answer: string): { direct: R
     if (scopeCertain && !ordinals.includes(undefined) && index >= 0 && ordinals.lastIndexOf(n) === index) direct.add(candidates[index])
     else ambiguous = true
   }
-  return { direct: result.filter(item => direct.has(item)), related: ambiguous ? result.filter(item => !direct.has(item)) : [] }
+  const related = result.filter(item => !direct.has(item) && (ambiguous ||
+    (includeBound && direct.size > 0 && (item.mapping_status === 'confirmed' || item.mapping_status === 'manual'))))
+  return { direct: result.filter(item => direct.has(item)), related }
 }
 
 export function answerAttachments(session: any, answer: string): RelatedAttachment[] {

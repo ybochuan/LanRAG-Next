@@ -128,3 +128,15 @@ test('ambiguous literal filename is not a definite citation; trusted explicit li
   assert.equal(selection(rows, numbered.file_name).related.length, 2)
   assert.deepEqual(selection(rows, numbered.download_url).direct, [numbered])
 })
+
+test('card identity includes the parent and its pinned source version, never title years', () => {
+  const hit = (v: string) => ({ knowledge_id: 'parent', knowledge_base_id: 'kb-a',
+    metadata: { source_version_id: v, related_attachments: JSON.stringify([{ ...numbered, parent_title: 'Policy 2024' }]) } })
+  const session = { knowledge_references: [hit('v1'), hit('v1'), hit('v2')], agentEventStream: [{ tool_data: { results: [hit('v2')] } }] }
+  assert.deepEqual(relatedAttachments(session).map(file => file.sourceVersion), ['v1', 'v2'])
+  assert.equal(answerAttachmentCards(session, answer).direct.length, 0)
+  assert.equal(relatedAttachments({ knowledge_references: [parentHit(numbered), parentHit({ ...numbered, parent_document_id: 'p2' })] }).length, 2)
+  assert.equal(answerAttachmentCards(session, numbered.download_url).related.length, 2)
+  const wrong = { ...hit('v1'), knowledge_id: 'child' }
+  assert.equal(relatedAttachments({ knowledge_references: [wrong] })[0].sourceVersion, undefined)
+})
