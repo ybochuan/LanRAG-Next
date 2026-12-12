@@ -188,6 +188,9 @@ func sourceCall(ctx context.Context, path string, q sourceRequest, out any) erro
 	if path == evidenceSlicePath && q.Slice != nil && q.Slice.allowAncillaryOmission {
 		req.Header.Set("X-AgentRAG-Allow-Ancillary-Omission", "1")
 	}
+	if path == evidenceSlicePath && q.Slice != nil && q.Slice.currentEvidence {
+		req.Header.Set("X-LanRAG-Current-Evidence", "1")
+	}
 	req.Header.Set("X-AgentRAG-Bridge-Version", "1")
 	req.Header.Set("Content-Type", "application/json")
 	response, e := sourceHTTPClient.Do(req)
@@ -310,6 +313,10 @@ func BeginSourceRunForTargets(ctx context.Context, userID, sessionID, attemptID 
 	if i.AuthorizationKind == "knowledge_base" {
 		i.AuthorizedDocumentIDs = nil
 	}
+	// The single-run ledger still owns fixed-version feedback/download proof.
+	// A read-only current grant can be used independently if the legacy ledger fails.
+	ctx = withMultiKBEvidence(ctx, userID, sessionID, attemptID, targets)
+	ctx.Value(multiEvidenceKey{}).(*multiEvidence).singleOnly = true
 	ctx, err := BeginSourceRun(ctx, i)
 	if err == nil && len(targets) == 1 && i.AuthorizationKind == "documents" &&
 		len(targets[0].KnowledgeIDs) == 1 && len(targets[0].TagIDs) == 0 && len(targets[0].ScopeTagIDs) == 0 {

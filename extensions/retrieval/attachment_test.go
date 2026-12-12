@@ -96,7 +96,7 @@ func TestAttachmentLinksApplySemanticOrderAndHashBoundary(t *testing.T) {
 	}
 }
 func TestAttachmentParentStateControlsRetrievalAndDownloadLinks(t *testing.T) {
-	for _, state := range []string{"active", "stale", "archived", "missing", "expired-before-sweep"} {
+	for _, state := range []string{"active", "stale", "archived", "missing", "expired-before-sweep", "deleted"} {
 		t.Run(state, func(t *testing.T) {
 			ctx := context.Background()
 			db, e := store.Open(ctx, filepath.Join(t.TempDir(), "ext.db"))
@@ -108,11 +108,19 @@ func TestAttachmentParentStateControlsRetrievalAndDownloadLinks(t *testing.T) {
 				if item.state == "missing" {
 					continue
 				}
-				if item.state == "expired-before-sweep" {
+				if item.state == "expired-before-sweep" || item.state == "deleted" {
 					item.state = "active"
 				}
 				_, e = lifecycle.NewStore(db).Append(ctx, lifecycle.Event{EventID: item.id, TenantID: 7, KnowledgeBaseID: "kb-a", DocumentID: item.id, ToState: lifecycle.State(item.state), Reason: "test", OccurredAt: time.Now()})
 				if e != nil {
+					t.Fatal(e)
+				}
+			}
+			if state == "deleted" {
+				if e := db.Write(ctx, func(tx *sql.Tx) error {
+					_, err := tx.Exec(`INSERT INTO ext_document_availability VALUES('7','kb-a','parent','deleted','2026-12-12T12:00:00Z','synthetic')`)
+					return err
+				}); e != nil {
 					t.Fatal(e)
 				}
 			}

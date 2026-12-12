@@ -131,6 +131,26 @@ func TestReadOnlySliceRequiresCurrentNativeFieldsAndMakesNoLedgerEntries(t *test
 	}); err != nil {
 		t.Fatal(err)
 	}
+	currentMode := func(want string) {
+		t.Helper()
+		body, _ := json.Marshal(map[string]any{"request_id": "current", "scope": fixtureScope, "slice": map[string]any{
+			"query": "effective rule", "question": "effective rule", "inputs": []provenance.InputEvidence{evidence}, "grants": []any{map[string]any{"kb": "kb", "whole": true}},
+		}})
+		r := httptest.NewRequest("POST", "/bridge/check-evidence-slice", bytes.NewReader(body))
+		r.Header.Set("Authorization", "Bearer "+gate)
+		r.Header.Set("X-AgentRAG-Bridge-Version", "1")
+		r.Header.Set("X-LanRAG-Current-Evidence", "1")
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+		var out struct {
+			Data provenance.SliceResult `json:"data"`
+		}
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &out) != nil || !out.Data.CurrentEvidence || out.Data.Status != want || out.Data.Versions["doc"] != ver.ID ||
+			(want == "applied") != (len(out.Data.CorrectionItems) == 1) {
+			t.Fatalf("wrong current-mode correction status %d: %s", w.Code, w.Body.String())
+		}
+	}
+	currentMode("applied")
 	applied := call(200, gate, fixtureScope, evidence)
 	if applied.Status != "applied" || len(applied.CorrectionItems) != 1 || applied.CorrectionItems[0].VersionID != ver.ID || !strings.Contains(applied.CorrectionContent, "Five working days") {
 		t.Fatalf("lost reviewed correction: %+v", applied)
@@ -141,6 +161,7 @@ func TestReadOnlySliceRequiresCurrentNativeFieldsAndMakesNoLedgerEntries(t *test
 	}); err != nil {
 		t.Fatal(err)
 	}
+	currentMode("project_required")
 	if missing := call(200, gate, fixtureScope, evidence); missing.Status != "project_required" || len(missing.CorrectionItems) != 0 {
 		t.Fatalf("missing project conflated with no match: %+v", missing)
 	}

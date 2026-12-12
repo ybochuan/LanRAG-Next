@@ -54,6 +54,7 @@ func filterGovernedDocuments(ctx context.Context, tenant uint64, kb string, rows
 }
 
 func filterGovernedSearchResults(ctx context.Context, targets types.SearchTargets, ks interfaces.KnowledgeService, rows []*searchResultWithMeta) ([]*searchResultWithMeta, error) {
+	checked, _ := ctx.Value(checkedSearchKey{}).(*checkedSearchRequest)
 	kept := make([]*searchResultWithMeta, 0, len(rows))
 	for _, kb := range targets.GetAllKnowledgeBaseIDs() {
 		ids := []string{}
@@ -62,19 +63,31 @@ func filterGovernedSearchResults(ctx context.Context, targets types.SearchTarget
 				ids = append(ids, r.KnowledgeID)
 			}
 		}
+		if len(ids) == 0 {
+			continue
+		}
 		tenant := targets.GetTenantIDForKB(kb)
 		if tenant == 0 {
 			tenant, _ = types.TenantIDFromContext(ctx)
 		}
 		allowed, err := governedDocuments(ctx, tenant, kb, ids)
 		if err != nil {
-			return nil, err
+			if checked == nil || ctx.Err() != nil {
+				return nil, err
+			}
+			// Fail closed for this library before reranking, not for unrelated hits.
+			checked.partialScope = true
+			continue
 		}
 		for _, r := range rows {
 			if r != nil && r.SearchResult != nil && r.KnowledgeBaseID == kb && allowed[r.KnowledgeID] {
 				nativeAllowed, nativeErr := searchTargetsAllowKnowledgeID(ctx, targets, r.KnowledgeID, kb, ks)
 				if nativeErr != nil {
-					return nil, nativeErr
+					if checked == nil || ctx.Err() != nil {
+						return nil, nativeErr
+					}
+					checked.partialScope = true
+					continue
 				}
 				if nativeAllowed {
 					kept = append(kept, r)

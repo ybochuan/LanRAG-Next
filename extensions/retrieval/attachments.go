@@ -77,11 +77,11 @@ func publicationChannelReadable(channel, released string) bool {
 func attachmentParentActive(ctx context.Context, tx *sql.Tx, tenant uint64, parent weknora.AttachmentDocument, now time.Time) (bool, error) {
 	var state, publishedChannel string
 	var from, until sql.NullString
-	e := tx.QueryRowContext(ctx, `SELECT CASE WHEN `+store.LifecycleReadableSQL+` AND NOT `+store.PublicationTargetPendingSQL+` THEN c.state ELSE '' END,
+	e := tx.QueryRowContext(ctx, `SELECT CASE WHEN `+store.CurrentQASourceSQL+` THEN c.state ELSE '' END,
 	COALESCE(`+store.PublishedPublicationChannelSQL+`,''),a.effective_from,a.effective_until FROM ext_lifecycle_current c `+store.LifecycleEventJoinSQL+store.LifecycleAnnotationJoinSQL+`
 	WHERE c.tenant_id=? AND c.knowledge_base_id=? AND c.document_id=?
 	AND NOT EXISTS (SELECT 1 FROM ext_attachment_delete_intents d WHERE d.tenant_id=c.tenant_id
-	AND d.knowledge_base_id=c.knowledge_base_id AND d.document_id=c.document_id)`, fmt.Sprint(tenant), parent.KnowledgeBaseID, parent.ID).Scan(&state, &publishedChannel, &from, &until)
+	AND d.knowledge_base_id=c.knowledge_base_id AND d.document_id=c.document_id)`, now.UnixMilli(), fmt.Sprint(tenant), parent.KnowledgeBaseID, parent.ID).Scan(&state, &publishedChannel, &from, &until)
 	effective, _ := store.EffectiveAt(now, from, until)
 	if errors.Is(e, sql.ErrNoRows) {
 		return false, nil

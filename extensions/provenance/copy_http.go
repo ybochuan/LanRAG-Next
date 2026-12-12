@@ -119,6 +119,8 @@ func (s *HTTPServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.URL.Path == "/bridge/check-evidence-slice" && q.Slice != nil {
+		current := r.Header.Values("X-LanRAG-Current-Evidence")
+		q.Slice.CurrentEvidence = len(current) == 1 && current[0] == "1"
 		vs := r.Header.Values("X-AgentRAG-Allow-Ancillary-Omission")
 		ls := r.Header.Values("X-AgentRAG-Parent-Checklist")
 		q.Slice.ParentChecklist = len(ls) == 1 && ls[0] == "1" && len(vs) == 0
@@ -160,11 +162,12 @@ func (s *HTTPServer) execute(ctx context.Context, path string, q HTTPRequest) (a
 		if q.Slice == nil {
 			return nil, ErrInvalid
 		}
-		if s.correctionKBs != nil && !slices.Contains(s.correctionKBs, q.Scope.KnowledgeBaseID) {
+		slice := *q.Slice
+		slice.correctionsOff = s.correctionKBs != nil && !slices.Contains(s.correctionKBs, q.Scope.KnowledgeBaseID)
+		if slice.correctionsOff && !slice.CurrentEvidence {
 			return nil, ErrEvidence
 		}
-		slice := *q.Slice
-		grants, err := s.sliceGrants(q.Scope, slice.Grants)
+		grants, err := s.filteredSliceGrants(q.Scope, slice.Grants, slice.CurrentEvidence)
 		if err != nil {
 			return nil, err
 		}

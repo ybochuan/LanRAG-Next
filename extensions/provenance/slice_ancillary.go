@@ -13,7 +13,10 @@ import (
 
 // UnregisteredSliceSource is returned only after a native snapshot and all requested
 // fields matched, but there was no observed head. It does not authorize any content.
-type UnregisteredSliceSource struct{ FileHashDigest string }
+type UnregisteredSliceSource struct {
+	FileHashDigest, ChannelDigest, TitleDigest string
+	ReadyText, PlainUpload                     bool
+}
 
 func (*UnregisteredSliceSource) Error() string { return "native source has no observed version" }
 func (*UnregisteredSliceSource) Unwrap() error { return ErrEvidence }
@@ -23,7 +26,7 @@ type NativeAttachmentIdentity struct {
 	ID, KnowledgeBaseID, FileHash, ParentDocumentID, ImportID, ExtractedSHA256 string
 	TenantID                                                                   uint64
 	IsAttachment                                                               bool
-	ParseStatus, EnableStatus                                                  string
+	ParseStatus, EnableStatus, Channel, Title                                  string
 }
 
 type sliceAttachmentReader interface {

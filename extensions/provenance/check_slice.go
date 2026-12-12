@@ -17,6 +17,8 @@ import (
 )
 
 type SliceRequest struct {
+	CurrentEvidence        bool `json:"-"`
+	correctionsOff         bool
 	ParentChecklist        bool            `json:"-"`
 	AllowAncillaryOmission bool            `json:"-"`
 	Grants                 []relatedGrant  `json:"grants,omitempty"`
@@ -25,6 +27,9 @@ type SliceRequest struct {
 	Question               string          `json:"question"`
 }
 type SliceResult struct {
+	CurrentEvidence             bool                   `json:"current_evidence,omitempty"`
+	CurrentDocumentIDs          []string               `json:"current_document_ids,omitempty"`
+	UnavailableDocumentIDs      []string               `json:"unavailable_document_ids,omitempty"`
 	OmittedAncillaryDocumentIDs []string               `json:"omitted_ancillary_document_ids,omitempty"`
 	Status                      string                 `json:"status"`
 	Versions                    map[string]string      `json:"versions"`
@@ -40,6 +45,10 @@ type readOnlySliceVerifier interface {
 // Only the QA service-to-service contract carries native search-target grants.
 // The copy ledger and its stored manifests remain single-library contracts.
 func (s *HTTPServer) sliceGrants(scope Scope, input []relatedGrant) ([]relatedGrant, error) {
+	return s.filteredSliceGrants(scope, input, false)
+}
+
+func (s *HTTPServer) filteredSliceGrants(scope Scope, input []relatedGrant, current bool) ([]relatedGrant, error) {
 	if input == nil {
 		return nil, nil
 	} // older clients can verify only their own KB
@@ -63,7 +72,7 @@ func (s *HTTPServer) sliceGrants(scope Scope, input []relatedGrant) ([]relatedGr
 				return nil, ErrInvalid
 			}
 		}
-		if s.scopes[Scope{scope.TenantID, g.KB}] && (s.correctionKBs == nil || slices.Contains(s.correctionKBs, g.KB)) {
+		if s.scopes[Scope{scope.TenantID, g.KB}] && (current || s.correctionKBs == nil || slices.Contains(s.correctionKBs, g.KB)) {
 			out = append(out, g)
 		}
 	}
@@ -154,6 +163,12 @@ func (r *Runs) CheckSlice(ctx context.Context, s Scope, q SliceRequest) (SliceRe
 	}
 	if len(byDoc) > 32 || len(chunks) > 64 || len(docsWithContent) != len(byDoc) {
 		return zero, ErrInvalid
+	}
+	if q.CurrentEvidence {
+		if len(q.Grants) == 0 {
+			return zero, ErrEvidence
+		}
+		return r.checkCurrentSlice(ctx, s, q, v, byDoc, chunks)
 	}
 	// A checklist excludes native unversioned child bodies before pinning.
 	// This grants neither a download nor permission to use any child field.
@@ -295,40 +310,46 @@ func (r *Runs) CheckSlice(ctx context.Context, s Scope, q SliceRequest) (SliceRe
 		}
 		sort.Strings(out.OmittedAncillaryDocumentIDs)
 		for ref := range readable {
-			var from, until sql.NullString
-			// The immutable observed version was already checked above. A previous sealed
-			// copy (and its mutable provenance head) must not be a prerequisite for QA.
-			err := tx.QueryRowContext(ctx, `SELECT a.effective_from,a.effective_until FROM ext_lifecycle_current c `+store.LifecycleEventJoinSQL+store.LifecycleAnnotationJoinSQL+
-				` WHERE c.tenant_id=? AND c.knowledge_base_id=? AND c.document_id=? AND c.state='active' AND `+store.LifecycleReadableSQL+` AND NOT `+store.PublicationTargetPendingSQL+
-				` AND NOT `+store.FamilyReplacementDueSQL+` AND NOT EXISTS(SELECT 1 FROM ext_document_availability av WHERE (av.tenant_id,av.knowledge_base_id,av.document_id)=(c.tenant_id,c.knowledge_base_id,c.document_id) AND av.status<>'active')`, args(Scope{s.TenantID, ref.KnowledgeBaseID}, ref.DocumentID, now.UnixMilli())...).Scan(&from, &until)
-			effective, e := store.EffectiveAt(now, from, until)
-			if err != nil || e != nil || !effective {
+			if !sliceActiveTx(ctx, tx, Scope{s.TenantID, ref.KnowledgeBaseID}, ref.DocumentID, now) {
 				return ErrEvidence
 			}
 		}
-		matches, need, e := corrections.SliceEvidenceTx(ctx, tx, corrections.Scope{TenantID: s.TenantID, KnowledgeBaseID: s.KnowledgeBaseID}, now, pins, q.Query, q.Question)
-		if e != nil {
-			return e
-		}
-		sel, complete := guidance.SliceCorrectionSelection(matches, need)
-		if !complete {
-			return ErrEvidence
-		}
-		if len(sel.CorrectionItems) > 0 {
-			out.Status = "applied"
-			out.CorrectionContent = sel.CorrectionContent
-			out.CorrectionItems = sel.CorrectionItems
-			out.AnnotationPolicy = sel.AnnotationPolicy
-		} else {
-			out.DeadlinePolicy = deadlineEvidencePolicy
-			if need {
-				out.Status = "project_required"
-			}
-		}
-		return nil
+		return sliceCorrectionsTx(ctx, tx, s, q, now, pins, &out)
 	})
 	if err != nil {
 		return zero, err
 	}
 	return out, nil
+}
+
+// Current text and fixed snapshots share the exact same lifecycle gate.
+func sliceActiveTx(ctx context.Context, tx *sql.Tx, s Scope, doc string, now time.Time) bool {
+	var from, until sql.NullString
+	err := tx.QueryRowContext(ctx, `SELECT a.effective_from,a.effective_until FROM ext_lifecycle_current c `+store.LifecycleEventJoinSQL+store.LifecycleAnnotationJoinSQL+
+		` WHERE c.tenant_id=? AND c.knowledge_base_id=? AND c.document_id=? AND c.state='active' AND `+store.CurrentQASourceSQL, args(s, doc, now.UnixMilli())...).Scan(&from, &until)
+	effective, e := store.EffectiveAt(now, from, until)
+	return err == nil && e == nil && effective
+}
+
+func sliceCorrectionsTx(ctx context.Context, tx *sql.Tx, s Scope, q SliceRequest, now time.Time, pins []corrections.SlicePin, out *SliceResult) error {
+	matches, need, e := corrections.SliceEvidenceTx(ctx, tx, corrections.Scope{TenantID: s.TenantID, KnowledgeBaseID: s.KnowledgeBaseID}, now, pins, q.Query, q.Question)
+	if e != nil {
+		return e
+	}
+	sel, complete := guidance.SliceCorrectionSelection(matches, need)
+	if !complete {
+		return ErrEvidence
+	}
+	if len(sel.CorrectionItems) > 0 {
+		out.Status = "applied"
+		out.CorrectionContent = sel.CorrectionContent
+		out.CorrectionItems = sel.CorrectionItems
+		out.AnnotationPolicy = sel.AnnotationPolicy
+	} else {
+		out.DeadlinePolicy = deadlineEvidencePolicy
+		if need {
+			out.Status = "project_required"
+		}
+	}
+	return nil
 }

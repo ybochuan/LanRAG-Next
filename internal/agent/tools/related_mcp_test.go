@@ -20,6 +20,10 @@ func TestRelatedMCPTrustRequiresLocalServiceAndExactTool(t *testing.T) {
 	if !trustedRelatedTool(tool) {
 		t.Fatal("trusted local archive tool refused")
 	}
+	result, err := tool.Execute(WithCurrentKnowledgeOnly(t.Context()), json.RawMessage(`{"query":"old"}`))
+	if err == nil || result == nil || result.Success {
+		t.Fatal("ordinary QA allowed archival fallback")
+	}
 	tool.mcpTool.Name = "unknown"
 	if trustedRelatedTool(tool) {
 		t.Fatal("unknown tool trusted")

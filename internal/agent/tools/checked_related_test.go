@@ -52,3 +52,16 @@ func TestAgentRelatedConditionalMetadataIsNotAToolResult(t *testing.T) {
 		}
 	}
 }
+
+func TestAgentProjectSupplementBlocksOnlyItsFixedAnchor(t *testing.T) {
+	parent := checkedRow("A", "p", "pc", "GATED_PARENT").SearchResult
+	parent.Metadata = map[string]string{"source_version_id": "v1"}
+	other := checkedRow("A", "current", "cc", "INDEPENDENT").SearchResult
+	other.Metadata = map[string]string{"source_evidence_kind": "native_current"}
+	a := extensionbridge.RelatedAnchor{KnowledgeBaseID: "A", DocumentID: "p", VersionID: "v1"}
+	r := &CheckedKnowledge{Status: "checked_no_match", Refs: []*types.SearchResult{parent, other}, FeedbackSources: []types.FeedbackCitationAnchor{{KnowledgeBaseID: "A", DocumentID: "p", VersionID: "v1", ChunkID: "pc"}}, Result: &types.ToolResult{Success: true, Output: "GATED_PARENT", Data: map[string]any{"results": []map[string]any{{"chunk_id": "pc", "content": parent.Content}, {"chunk_id": "cc", "content": other.Content}}}}}
+	applyCheckedRelated(r, extensionbridge.RelatedExpansion{Status: "partial", ProjectRequired: true, ProjectAnchors: []extensionbridge.RelatedAnchor{a}})
+	if len(r.Refs) != 1 || r.Refs[0] != other || r.Status != "partial_sources" || len(r.FeedbackSources) != 0 || strings.Contains(r.Result.Output, "GATED_PARENT") || !strings.Contains(r.Result.Output, "INDEPENDENT") || r.Result.Data["count"] != 1 || !strings.Contains(r.Policy, "project") {
+		t.Fatalf("independent source lost or project-only source escaped: %+v", r)
+	}
+}

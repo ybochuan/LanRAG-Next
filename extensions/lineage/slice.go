@@ -35,6 +35,7 @@ func (v *ComponentVerifier) VerifySliceDocument(ctx context.Context, s provenanc
 			chunks[f.ChunkID] = true
 		}
 	}
+	readyText := len(chunks) > 0
 	var snapshot Snapshot
 	if len(chunks) == 0 {
 		if len(fields) > 0 {
@@ -80,6 +81,9 @@ func (v *ComponentVerifier) VerifySliceDocument(ctx context.Context, s provenanc
 			if fs["is_enabled"] != sha([]byte("true")) || fs["index_status"] != sha([]byte(`""`)) && fs["index_status"] != sha([]byte(`"ready"`)) || len(fs) != len(chunkFieldNames) || leaves[id] != headerDigest(fs) {
 				return no, ErrEvidence
 			}
+			if fs["index_status"] != sha([]byte(`"ready"`)) || fs["chunk_type"] != sha([]byte(`"text"`)) {
+				readyText = false
+			}
 			for _, field := range chunkFieldNames {
 				if !validHash(fs[field]) {
 					return no, ErrEvidence
@@ -105,7 +109,12 @@ func (v *ComponentVerifier) VerifySliceDocument(ctx context.Context, s provenanc
 	err := v.registry.db.View(ctx, func(tx *sql.Tx) error {
 		current, e := currentVersion(ctx, tx, s, doc)
 		if errors.Is(e, sql.ErrNoRows) {
-			return &provenance.UnregisteredSliceSource{FileHashDigest: snapshot.HeaderFields["file_hash"]}
+			// Missing JOIN rows may also mean broken lineage. Pass verified native
+			// facts only; the final Host transaction distinguishes those cases.
+			h := snapshot.HeaderFields
+			empty := h["metadata"] == sha([]byte("null")) || h["metadata"] == sha([]byte(`""`)) || h["metadata"] == sha([]byte(`"e30="`))
+			return &provenance.UnregisteredSliceSource{FileHashDigest: h["file_hash"], ChannelDigest: h["channel"], TitleDigest: h["title"], ReadyText: readyText,
+				PlainUpload: empty && (h["channel"] == sha([]byte(`"web"`)) || h["channel"] == sha([]byte(`""`)))}
 		}
 		if e != nil || current.RootHash != snapshot.RootHash {
 			return ErrEvidence
@@ -127,7 +136,7 @@ func (v *ComponentVerifier) SliceAttachmentDocuments(ctx context.Context, s prov
 	}
 	out := make([]provenance.NativeAttachmentIdentity, 0, len(docs))
 	for _, d := range docs {
-		out = append(out, provenance.NativeAttachmentIdentity{ID: d.ID, KnowledgeBaseID: d.KnowledgeBaseID, FileHash: d.FileHash, ParentDocumentID: d.ParentDocumentID, ImportID: d.ImportID, ExtractedSHA256: d.ExtractedSHA256, TenantID: d.TenantID, IsAttachment: d.IsAttachment, ParseStatus: d.ParseStatus, EnableStatus: d.EnableStatus})
+		out = append(out, provenance.NativeAttachmentIdentity{ID: d.ID, KnowledgeBaseID: d.KnowledgeBaseID, Channel: d.Channel, Title: d.Title, FileHash: d.FileHash, ParentDocumentID: d.ParentDocumentID, ImportID: d.ImportID, ExtractedSHA256: d.ExtractedSHA256, TenantID: d.TenantID, IsAttachment: d.IsAttachment, ParseStatus: d.ParseStatus, EnableStatus: d.EnableStatus})
 	}
 	return out, nil
 }

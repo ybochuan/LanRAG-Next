@@ -63,9 +63,6 @@ func (e *AgentEngine) streamLLMToEventBus(
 
 	// Model-context encoding owns codec ordering and temporary-handle lifecycle.
 	messages = e.modelContext.EncodeMessages(messages)
-	reportModelContextLeaks(ctx, "Agent", e.modelContext, messages)
-	prefixFingerprint := chat.PromptPrefixFingerprint(messages, opts)
-	llmCtx = types.WithLLMCallMetadata(llmCtx, "agent_round", prefixFingerprint)
 	inputs, complete := e.modelSourceInputs(messages)
 	outputs := e.searchOutputs.consumed(llmCtx, messages)
 	if ctx.Value(currentKnowledgeEvidenceKey{}) == true && len(outputs) == 0 {
@@ -78,9 +75,28 @@ func (e *AgentEngine) streamLLMToEventBus(
 	var sourceCall *extensionbridge.SourceCall
 	var sourceErr error
 	checkedTurn, _ := ctx.Value(checkedTurnKey{}).(*checkedAnswerTurn)
+	var current *agenttools.CheckedKnowledge
 	if checkedTurn != nil {
-		if ctx.Value(finalSynthesisKey{}) != true || checkedTurn.messagesHash == "" || checkedTurn.messagesHash != extensionbridge.SourceFieldHash(messages) {
+		checks := e.searchOutputs.current(checkedTurn, messages)
+		if len(checks) == 0 {
 			return nil, errNoCurrentKnowledgeEvidence
+		}
+		messages, current = e.currentGuidance(messages, checks)
+		messages = e.modelContext.EncodeMessages(messages)
+		if len(e.searchOutputs.current(checkedTurn, messages)) != len(checks) {
+			return nil, errNoCurrentKnowledgeEvidence
+		}
+		// A selected document keeps its original ledger-based final proof.
+		// Mixed or unpinned current material must never acquire a copy seal.
+		if _, tracked := extensionbridge.SourceRunFromContext(llmCtx); tracked {
+			attributed := complete && len(outputs) == len(checks)
+			for _, r := range current.Refs {
+				if r.Metadata["source_version_id"] == "" {
+					attributed = false
+					break
+				}
+			}
+			llmCtx, sourceCall, sourceErr = extensionbridge.BeginSourceCall(llmCtx, "model", struct{ Messages, Options any }{messages, opts}, inputs, attributed)
 		}
 	} else {
 		llmCtx, messages, sourceCall, sourceErr = extensionbridge.BeginGuidedSourceCall(llmCtx, messages, opts, inputs, complete)
@@ -88,10 +104,16 @@ func (e *AgentEngine) streamLLMToEventBus(
 	if sourceErr != nil {
 		return nil, sourceErr
 	}
+	reportModelContextLeaks(ctx, "Agent", e.modelContext, messages)
+	llmCtx = types.WithLLMCallMetadata(llmCtx, "agent_round", chat.PromptPrefixFingerprint(messages, opts))
 	var selectedRefs []*types.SearchResult
 	var selectedFeedback []types.FeedbackCitationAnchor
-	if checkedTurn == nil && complete && len(outputs) > 0 && extensionbridge.SelectedDocumentFeedbackEnabled(llmCtx) {
-		selectedRefs = e.searchOutputs.references(outputs, sourceCall.CorrectionItems())
+	if complete && len(outputs) > 0 && extensionbridge.SelectedDocumentFeedbackEnabled(llmCtx) {
+		if current != nil {
+			selectedRefs = current.Refs
+		} else {
+			selectedRefs = e.searchOutputs.references(outputs, sourceCall.CorrectionItems())
+		}
 		selectedFeedback = extensionbridge.BindSelectedDocumentFeedback(llmCtx, e.modelContext, messages, selectedRefs, true, sourceCall)
 	}
 	sourceSucceeded := false
@@ -292,10 +314,14 @@ func (e *AgentEngine) streamLLMToEventBus(
 	sourceSucceeded = result.FinishReason != "" && ctx.Err() == nil
 	if checkedTurn != nil {
 		if result.FinishReason == "stop" && ctx.Err() == nil {
-			result.FeedbackCitationSources = e.modelContext.ConsumedFeedbackSources(checkedTurn.checked.FeedbackSources, messages, true)
+			if !extensionbridge.MultiKBEvidenceEnabled(llmCtx) {
+				result.FeedbackCitationSources = selectedFeedback
+			} else {
+				result.FeedbackCitationSources = e.modelContext.ConsumedFeedbackSources(current.FeedbackSources, messages, true)
+			}
 		}
-		result.CorrectionCheck = checkedTurn.checked.Status
-		result.SearchReferences = checkedTurn.checked.Refs
+		result.CorrectionCheck = current.Status
+		result.SearchReferences = current.Refs
 		return result, nil
 	}
 	result.CorrectionCheck = sourceCall.CorrectionCheck()
@@ -756,6 +782,10 @@ func (e *AgentEngine) callLLMWithRetry(
 		}
 	}
 	if errors.Is(err, errNoCurrentKnowledgeEvidence) {
+		if ctx.Value(checkedTurnKey{}) != nil {
+			e.finishGlobalKnowledgeEmpty(ctx, state, sessionID, true)
+			return nil, nil
+		}
 		e.finishWithoutKnowledgeEvidence(ctx, state, sessionID)
 		return nil, nil
 	}

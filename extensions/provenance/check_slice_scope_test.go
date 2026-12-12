@@ -49,6 +49,11 @@ func (x *scopedSliceStub) VerifyCurrentTx(ctx context.Context, tx *sql.Tx, s Sco
 	return nil
 }
 func TestQASliceFollowsDependencyInItsOwnAuthorizedKB(t *testing.T) {
+	t.Run("legacy", func(t *testing.T) { testScopedQA(t, false) })
+	t.Run("current", func(t *testing.T) { testScopedQA(t, true) })
+}
+
+func testScopedQA(t *testing.T, current bool) {
 	for _, tc := range []struct {
 		name, parentKB      string
 		grants              []relatedGrant
@@ -114,9 +119,9 @@ func TestQASliceFollowsDependencyInItsOwnAuthorizedKB(t *testing.T) {
 					}
 				}
 			}
-			out, e := r.CheckSlice(ctx, s, SliceRequest{Inputs: []InputEvidence{{DocumentID: "child", ChunkID: "leaf", Field: "content", ValueHash: strings.Repeat("a", 64)}}, Query: "invoices reimbursement", Question: "invoices reimbursement", Grants: tc.grants})
-			if tc.ok {
-				if e != nil || len(out.Versions) != 1 || out.Versions["child"] != "child-v" || out.Versions["parent"] != "" || len(x.remoteScopes) != 1 {
+			out, e := r.CheckSlice(ctx, s, SliceRequest{CurrentEvidence: current, Inputs: []InputEvidence{{DocumentID: "child", ChunkID: "leaf", Field: "content", ValueHash: strings.Repeat("a", 64)}}, Query: "invoices reimbursement", Question: "invoices reimbursement", Grants: tc.grants})
+			if tc.ok && (!current || tc.grants != nil) {
+				if e != nil || current != out.CurrentEvidence || len(out.Versions) != 1 || out.Versions["child"] != "child-v" || out.Versions["parent"] != "" || len(x.remoteScopes) != 1 {
 					t.Fatalf("owning KB or content-only response: %+v %v, reads %v", out, e, x.remoteScopes)
 				}
 			} else if !errors.Is(e, ErrEvidence) || len(out.Versions) > 0 {

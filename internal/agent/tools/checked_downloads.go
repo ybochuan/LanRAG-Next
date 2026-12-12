@@ -9,15 +9,17 @@ import (
 
 func attachCheckedDownloads(ctx context.Context, refs []*types.SearchResult, targets types.SearchTargets, enrich func(context.Context, string, map[string]string, []*types.SearchResult, types.SearchTargets) extensionbridge.BoundAttachmentState, skipped ...map[string]bool) map[string]extensionbridge.BoundAttachmentState {
 	groups := map[string][]*types.SearchResult{}
+	var pinned []*types.SearchResult
 	for _, r := range refs {
-		if r != nil {
+		if r != nil && r.Metadata["source_version_id"] != "" {
+			pinned = append(pinned, r)
 			groups[r.KnowledgeBaseID] = append(groups[r.KnowledgeBaseID], r)
 		}
 	}
 	states := map[string]extensionbridge.BoundAttachmentState{}
 	ctx, cancel := context.WithTimeout(ctx, extensionbridge.BoundAttachmentBudget)
 	defer cancel()
-	for _, kb := range extensionbridge.OrderedAttachmentKBs(refs) {
+	for _, kb := range extensionbridge.OrderedAttachmentKBs(pinned) {
 		rows := groups[kb]
 		if ctx.Err() != nil || len(skipped) > 0 && skipped[0][kb] {
 			states[kb] = extensionbridge.BoundAttachmentsPartial

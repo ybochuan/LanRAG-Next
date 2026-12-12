@@ -48,6 +48,12 @@ const RepealDueSQL = `EXISTS(SELECT 1 FROM ext_repeal_notices r
 // LifecycleReadableSQL preserves the current fact while a due repeal is verified.
 const LifecycleReadableSQL = "(" + LifecycleCurrentVerifiedSQL + ") AND NOT " + RepealDueSQL
 
+// CurrentQASourceSQL applies the same publication and availability fences to
+// native hits, attachment parents and answer evidence. Alias c is the scoped
+// lifecycle row; pass the cutoff in Unix milliseconds, check state and dates separately.
+const CurrentQASourceSQL = LifecycleReadableSQL + ` AND NOT ` + PublicationTargetPendingSQL + ` AND NOT ` + FamilyReplacementDueSQL + `
+ AND NOT EXISTS(SELECT 1 FROM ext_document_availability av WHERE (av.tenant_id,av.knowledge_base_id,av.document_id)=(c.tenant_id,c.knowledge_base_id,c.document_id) AND av.status<>'active')`
+
 // ReadLifecycleCurrentTx distinguishes an absent document from an invalid stored
 // projection. Callers must never initialize or revive the latter automatically.
 func ReadLifecycleCurrentTx(ctx context.Context, tx *sql.Tx, tenant uint64, kb, doc string) (state, event string, err error) {

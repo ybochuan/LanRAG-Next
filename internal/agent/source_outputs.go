@@ -12,6 +12,8 @@ import (
 )
 
 type searchOutputReceipt struct {
+	turn         *checkedAnswerTurn
+	checked      *agenttools.CheckedKnowledge
 	output       extensionbridge.ConsumedToolOutput
 	runID        string
 	result       *types.ToolResult
@@ -40,6 +42,61 @@ func (r *searchOutputReceipts) record(ctx context.Context, output extensionbridg
 		return
 	}
 	r.byCall[output.ToolCallID] = searchOutputReceipt{output: output, runID: run.RunID, result: result}
+}
+
+// A slice is a request-local proof for one exact tool result, never a
+// substitute for an acknowledged provenance step, download or copy right.
+func (r *searchOutputReceipts) recordCurrent(ctx context.Context, turn *checkedAnswerTurn, id string, output extensionbridge.ConsumedToolOutput, checked *agenttools.CheckedKnowledge) {
+	if turn == nil || checked == nil || checked.Result == nil || !checked.Result.Success || id == "" {
+		return
+	}
+	body, err := json.Marshal(checked.Result)
+	if err != nil {
+		return
+	}
+	hash := extensionbridge.SourceHash(append(body, '\n'))
+	receipt := searchOutputReceipt{turn: turn, checked: checked, result: checked.Result}
+	if run, tracked := extensionbridge.SourceRunFromContext(ctx); tracked && output.StepID != "" && output.ToolCallID == id && output.OutputHash == hash {
+		receipt.runID, receipt.output = run.RunID, output
+	} else {
+		receipt.output.OutputHash = hash
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.byCall == nil {
+		r.byCall = make(map[string]searchOutputReceipt)
+	}
+	if _, dup := r.byCall[id]; dup {
+		receipt = searchOutputReceipt{}
+	}
+	r.byCall[id] = receipt
+}
+
+// Only live tool messages actually dispatched to the model can contribute
+// references. A replayed, truncated or rewritten opening cannot authorize an answer.
+func (r *searchOutputReceipts) current(turn *checkedAnswerTurn, messages []chat.Message) []*agenttools.CheckedKnowledge {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var checked []*agenttools.CheckedKnowledge
+	seen := map[string]bool{}
+	for _, m := range messages {
+		if m.Role != "tool" || m.TurnID != "" {
+			continue
+		}
+		v, ok := r.byCall[m.ToolCallID]
+		if !ok || v.turn != turn {
+			continue
+		}
+		if m.Name != agenttools.ToolSearchKnowledge || seen[m.ToolCallID] || v.checked == nil || v.renderedHash == "" || v.renderedHash != extensionbridge.SourceFieldHash(m.Content) {
+			return nil
+		}
+		seen[m.ToolCallID] = true
+		checked = append(checked, v.checked)
+	}
+	if !seen[turn.openingID] {
+		return nil
+	}
+	return checked
 }
 
 // bind accepts only the actual result object and the unmodified result bytes

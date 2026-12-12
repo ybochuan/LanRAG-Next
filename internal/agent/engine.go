@@ -796,14 +796,15 @@ func (e *AgentEngine) executeLoop(
 		if cmd, pinned := agenttools.ParseArchiveCommand(req.query); pinned {
 			return state, e.answerPinnedArchive(ctx, state, cmd, sessionID, messageID)
 		}
-	}
 
-	// Multi-library evidence is current-turn only; leave explicit authorized
-	// archive queries on the existing archive tool path.
-	if extensionbridge.MultiKBEvidenceEnabled(ctx) {
-		req, _ := ctx.Value(knowledgeEvidenceKey{}).(knowledgeEvidenceRequest)
-		if shouldCheckGlobalKnowledge(ctx, req, e.toolRegistry) {
-			return state, e.globalKnowledgeAnswer(ctx, state, req, sessionID, messageID, e.toolRegistry)
+		// The user's question, not a generated tool query, selects history.
+		history := requestsArchiveSearch(req.query)
+		if !history {
+			ctx = agenttools.WithCurrentKnowledgeOnly(ctx)
+		}
+		active := extensionbridge.MultiKBEvidenceEnabled(ctx) || extensionbridge.CurrentEvidenceEnabled(ctx) && (req.selected || req.previous != "")
+		if len(state.RoundSteps) == 0 && state.Suspended == nil && (active || history) && shouldCheckGlobalKnowledge(ctx, req, e.toolRegistry) {
+			return state, e.globalKnowledgeAnswer(ctx, state, req, sessionID, messageID, e.toolRegistry, messages...)
 		}
 	}
 
@@ -818,6 +819,12 @@ func (e *AgentEngine) executeLoop(
 		}
 	}
 
+	return e.runPreparedRounds(ctx, state, query, messages, tools, sessionID, messageID)
+}
+
+// Both native and current-checked openings continue with exactly the same
+// tool registry, iteration budget, cancellation and finalization policy.
+func (e *AgentEngine) runPreparedRounds(ctx context.Context, state *types.AgentState, query string, messages []chat.Message, tools []chat.Tool, sessionID, messageID string) (*types.AgentState, error) {
 	guards := &loopGuards{}
 loop:
 	for e.withinIterationBudget(state.CurrentRound) || e.allowSteerOverrun {

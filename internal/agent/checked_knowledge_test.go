@@ -91,6 +91,7 @@ func TestGlobalKnowledgeAnswerUsesCurrentCheckedToolMessageOnly(t *testing.T) {
 				require.Zero(t, model.callCount)
 			} else {
 				require.Equal(t, 1, model.callCount)
+				require.NotEmpty(t, model.opts[0].Tools, "authorized global knowledge must retain native ReAct tool access")
 			}
 			calls, _ := json.Marshal(model.calls)
 			both := string(calls) + string(published)
@@ -112,4 +113,42 @@ func TestGlobalKnowledgeAnswerUsesCurrentCheckedToolMessageOnly(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestCurrentEvidenceKeepsNativeToolsBetweenRounds(t *testing.T) {
+	ctx := WithKnowledgeEvidence(t.Context(), true, "Which form is required?", "")
+	model := &mockChat{responses: []mockResponse{
+		{chunks: []types.StreamResponse{{Done: true, FinishReason: "tool_calls", ToolCalls: []types.LLMToolCall{{ID: "call_next", Type: "function", Function: types.FunctionCall{Name: "fixture_inspect", Arguments: "{}"}}}}}},
+		{chunks: []types.StreamResponse{{ResponseType: types.ResponseTypeAnswer, Content: "Use form A.", Done: true, FinishReason: "stop"}}},
+	}}
+	e := newTestEngine(t, model)
+	e.toolRegistry = agenttools.NewToolRegistry()
+	other := &evidenceSearchStub{BaseTool: agenttools.NewBaseTool("fixture_inspect", "fixture", json.RawMessage(`{"type":"object"}`))}
+	e.toolRegistry.RegisterTool(other)
+	search := &preparedGlobalSearch{result: &agenttools.CheckedKnowledge{Status: "checked_no_match", Refs: []*types.SearchResult{{Content: "CURRENT", Metadata: map[string]string{"source_evidence_kind": "native_current"}}}, Result: &types.ToolResult{Success: true, Output: "CURRENT"}}}
+	s := &types.AgentState{}
+	req := ctx.Value(knowledgeEvidenceKey{}).(knowledgeEvidenceRequest)
+	require.NoError(t, e.globalKnowledgeAnswer(ctx, s, req, "session", "msg", search))
+	require.Len(t, other.queries, 1)
+	require.Equal(t, 2, model.callCount)
+	require.Len(t, s.KnowledgeRefs, 1)
+	require.Equal(t, "Use form A.", s.FinalAnswer)
+	require.Empty(t, s.FeedbackCitationSources)
+}
+
+func TestCurrentReceiptsRejectStaleOrMutatedProviderMessages(t *testing.T) {
+	e := newTestEngine(t, &mockChat{})
+	turn := &checkedAnswerTurn{openingID: "live"}
+	c := &agenttools.CheckedKnowledge{Refs: []*types.SearchResult{{Content: "BODY"}}, Result: &types.ToolResult{Success: true, Output: "BODY"}}
+	e.searchOutputs.recordCurrent(t.Context(), turn, "live", extensionbridge.ConsumedToolOutput{}, c)
+	step := types.AgentStep{ToolCalls: []types.ToolCall{{ID: "live", Name: agenttools.ToolSearchKnowledge, Result: c.Result}}}
+	encoded := e.modelContext.EncodeMessages(e.appendToolResults(emptyMessages(), step))
+	require.Len(t, e.searchOutputs.current(turn, encoded), 1)
+	require.Empty(t, e.searchOutputs.current(&checkedAnswerTurn{openingID: "live"}, encoded))
+	require.Empty(t, e.searchOutputs.current(turn, append(encoded, encoded[len(encoded)-1])))
+	encoded[len(encoded)-1].TurnID = "old"
+	require.Empty(t, e.searchOutputs.current(turn, encoded))
+	encoded[len(encoded)-1].TurnID = ""
+	encoded[len(encoded)-1].Content += "tampered"
+	require.Empty(t, e.searchOutputs.current(turn, encoded))
 }

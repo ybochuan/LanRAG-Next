@@ -18,14 +18,16 @@ var ErrEvidenceSliceBudget = fmt.Errorf("evidence slice budget: %w", ErrUnattrib
 
 type multiEvidenceKey struct{}
 type nativeSliceGrant struct {
-	tenant          uint64
-	conflict, whole bool
-	docs            map[string]bool
+	tenant            uint64
+	conflict, whole   bool
+	currentRestricted bool
+	docs              map[string]bool
 }
 type multiEvidence struct {
-	grants   map[string]*nativeSliceGrant
-	mu       sync.Mutex
-	attempts int
+	grants     map[string]*nativeSliceGrant
+	mu         sync.Mutex
+	attempts   int
+	singleOnly bool // Leave the legacy multi-KB execution branch unchanged.
 }
 
 func withMultiKBEvidence(ctx context.Context, user, session, attempt string, targets types.SearchTargets) context.Context {
@@ -48,6 +50,9 @@ func withMultiKBEvidence(ctx context.Context, user, session, attempt string, tar
 				g.conflict = true
 				continue
 			}
+			if len(t.TagIDs) > 0 || len(t.ScopeTagIDs) > 0 {
+				g.currentRestricted = true
+			}
 			if len(t.TagIDs) > 0 {
 				continue
 			} // A physical chunk-tag filter cannot be widened to document scope.
@@ -67,11 +72,26 @@ func withMultiKBEvidence(ctx context.Context, user, session, attempt string, tar
 }
 
 func MultiKBEvidenceEnabled(ctx context.Context) bool {
-	_, ok := ctx.Value(multiEvidenceKey{}).(*multiEvidence)
-	return ok
+	s, ok := ctx.Value(multiEvidenceKey{}).(*multiEvidence)
+	return ok && !s.singleOnly
+}
+
+// CurrentEvidenceEnabled requires a native request grant, not a model-supplied scope.
+func CurrentEvidenceEnabled(ctx context.Context) bool {
+	s, ok := ctx.Value(multiEvidenceKey{}).(*multiEvidence)
+	if !ok {
+		return false
+	}
+	for _, g := range s.grants {
+		if !g.conflict && !g.currentRestricted && (g.whole || len(g.docs) > 0) {
+			return true
+		}
+	}
+	return false
 }
 
 type evidenceSliceRequest struct {
+	currentEvidence        bool // Only conveyed by a capability header; old Hosts read the same DTO.
 	parentChecklist        bool
 	allowAncillaryOmission bool           // negotiated out of band; old Host sees the unchanged strict body
 	Grants                 []relatedGrant `json:"grants,omitempty"`
@@ -85,6 +105,9 @@ type EvidenceSliceResult struct {
 	// Constructed locally from server-bound inputs AFTER validating the complete Host response.
 	FeedbackSources             []types.FeedbackCitationAnchor `json:"-"`
 	OmittedAncillaryDocumentIDs []string                       `json:"omitted_ancillary_document_ids,omitempty"`
+	CurrentEvidence             bool                           `json:"current_evidence,omitempty"`
+	CurrentDocumentIDs          []string                       `json:"current_document_ids,omitempty"`
+	UnavailableDocumentIDs      []string                       `json:"unavailable_document_ids,omitempty"`
 	Status                      string                         `json:"status"`
 	Versions                    map[string]string              `json:"versions"`
 	CorrectionItems             []types.CorrectionReference    `json:"correction_items,omitempty"`
@@ -94,13 +117,19 @@ type EvidenceSliceResult struct {
 }
 
 func CheckNativeEvidenceSlice(ctx context.Context, kb string, inputs []SourceInput, query, question string) (EvidenceSliceResult, error) {
-	return checkEvidenceSlice(ctx, kb, inputs, query, question, true)
+	return checkEvidenceSlice(ctx, kb, inputs, query, question, true, false)
 }
 
 func CheckEvidenceSlice(ctx context.Context, kbID string, inputs []SourceInput, query, question string) (EvidenceSliceResult, error) {
-	return checkEvidenceSlice(ctx, kbID, inputs, query, question, false)
+	return checkEvidenceSlice(ctx, kbID, inputs, query, question, false, false)
 }
-func checkEvidenceSlice(ctx context.Context, kbID string, inputs []SourceInput, query, question string, native bool) (EvidenceSliceResult, error) {
+
+// CheckCurrentEvidenceSlice can verify unversioned current rows without conferring version rights.
+func CheckCurrentEvidenceSlice(ctx context.Context, kbID string, inputs []SourceInput, query, question string) (EvidenceSliceResult, error) {
+	return checkEvidenceSlice(ctx, kbID, inputs, query, question, true, true)
+}
+
+func checkEvidenceSlice(ctx context.Context, kbID string, inputs []SourceInput, query, question string, native, current bool) (EvidenceSliceResult, error) {
 	var zero EvidenceSliceResult
 	state, ok := ctx.Value(multiEvidenceKey{}).(*multiEvidence)
 	if !ok || !sourceID(kbID) || len(inputs) == 0 || len(inputs) > 256 || strings.TrimSpace(query) == "" || strings.TrimSpace(question) == "" || len(query) > 4096 || len(question) > 4096 {
@@ -110,8 +139,12 @@ func checkEvidenceSlice(ctx context.Context, kbID string, inputs []SourceInput, 
 	if g == nil || g.conflict {
 		return zero, ErrUnattributed
 	}
+	// Existing scope-tag grants still support fixed provenance. Only upgrade
+	// to versionless current evidence when the grant needs no tag widening.
+	current = current && !g.currentRestricted
 	docs := map[string]bool{}
 	chunks := map[[2]string]bool{}
+	revisions := map[[2]string]bool{}
 	for _, f := range inputs {
 		if !sourceID(f.DocumentID) || (!g.whole && !g.docs[f.DocumentID]) || !sourceDigest(f.ValueHash) {
 			return zero, ErrUnattributed
@@ -124,6 +157,8 @@ func checkEvidenceSlice(ctx context.Context, kbID string, inputs []SourceInput, 
 			}
 			if f.Field == "content" {
 				chunks[[2]string{f.DocumentID, f.ChunkID}] = true
+			} else {
+				revisions[[2]string{f.DocumentID, f.ChunkID}] = true
 			}
 		case "title", "file_name":
 			if f.ChunkID != "" {
@@ -155,10 +190,10 @@ func checkEvidenceSlice(ctx context.Context, kbID string, inputs []SourceInput, 
 	list := native && g.whole && len(g.docs) == 0 && len(docs) > 1 && ParentChecklist(question) && !specificAnnex.MatchString(query) && ctx.Value(strictNamedDocumentKey{}) != true
 	allow := native && g.whole && len(g.docs) == 0 && len(docs) > 1 && !asksForAttachment(query) && !asksForAttachment(question) && ctx.Value(strictNamedDocumentKey{}) != true
 	var out EvidenceSliceResult
-	if err := sourceCall(ctx, evidenceSlicePath, sourceRequest{Scope: SourceScope{g.tenant, kbID}, Slice: &evidenceSliceRequest{parentChecklist: list, allowAncillaryOmission: allow, Inputs: inputs, Query: query, Question: question, Grants: grants}}, &out); err != nil {
+	if err := sourceCall(ctx, evidenceSlicePath, sourceRequest{Scope: SourceScope{g.tenant, kbID}, Slice: &evidenceSliceRequest{currentEvidence: current, parentChecklist: list, allowAncillaryOmission: allow, Inputs: inputs, Query: query, Question: question, Grants: grants}}, &out); err != nil {
 		return zero, err
 	}
-	if !out.validCoverage(docs, allow || list) || len(out.CorrectionItems) > 6 || len(out.CorrectionContent) > 6000 || len(out.AnnotationPolicy) > 800 || len(out.DeadlinePolicy) > 800 {
+	if !out.validSliceCoverage(docs, chunks, revisions, allow || list, current) || len(out.CorrectionItems) > 6 || len(out.CorrectionContent) > 6000 || len(out.AnnotationPolicy) > 800 || len(out.DeadlinePolicy) > 800 {
 		return zero, ErrUnattributed
 	}
 	switch out.Status {

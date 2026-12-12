@@ -18,6 +18,9 @@ func (t *SearchKnowledgeTool) addCheckedRelated(ctx context.Context, out *Checke
 			anchors = append(anchors, extensionbridge.RelatedHit{RelatedAnchor: extensionbridge.RelatedAnchor{KnowledgeBaseID: r.KnowledgeBaseID, DocumentID: r.KnowledgeID, VersionID: v}, ChunkID: r.ID})
 		}
 	}
+	if len(anchors) == 0 {
+		return
+	}
 	read := func(ctx context.Context, tenant uint64, kb, doc, pin string) ([]*types.SearchResult, bool, error) {
 		if t.chunkService == nil || t.knowledgeService == nil {
 			return nil, false, extensionbridge.ErrUnattributed
@@ -37,7 +40,12 @@ func applyCheckedRelated(out *CheckedKnowledge, x extensionbridge.RelatedExpansi
 	out.RelatedStatus = x.Status
 	out.RelationHints = nil
 	if x.ProjectRequired {
+		if out.keepIndependentSources(x.ProjectAnchors) {
+			return
+		}
 		out.Status = "project_required"
+		out.FeedbackSources = nil
+		out.AttachmentStates = nil
 		out.Refs = nil
 		out.Policy = ""
 		out.Correction = ""
@@ -79,4 +87,56 @@ func applyCheckedRelated(out *CheckedKnowledge, x extensionbridge.RelatedExpansi
 	if skipped || x.Status == "unavailable" || x.Status == "partial" {
 		out.Status = "partial_sources"
 	}
+}
+
+// A formal supplement can require a project for one exact parent. Never
+// replay that parent's text, feedback or cards through an unaffected result.
+// Old responses without anchors (or inseparable correction guidance) retain
+// the strict clarification path.
+func (out *CheckedKnowledge) keepIndependentSources(blocked []extensionbridge.RelatedAnchor) bool {
+	if len(blocked) == 0 || out.Result == nil {
+		return false
+	}
+	rows, _ := out.Result.Data["results"].([]map[string]any)
+	if len(rows) != len(out.Refs) {
+		return false
+	}
+	gated := make(map[extensionbridge.RelatedAnchor]bool, len(blocked))
+	for _, a := range blocked {
+		gated[a] = true
+	}
+	var refs []*types.SearchResult
+	var safe []map[string]any
+	for i, r := range out.Refs {
+		if rows[i]["chunk_id"] != r.ID {
+			return false
+		}
+		a := extensionbridge.RelatedAnchor{KnowledgeBaseID: r.KnowledgeBaseID, DocumentID: r.KnowledgeID, VersionID: r.Metadata["source_version_id"]}
+		if gated[a] {
+			if len(r.CorrectionItems) > 0 {
+				return false
+			}
+			continue
+		}
+		refs = append(refs, r)
+		safe = append(safe, rows[i])
+	}
+	if len(refs) == 0 || len(refs) == len(out.Refs) {
+		return false
+	}
+	for i, row := range safe {
+		row["result_index"] = i + 1
+	}
+	var feedback []types.FeedbackCitationAnchor
+	for _, f := range out.FeedbackSources {
+		if !gated[extensionbridge.RelatedAnchor{KnowledgeBaseID: f.KnowledgeBaseID, DocumentID: f.DocumentID, VersionID: f.VersionID}] {
+			feedback = append(feedback, f)
+		}
+	}
+	out.Refs, out.FeedbackSources = refs, feedback
+	body, _ := json.Marshal(safe)
+	out.Result = &types.ToolResult{Success: true, Output: string(body), Data: map[string]any{"display_type": "search_results", "count": len(safe), "results": safe}}
+	out.Status = "partial_sources"
+	out.Policy = strings.TrimSpace(out.Policy + "\n" + projectClarification)
+	return true
 }

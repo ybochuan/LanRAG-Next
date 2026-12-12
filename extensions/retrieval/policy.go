@@ -166,7 +166,7 @@ func (p *Policy) ExcludedDocumentIDs(ctx context.Context, r contract.BeforeRetri
 	}
 	err = p.db.View(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT c.document_id,c.knowledge_base_id,
-			CASE WHEN `+store.LifecycleReadableSQL+` AND NOT `+store.PublicationTargetPendingSQL+` AND NOT `+store.FamilyReplacementDueSQL+` THEN c.state ELSE '' END,
+			CASE WHEN `+store.CurrentQASourceSQL+` THEN c.state ELSE '' END,
 			COALESCE(`+store.PublishedPublicationChannelSQL+`,''),a.effective_from,a.effective_until
 			FROM ext_lifecycle_current c `+store.LifecycleEventJoinSQL+store.LifecycleAnnotationJoinSQL+`
 			WHERE c.tenant_id=? AND c.knowledge_base_id IN (`+placeholders(len(r.KnowledgeBaseIDs))+`)

@@ -166,3 +166,71 @@ func TestCheckedProjectRequiredSlices(t *testing.T) {
 		})
 	}
 }
+
+func TestCurrentEvidenceIsolatesUnsafeAndUnversionedPerDocument(t *testing.T) {
+	bad := checkedRow("A", "current", "bad", "UNSAFE_MERGED")
+	bad.ContentRewritten = true
+	rows := []*searchResultWithMeta{
+		checkedRow("A", "retired", "r", "RETIRED"),
+		checkedRow("A", "current", "c", "CURRENT"), bad,
+		checkedRow("A", "fixed", "f", "PINNED"),
+		checkedRow("B", "sibling", "s", "SIBLING"),
+		checkedRow("A", "dup", "collision", "UNSAFE_DUP"),
+		checkedRow("B", "dup2", "collision", "UNSAFE_DUP2"),
+	}
+	var calls []string
+	out := checkedKnowledgeResults(t.Context(), rows, "ask", "ask", func(_ context.Context, kb string, ins []extensionbridge.SourceInput, _, _ string) (extensionbridge.EvidenceSliceResult, error) {
+		calls = append(calls, kb)
+		for _, in := range ins {
+			require.NotContains(t, []string{"bad", "collision"}, in.ChunkID)
+		}
+		if kb == "B" {
+			return extensionbridge.EvidenceSliceResult{Status: "checked_no_match", Versions: map[string]string{"sibling": "v2"}}, nil
+		}
+		return extensionbridge.EvidenceSliceResult{CurrentEvidence: true, CurrentDocumentIDs: []string{"current"}, UnavailableDocumentIDs: []string{"retired"}, Status: "checked_no_match", Versions: map[string]string{"fixed": "v1"}}, nil
+	}, false)
+	require.Equal(t, []string{"A", "B"}, calls)
+	require.Equal(t, "partial_sources", out.Status)
+	require.Len(t, out.Refs, 3)
+	require.Equal(t, "CURRENT", out.Refs[0].Content)
+	require.Equal(t, map[string]string{"source_evidence_kind": "native_current"}, out.Refs[0].Metadata)
+	require.Empty(t, out.Refs[0].CorrectionItems)
+	require.Equal(t, "v1", out.Refs[1].Metadata["source_version_id"])
+	require.Equal(t, "SIBLING", out.Refs[2].Content)
+	require.NotContains(t, out.Result.Output, "UNSAFE")
+	require.NotContains(t, out.Result.Output, "RETIRED")
+	require.Empty(t, out.FeedbackSources)
+	var lookups int
+	attachCheckedDownloads(t.Context(), out.Refs, nil, func(_ context.Context, kb string, pins map[string]string, refs []*types.SearchResult, _ types.SearchTargets) extensionbridge.BoundAttachmentState {
+		lookups++
+		require.Len(t, refs, 1)
+		require.NotContains(t, pins, "current")
+		require.NotEqual(t, "current", refs[0].KnowledgeID)
+		return extensionbridge.BoundAttachmentsComplete
+	})
+	require.Equal(t, 2, lookups)
+}
+func TestUnversionedNativeHitRequiresCurrentContract(t *testing.T) {
+	for _, optedIn := range []bool{false, true} {
+		out := checkedKnowledgeResults(t.Context(), []*searchResultWithMeta{checkedRow("A", "current", "c", "body")}, "ask", "ask", func(_ context.Context, kb string, ins []extensionbridge.SourceInput, _, _ string) (extensionbridge.EvidenceSliceResult, error) {
+			return extensionbridge.EvidenceSliceResult{Status: "checked_no_match", CurrentEvidence: optedIn, CurrentDocumentIDs: []string{"current"}}, nil
+		}, false)
+		require.Equal(t, optedIn, len(out.Refs) > 0)
+		if optedIn {
+			require.Equal(t, "checked_no_match", out.Status)
+		}
+	}
+}
+
+func TestCurrentProjectAndPinDoNotSuppressIndependentSameLibrary(t *testing.T) {
+	rows := []*searchResultWithMeta{checkedRow("A", "governed", "g", "PROJECT_ONLY"), checkedRow("A", "current", "c", "INDEPENDENT"), checkedRow("A", "stale", "s", "PIN_CONFLICT")}
+	rows[2].Metadata["source_version_id"] = "old"
+	out := checkedKnowledgeResults(t.Context(), rows, "ask", "ask", func(_ context.Context, kb string, ins []extensionbridge.SourceInput, _, _ string) (extensionbridge.EvidenceSliceResult, error) {
+		return extensionbridge.EvidenceSliceResult{Status: "project_required", CurrentEvidence: true, CurrentDocumentIDs: []string{"current", "stale"}, Versions: map[string]string{"governed": "v1"}}, nil
+	}, false)
+	require.Equal(t, "partial_sources", out.Status)
+	require.Len(t, out.Refs, 1)
+	require.Equal(t, "INDEPENDENT", out.Refs[0].Content)
+	require.NotContains(t, out.Result.Output, "PROJECT_ONLY")
+	require.NotContains(t, out.Result.Output, "PIN_CONFLICT")
+}

@@ -616,6 +616,8 @@ func (e *AgentEngine) runToolCallAnswered(
 
 	var result *types.ToolResult
 	var searchOutput extensionbridge.ConsumedToolOutput
+	var checked *agenttools.CheckedKnowledge
+	turn, _ := ctx.Value(checkedTurnKey{}).(*checkedAnswerTurn)
 	var err error
 	if len(tc.UnresolvedHandles) > 0 && !webFetchValidatesReferences(tc) {
 		// A temporary handle is not an application identity. Fail before tool
@@ -632,7 +634,14 @@ func (e *AgentEngine) runToolCallAnswered(
 		if sourceErr != nil {
 			err = sourceErr
 		} else {
-			result, err = e.toolRegistry.ExecuteTool(execCtx, tc.Function.Name, json.RawMessage(tc.Function.Arguments))
+			if turn != nil && tc.Function.Name == agenttools.ToolSearchKnowledge && target == nil {
+				checked, err = e.toolRegistry.ExecuteCheckedSearch(execCtx, json.RawMessage(tc.Function.Arguments), turn.question)
+				if err == nil {
+					result = checked.Result
+				}
+			} else {
+				result, err = e.toolRegistry.ExecuteTool(execCtx, tc.Function.Name, json.RawMessage(tc.Function.Arguments))
+			}
 			sourceCall.Record(result)
 			outcome := "success"
 			if err != nil || result == nil || !result.Success {
@@ -654,7 +663,11 @@ func (e *AgentEngine) runToolCallAnswered(
 		}
 		if err == nil {
 			e.describeToolImages(toolCtx, result)
-			e.searchOutputs.record(ctx, searchOutput, result)
+			if checked != nil {
+				e.searchOutputs.recordCurrent(ctx, turn, tc.ID, searchOutput, checked)
+			} else {
+				e.searchOutputs.record(ctx, searchOutput, result)
+			}
 		}
 	}
 	duration := time.Since(toolCallStartTime).Milliseconds()

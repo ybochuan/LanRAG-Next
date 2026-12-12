@@ -182,7 +182,7 @@ func (p *PluginRerank) OnEvent(ctx context.Context,
 				}
 				m.lateReverse = nil
 			}
-			if m.reverse.ProjectRequired {
+			if m.reverse.ProjectRequired && len(m.reverse.Rows) == 0 {
 				m.status = "project_required"
 				return ErrNoVerifiedAnswer
 			}

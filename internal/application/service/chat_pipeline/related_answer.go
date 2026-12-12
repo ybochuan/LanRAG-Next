@@ -2,6 +2,8 @@ package chatpipeline
 
 import (
 	"context"
+	"slices"
+
 	"github.com/Tencent/WeKnora/internal/extensionbridge"
 	"github.com/Tencent/WeKnora/internal/modelcontext"
 	"github.com/Tencent/WeKnora/internal/models/chat"
@@ -24,11 +26,31 @@ func (m *answerEvidence) related(ctx context.Context, cm *types.ChatManage, read
 	m.relatedStatus = x.Status
 	m.relationHints = nil
 	if x.ProjectRequired {
-		m.status = "project_required"
-		m.slices = nil
-		m.attachmentPins = nil
-		cm.MergeResult = nil
-		return ErrNoVerifiedAnswer.Err
+		// Only the parent whose formal supplement needs a project is
+		// suspended. Older expanders without attribution cannot distinguish
+		// the affected pins; live, unpinned text was never sent to them.
+		excluded := map[string]bool{}
+		for _, hit := range anchors {
+			if len(x.ProjectAnchors) == 0 || slices.Contains(x.ProjectAnchors, hit.RelatedAnchor) {
+				excluded[hit.ChunkID] = true
+			}
+		}
+		cm.MergeResult = retainAnswerRows(cm.MergeResult, m.slices, excluded)
+		if len(cm.MergeResult) == 0 {
+			m.status = "project_required"
+			m.slices = nil
+			m.attachmentPins = nil
+			return ErrNoVerifiedAnswer.Err
+		}
+		m.needsProject = true
+		m.status = "partial_sources"
+		x.Sources = slices.DeleteFunc(x.Sources, func(s extensionbridge.RelatedSource) bool {
+			return len(x.ProjectAnchors) == 0 || slices.Contains(x.ProjectAnchors, s.Anchor) ||
+				slices.Contains(x.ProjectAnchors, s.Target) || m.attachmentPins[s.Anchor.KnowledgeBaseID][s.Anchor.DocumentID] != s.Anchor.VersionID
+		})
+		x.Hints = slices.DeleteFunc(x.Hints, func(h extensionbridge.RelatedHint) bool {
+			return excluded[h.Source.ChunkID] || excluded[h.Target.ChunkID]
+		})
 	}
 	sources, skipped := extensionbridge.AcceptedRelatedSources(cm.MergeResult, x)
 	for _, s := range sources {

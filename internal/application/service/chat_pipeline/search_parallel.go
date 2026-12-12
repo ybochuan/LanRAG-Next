@@ -203,7 +203,7 @@ func (p *PluginSearchParallel) OnEvent(ctx context.Context,
 		if kbs, miss := extensionbridge.CorrectionProbeLibraries(chatManage.SearchResult, chatManage.SearchTargets); miss {
 			m.lateReverse = nil
 			m.reverse = p.recoverApprovedSources(ctx, chatManage, kbs, decision.KnowledgeIDs, decision.ExcludedDocumentIDs)
-			if m.reverse.ProjectRequired {
+			if m.reverse.ProjectRequired && len(m.reverse.Rows) == 0 && len(chatManage.SearchResult) == 0 {
 				m.status = "project_required"
 				return ErrNoVerifiedAnswer
 			}

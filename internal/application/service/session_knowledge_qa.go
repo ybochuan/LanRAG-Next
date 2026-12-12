@@ -758,7 +758,7 @@ func (s *sessionService) KnowledgeQAByEvent(ctx context.Context,
 
 	pipelineStart := time.Now()
 	lastRetrievalStage := chatpipeline.LastConsolidatedRetrievalStage(eventList, chatManage)
-	if extensionbridge.MultiKBEvidenceEnabled(ctx) && lastRetrievalStage != "" {
+	if chatpipeline.UsesAnswerEvidence(ctx) && lastRetrievalStage != "" {
 		// Report only the checked rows, not raw candidates from rejected libraries.
 		lastRetrievalStage = types.INTO_CHAT_MESSAGE
 	}
@@ -769,7 +769,7 @@ func (s *sessionService) KnowledgeQAByEvent(ctx context.Context,
 	for _, eventType := range eventList {
 		// Multi-KB model inputs must not include opaque memory or a data-analysis model's
 		// derivative of raw candidates that have not yet passed evidence checks.
-		if extensionbridge.MultiKBEvidenceEnabled(ctx) && (eventType == types.MEMORY_RECALL || eventType == types.DATA_ANALYSIS) {
+		if chatpipeline.UsesAnswerEvidence(ctx) && (eventType == types.MEMORY_RECALL || eventType == types.DATA_ANALYSIS) {
 			continue
 		}
 		stageStart := time.Now()
@@ -809,7 +809,7 @@ func (s *sessionService) KnowledgeQAByEvent(ctx context.Context,
 		// emitted after the pipeline returned — by then the `complete` event had
 		// already closed the stream, so the frontend only saw citations on refresh.
 		if eventType == types.CHAT_COMPLETION_STREAM {
-			if _, tracked := extensionbridge.SourceRunFromContext(ctx); !tracked && !extensionbridge.MultiKBEvidenceEnabled(ctx) {
+			if _, tracked := extensionbridge.SourceRunFromContext(ctx); !tracked && !chatpipeline.UsesAnswerEvidence(ctx) {
 				emitKnowledgeReferencesEvent(ctx, chatManage)
 			}
 		}
@@ -865,7 +865,7 @@ func (s *sessionService) KnowledgeQAByEvent(ctx context.Context,
 			return nil
 		}
 		if err == chatpipeline.ErrSearchNothing {
-			if extensionbridge.MultiKBEvidenceEnabled(ctx) {
+			if chatpipeline.UsesAnswerEvidence(ctx) {
 				// No native hits differs from verification failure; don't list libraries to a fallback model.
 				n := max(len(chatManage.SearchResult), len(chatManage.RerankResult))
 				content := chatpipeline.DegradedRetrievalFallbackText(ctx, chatManage, err, n)

@@ -47,7 +47,7 @@ func TestKnowledgeEvidenceRoutesBeforeFirstAnswer(t *testing.T) {
 		{name: "verified follow-up without explicit selection", query: "那从哪天算？", prior: "报销制度里的五个工作日适用哪一条？", search: "报销制度里的五个工作日适用哪一条？\n那从哪天算？"},
 		{name: "greeting with KB selected", query: "您好！", selected: true},
 		{name: "existing authorized archive route", query: "仅查阅已经失效的历史条款，提醒我它是否仍有效。", selected: true, archive: true},
-		{name: "archive route unavailable", query: "仅查阅已经失效的历史条款，提醒我它是否仍有效。", selected: true, search: "仅查阅已经失效的历史条款，提醒我它是否仍有效。"},
+		{name: "archive route unavailable", query: "仅查阅已经失效的历史条款，提醒我它是否仍有效。", selected: true},
 		{name: "explicit archive over multiple KBs keeps existing authorized route", query: "find archived records", selected: true, multiKB: true, archive: true},
 		{name: "explicit archive unavailable does not use current global records", query: "find archived records", selected: true, multiKB: true},
 		{name: "general chat without selection", query: "What is a reimbursement policy?"},
@@ -105,7 +105,7 @@ func TestKnowledgeEvidenceRoutesBeforeFirstAnswer(t *testing.T) {
 			_, err := e.executeLoop(ctx, state, tc.query, messages, e.buildToolsForLLM(), "session", "message")
 			require.NoError(t, err)
 			require.Equal(t, 1, completions)
-			if tc.multiKB && !tc.archive {
+			if (tc.multiKB || requestsArchiveSearch(tc.query)) && !tc.archive {
 				require.Empty(t, search.queries)
 				require.Zero(t, model.callCount)
 				if requestsArchiveSearch(tc.query) {
@@ -134,6 +134,8 @@ func TestRequestsArchiveSearchRoutesExplicitOldEditions(t *testing.T) {
 	current := strconv.Itoa(time.Now().Year()) + "版的上门服务管理办法"
 	old := strconv.Itoa(time.Now().Year()-2) + "版的上门服务管理办法"
 	require.False(t, requestsArchiveSearch(current))
+	require.False(t, requestsArchiveSearch("What are the deadlines for 2022 reimbursements?"))
+	require.False(t, requestsArchiveSearch("按现行制度，2023年的业务超过10个工作日怎么办？"))
 	require.True(t, requestsArchiveSearch("我想查下"+old+"，对上门核实业务的具体业务种类和范围"))
 	require.True(t, requestsArchiveSearch("我想查下上一版的上门服务管理办法"))
 	require.False(t, requestsArchiveSearch("报销制度里的五个工作日适用哪一条？"))

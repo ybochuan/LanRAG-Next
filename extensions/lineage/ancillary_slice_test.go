@@ -104,7 +104,7 @@ func TestOnlyUnversionedBoundAncillaryCanBeOmittedFromCheckedHTTP(t *testing.T) 
 	key := strings.Repeat("s", 32)
 	runs := provenance.NewRuns(db, NewComponentVerifier(rd, reg), auth, []byte(key))
 	srv := provenance.NewHTTPServer(runs, provenance.New(db, auth), key, []provenance.Scope{s}).WithBeforeGenerateKey(key)
-	forms := false
+	current, forms := false, false
 	call := func(ids []string, allow bool, bad string, want int) map[string]any {
 		t.Helper()
 		var fs []provenance.InputEvidence
@@ -117,6 +117,9 @@ func TestOnlyUnversionedBoundAncillaryCanBeOmittedFromCheckedHTTP(t *testing.T) 
 		}
 		body, _ := json.Marshal(map[string]any{"request_id": "rq", "scope": s, "slice": map[string]any{"query": "invoices reimbursement", "question": "invoices reimbursement", "inputs": fs, "grants": []map[string]any{{"kb": "kb", "whole": true}}}})
 		r := httptest.NewRequest("POST", "/bridge/check-evidence-slice", bytes.NewReader(body))
+		if current {
+			r.Header.Set("X-LanRAG-Current-Evidence", "1")
+		}
 		if forms {
 			r.Header.Set("X-AgentRAG-Parent-Checklist", "1")
 		}
@@ -143,6 +146,29 @@ func TestOnlyUnversionedBoundAncillaryCanBeOmittedFromCheckedHTTP(t *testing.T) 
 	if len(omit) != 1 || omit[0] != "child" || len(vv) != 2 || vv["doc"] == nil || vv["peer"] == nil || vv["child"] != nil {
 		t.Fatal(out)
 	}
+
+	// The negotiated protocol does not turn an attachment into current text.
+	// Only a verified omission and an internal "unavailable" can differ.
+	current = true
+	partition := func(allow bool, bad, bucket string) {
+		t.Helper()
+		o := call(ids, allow, bad, 200)
+		v := o["versions"].(map[string]any)
+		skipped, _ := o[bucket].([]any)
+		if len(v) != 2 || v["doc"] == nil || v["peer"] == nil || o["current_document_ids"] != nil || len(skipped) != 1 || skipped[0] != "child" {
+			t.Fatal(o)
+		}
+	}
+	partition(true, "", "omitted_ancillary_document_ids")
+	partition(false, "", "unavailable_document_ids")
+	partition(true, "child", "unavailable_document_ids")
+	forms = true
+	partition(false, "child", "omitted_ancillary_document_ids")
+	forms = false
+	down = true
+	partition(true, "", "unavailable_document_ids")
+	down = false
+	current = false
 	call(ids, false, "", 403)
 	forms = true
 	call(ids, false, "child", 200)
@@ -206,4 +232,6 @@ func TestOnlyUnversionedBoundAncillaryCanBeOmittedFromCheckedHTTP(t *testing.T) 
 		t.Fatal(e)
 	}
 	call(ids, true, "", 403)
+	current = true
+	partition(true, "", "unavailable_document_ids")
 }

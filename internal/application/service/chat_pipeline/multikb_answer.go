@@ -13,8 +13,8 @@ import (
 	"github.com/Tencent/WeKnora/internal/types"
 )
 
-const NoVerifiedAnswer = "没找到能确认版本和勘误的资料，暂时无法给出可靠答案。"
-const NeedProjectAnswer = "请补充具体项目，再核对与这个项目有关的勘误。"
+const NoVerifiedAnswer = "未能确认命中的原文当前可用，请核对文档状态或稍后重试。"
+const NeedProjectAnswer = "请补充具体项目，再核对适用的勘误或补充规定。"
 
 var ErrNoVerifiedAnswer = &PluginError{Err: errors.New("no verified evidence"), ErrorType: "no_verified_sources"}
 
@@ -33,14 +33,23 @@ type answerEvidence struct {
 	trimmed              int
 	promptBinding        string
 	checklist            bool
+	needsProject         bool
+	contextOmitted       bool
 	omittedCardKB        map[string]bool
 	attachmentPins       map[string]map[string]string
 	attachmentStates     map[string]extensionbridge.BoundAttachmentState
 	slices               []extensionbridge.EvidenceSliceResult
 }
 
+// UsesAnswerEvidence keeps a successful single-library ledger on its existing
+// path. A failed ledger may still have a resolved read-only native grant.
+func UsesAnswerEvidence(ctx context.Context) bool {
+	_, tracked := extensionbridge.SourceRunFromContext(ctx)
+	return extensionbridge.MultiKBEvidenceEnabled(ctx) || !tracked && extensionbridge.CurrentEvidenceEnabled(ctx)
+}
+
 func WithAnswerEvidence(ctx context.Context) context.Context {
-	if !extensionbridge.MultiKBEvidenceEnabled(ctx) {
+	if !UsesAnswerEvidence(ctx) {
 		return ctx
 	}
 	return context.WithValue(ctx, answerEvidenceKey{}, new(answerEvidence))
@@ -85,16 +94,24 @@ func evidenceRow(r *types.SearchResult) *types.SearchResult {
 // Tie the exact render and visible references to this turn. A later plugin must
 // not replace a verified row with a stale merge, or append unverified history.
 func answerBinding(cm *types.ChatManage) string {
+	// ContentRevision is deliberately not serialized into public references.
+	revisions := make([]int, len(cm.MergeResult))
+	for i, r := range cm.MergeResult {
+		if r != nil {
+			revisions[i] = r.ContentRevision
+		}
+	}
 	return extensionbridge.SourceFieldHash(struct {
+		Revisions       []int
 		Messages        []chat.Message
 		Rows, ModelRows []*types.SearchResult
 		Rendered        string
 	}{
-		prepareMessagesWithHistory(cm), cm.MergeResult, pipelineModelRows(cm), cm.RenderedContexts,
+		revisions, prepareMessagesWithHistory(cm), cm.MergeResult, pipelineModelRows(cm), cm.RenderedContexts,
 	})
 }
 func canGenerateEvidenceAnswer(ctx context.Context, cm *types.ChatManage) bool {
-	if !extensionbridge.MultiKBEvidenceEnabled(ctx) {
+	if !UsesAnswerEvidence(ctx) {
 		return true
 	}
 	m := answerEvidenceFrom(ctx)
@@ -107,7 +124,9 @@ func canGenerateEvidenceAnswer(ctx context.Context, cm *types.ChatManage) bool {
 type sliceChecker func(context.Context, string, []extensionbridge.SourceInput, string, string) (extensionbridge.EvidenceSliceResult, error)
 
 func (m *answerEvidence) filter(ctx context.Context, cm *types.ChatManage, check sliceChecker) error {
-	ranked := cm.MergeResult
+	rev := m.reverse
+	nativeCount := len(cm.MergeResult)
+	ranked := slices.Concat(cm.MergeResult, rev.Rows)
 	hits := cm.RerankResult
 	if len(hits) == 0 {
 		hits = cm.SearchResult
@@ -123,8 +142,16 @@ func (m *answerEvidence) filter(ctx context.Context, cm *types.ChatManage, check
 	if len(ranked) == 0 {
 		return ErrNoVerifiedAnswer.Err
 	}
-	if !historyHasOnlyQuestions(ctx, cm.History) || cm.MemoryPrompt != "" || len(cm.Images) > 0 || len(cm.ContextImages) > 0 || cm.ImageDescription != "" || len(cm.Attachments) > 0 || cm.QuotedContext != "" {
-		return ErrNoVerifiedAnswer.Err
+	// A stale quote, assistant turn or uploaded context is not a source.
+	// Isolate it instead of rejecting independently re-read native text.
+	if !historyHasOnlyQuestions(ctx, cm.History) {
+		cm.History = nil
+		m.contextOmitted = true
+	}
+	if cm.MemoryPrompt != "" || len(cm.Images) > 0 || len(cm.ContextImages) > 0 || cm.ImageDescription != "" || len(cm.Attachments) > 0 || cm.QuotedContext != "" {
+		m.contextOmitted = true
+		cm.MemoryPrompt, cm.ImageDescription, cm.QuotedContext = "", "", ""
+		cm.Images, cm.ContextImages, cm.ContextImageChunkIDs, cm.Attachments = nil, nil, nil, nil
 	}
 	var order []string
 	groups := map[string][]*types.SearchResult{}
@@ -132,10 +159,11 @@ func (m *answerEvidence) filter(ctx context.Context, cm *types.ChatManage, check
 	type identity struct{ kb, doc string }
 	ids := map[string]identity{}
 	docOwner := map[string]string{}
-	conflict := map[string]bool{}
-	invalid := false
+	conflict := map[identity]bool{}
+	reverseOnly := map[*types.SearchResult]bool{}
+	invalid := m.contextOmitted || rev.Partial || rev.Status == "unavailable"
 	unique := map[[3]string]*types.SearchResult{}
-	for _, merged := range ranked {
+	for i, merged := range ranked {
 		if merged == nil {
 			invalid = true
 			continue
@@ -155,35 +183,52 @@ func (m *answerEvidence) filter(ctx context.Context, cm *types.ChatManage, check
 				groups[r.KnowledgeBaseID] = nil
 			}
 			if old, ok := ids[r.ID]; ok && old != (identity{r.KnowledgeBaseID, r.KnowledgeID}) {
-				conflict[old.kb] = true
-				conflict[r.KnowledgeBaseID] = true
+				if i >= nativeCount {
+					invalid = true
+					continue
+				}
+				conflict[old] = true
+				conflict[identity{r.KnowledgeBaseID, r.KnowledgeID}] = true
 			}
 			ids[r.ID] = identity{r.KnowledgeBaseID, r.KnowledgeID}
 			if old := docOwner[r.KnowledgeID]; old != "" && old != r.KnowledgeBaseID {
-				conflict[old] = true
-				conflict[r.KnowledgeBaseID] = true
+				if i >= nativeCount {
+					invalid = true
+					continue
+				}
+				conflict[identity{old, r.KnowledgeID}] = true
+				conflict[identity{r.KnowledgeBaseID, r.KnowledgeID}] = true
 			}
 			docOwner[r.KnowledgeID] = r.KnowledgeBaseID
 			key := [3]string{r.KnowledgeBaseID, r.KnowledgeID, r.ID}
 			if old := unique[key]; old != nil {
 				if old.Content != r.Content || old.ContentRevision != r.ContentRevision || old.KnowledgeTitle != r.KnowledgeTitle || old.KnowledgeFilename != r.KnowledgeFilename {
-					conflict[r.KnowledgeBaseID] = true
+					if i >= nativeCount {
+						invalid = true
+						continue
+					}
+					conflict[identity{r.KnowledgeBaseID, r.KnowledgeID}] = true
 				}
 				continue
 			}
 			unique[key] = r
+			reverseOnly[r] = i >= nativeCount
 			groups[r.KnowledgeBaseID] = append(groups[r.KnowledgeBaseID], r)
 			rows = append(rows, r)
 		}
 	}
 	good := map[*types.SearchResult]bool{}
-	project := false
+	project := rev.ProjectRequired
 	applied := false
 	budgetBlocked := false
 	for _, kb := range order {
 		group := groups[kb]
-		if conflict[kb] {
-			invalid = true
+		group = slices.DeleteFunc(group, func(r *types.SearchResult) bool {
+			bad := conflict[identity{kb, r.KnowledgeID}]
+			invalid = invalid || bad
+			return bad
+		})
+		if len(group) == 0 {
 			continue
 		}
 		tenant := cm.SearchTargets.GetTenantIDForKB(kb)
@@ -254,7 +299,6 @@ func (m *answerEvidence) filter(ctx context.Context, cm *types.ChatManage, check
 		switch result.Status {
 		case "project_required":
 			project = true
-			continue
 		case "applied", "checked_no_match":
 		default:
 			invalid = true
@@ -270,9 +314,39 @@ func (m *answerEvidence) filter(ctx context.Context, cm *types.ChatManage, check
 				return slices.Contains(result.OmittedAncillaryDocumentIDs, r.KnowledgeID)
 			})
 		}
-		if len(allowed) == 0 || slices.ContainsFunc(allowed, func(r *types.SearchResult) bool { return result.Versions[r.KnowledgeID] == "" }) {
+		// A strict legacy result must still cover every non-omitted document.
+		// Only an explicit current result can attest a live, unpinned row.
+		if !result.CurrentEvidence && result.Status != "project_required" && slices.ContainsFunc(allowed, func(r *types.SearchResult) bool { return result.Versions[r.KnowledgeID] == "" }) {
 			invalid = true
 			continue
+		}
+		needsProject := result.Status == "project_required" || slices.Contains(rev.ProjectKBs, kb) || (rev.ProjectRequired && len(rev.ProjectKBs) == 0)
+		excluded := map[string]bool{}
+		for _, r := range allowed {
+			doc := r.KnowledgeID
+			pinned := result.Versions[doc] != ""
+			current := result.CurrentEvidence && slices.Contains(result.CurrentDocumentIDs, doc)
+			if pinned == current || slices.Contains(result.UnavailableDocumentIDs, doc) || needsProject && pinned {
+				excluded[r.ID] = true
+				continue
+			}
+			// A withdrawn correction invalidates its reverse-only discovery,
+			// never another passage independently found in the same library.
+			if reverseOnly[r] {
+				f := extensionbridge.SourceInput{DocumentID: doc, ChunkID: r.ID, Field: "content", ValueHash: extensionbridge.SourceFieldHash(r.Content)}
+				if !pinned || !rev.AllowsFinalSlice(kb, []extensionbridge.SourceInput{f}, result) {
+					excluded[r.ID] = true
+				}
+			}
+		}
+		if len(excluded) > 0 {
+			invalid = true
+			proof := []extensionbridge.EvidenceSliceResult{result}
+			allowed = retainAnswerRows(allowed, proof, excluded)
+			result = proof[0]
+			if len(allowed) == 0 {
+				continue
+			}
 		}
 		m.trimmed += trimmed
 		if trimmed > 0 {
@@ -285,7 +359,11 @@ func (m *answerEvidence) filter(ctx context.Context, cm *types.ChatManage, check
 		}
 		m.attachmentPins[kb] = result.Versions
 		for _, r := range allowed {
-			r.Metadata = map[string]string{"source_version_id": result.Versions[r.KnowledgeID]}
+			if v := result.Versions[r.KnowledgeID]; v != "" {
+				r.Metadata = map[string]string{"source_version_id": v}
+			} else {
+				r.Metadata = map[string]string{"source_evidence_kind": "native_current"}
+			}
 			good[r] = true
 		}
 		attachCorrectionReferences(allowed, result.CorrectionItems)
@@ -299,11 +377,12 @@ func (m *answerEvidence) filter(ctx context.Context, cm *types.ChatManage, check
 		if budgetBlocked {
 			return ErrEvidenceBudget.Err
 		}
-		if project && !invalid {
+		if project {
 			m.status = "project_required"
 		}
 		return ErrNoVerifiedAnswer.Err
 	}
+	m.needsProject = project
 	switch {
 	case invalid || project:
 		m.status = "partial_sources"
@@ -313,6 +392,39 @@ func (m *answerEvidence) filter(ctx context.Context, cm *types.ChatManage, check
 		m.status = "checked_no_match"
 	}
 	return nil
+}
+
+// retainAnswerRows removes withdrawn sources and their proof, not a whole KB.
+// CorrectionContent is one indivisible approved block: if a clause in it is
+// withheld, never expose the prose or an uncorrected affected source.
+func retainAnswerRows(rows []*types.SearchResult, proof []extensionbridge.EvidenceSliceResult, excluded map[string]bool) []*types.SearchResult {
+	for i := range proof {
+		s := &proof[i]
+		if slices.ContainsFunc(s.CorrectionItems, func(item types.CorrectionReference) bool { return excluded[item.ChunkID] }) {
+			for _, item := range s.CorrectionItems {
+				excluded[item.ChunkID] = true
+			}
+			s.CorrectionItems, s.CorrectionContent, s.AnnotationPolicy = nil, "", ""
+			s.Status = "checked_no_match"
+		}
+		s.FeedbackSources = slices.DeleteFunc(s.FeedbackSources, func(a types.FeedbackCitationAnchor) bool { return excluded[a.ChunkID] })
+	}
+	rows = slices.DeleteFunc(rows, func(r *types.SearchResult) bool { return excluded[r.ID] })
+	kept := map[string]bool{}
+	for _, r := range rows {
+		kept[r.KnowledgeID] = true
+	}
+	for i := range proof {
+		s := &proof[i]
+		for doc := range s.Versions {
+			if !kept[doc] {
+				delete(s.Versions, doc)
+				s.DeadlinePolicy = ""
+			}
+		}
+		s.CurrentDocumentIDs = slices.DeleteFunc(s.CurrentDocumentIDs, func(id string) bool { return !kept[id] })
+	}
+	return rows
 }
 
 // Attachment display is separate from the body citations in MergeResult.
@@ -339,6 +451,12 @@ func (m *answerEvidence) addGuidance(msgs []chat.Message, handle func(string) st
 		return msgs
 	}
 	msgs = slices.Clone(msgs)
+	if m.needsProject {
+		msgs[0].Content += "\n只回答现有原文能独立支持的部分；涉及具体项目的结论须先询问项目，不能把一般规定当成该项目的结论。"
+	}
+	if m.contextOmitted {
+		msgs[0].Content += "\n部分附加上下文未纳入本次核对。只使用本轮提供的知识库原文，不声称已核对引文、上传材料或旧回答。"
+	}
 	if m.checklist {
 		msgs[0].Content += "\n" + extensionbridge.ChecklistPolicy
 	}

@@ -326,7 +326,7 @@ func (t *SearchKnowledgeTool) Execute(ctx context.Context, args json.RawMessage)
 		// Apply the same native tool output budget before checking the rows
 		// that will actually be offered to this turn.
 		var reverse extensionbridge.CorrectionEvidence
-		if extensionbridge.MultiKBEvidenceEnabled(ctx) && searchCalls > 0 && len(searchFailures) == 0 && (len(allResults) > 0 || !rawHadHits) && t.patternFilter == nil {
+		if !checkedReq.partialScope && extensionbridge.MultiKBEvidenceEnabled(ctx) && searchCalls > 0 && len(searchFailures) == 0 && (len(allResults) > 0 || !rawHadHits) && t.patternFilter == nil {
 			var native []*types.SearchResult
 			for _, r := range final {
 				if r != nil {
@@ -347,23 +347,53 @@ func (t *SearchKnowledgeTool) Execute(ctx context.Context, args json.RawMessage)
 					load = t.recoverCheckedSources
 				}
 				reverse = load(ctx, searchTargets, kbList, hits, query, checkedReq.question)
-				if reverse.ProjectRequired {
-					checkedReq.answer = checkedKnowledgeResults(ctx, nil, query, checkedReq.question, checkedReq.check, false)
-					checkedReq.answer.Status = "project_required"
-					return checkedReq.answer.Result, nil
+				if reverse.ProjectRequired && len(reverse.ProjectKBs) == 0 {
+					final = nil
 				}
 				final = slices.DeleteFunc(final, func(r *searchResultWithMeta) bool {
 					return r != nil && slices.Contains(reverse.ProjectKBs, r.KnowledgeBaseID)
 				})
-				final = mergeRecoveredSources(final, reverse.Rows, query, limit)
+				if !reverse.ProjectRequired {
+					final = mergeRecoveredSources(final, reverse.Rows, query, limit)
+				}
 			}
 		}
 		_, omitted := t.formatWithinBudget(ctx, final, kbIDs, query, mode)
-		checkedReq.answer = checkedKnowledgeResults(ctx, final[:len(final)-omitted], query, checkedReq.question, reverse.FinalChecker(checkedReq.check), len(searchFailures) > 0 || reverse.Partial || reverse.Status == "unavailable")
+		checkedReq.answer = checkedKnowledgeResults(ctx, final[:len(final)-omitted], query, checkedReq.question, reverse.FinalChecker(checkedReq.check), checkedReq.partialScope || len(searchFailures) > 0 || reverse.Partial || reverse.Status == "unavailable")
+		if reverse.ProjectRequired {
+			if len(checkedReq.answer.Refs) == 0 {
+				checkedReq.answer.Status = "project_required"
+				return checkedReq.answer.Result, nil
+			}
+			checkedReq.answer.Status = "partial_sources"
+			checkedReq.answer.Policy += "\n" + projectClarification
+		}
 
-		checkedReq.answer.AttachmentStates = attachCheckedDownloads(extensionbridge.WithChecklistCards(ctx, extensionbridge.ParentChecklist(checkedReq.question)), checkedReq.answer.Refs, searchTargets, extensionbridge.EnrichBoundAnswerAttachments, checkedReq.answer.omittedCardKB)
+		// A file selection is not authority to display sibling downloads.
+		// Only the existing selected-document proof can attach those cards.
+		singleFile := len(t.searchTargets) == 1 && t.searchTargets[0] != nil && t.searchTargets[0].Type == types.SearchTargetTypeKnowledge && len(t.searchTargets[0].KnowledgeIDs) == 1
+		if !singleFile {
+			checkedReq.answer.AttachmentStates = attachCheckedDownloads(extensionbridge.WithChecklistCards(ctx, extensionbridge.ParentChecklist(checkedReq.question)), checkedReq.answer.Refs, searchTargets, extensionbridge.EnrichBoundAnswerAttachments, checkedReq.answer.omittedCardKB)
+		}
 		if checkedReq.exploreRelated {
 			t.addCheckedRelated(ctx, checkedReq.answer, searchTargets, query, checkedReq.question)
+		}
+		if _, tracked := extensionbridge.SourceRunFromContext(ctx); tracked && sourceKnown {
+			var retained []*searchResultWithMeta
+			for _, r := range checkedReq.answer.Refs {
+				if r.Metadata["source_version_id"] == "" {
+					sourceKnown = false
+					break
+				}
+				retained = append(retained, &searchResultWithMeta{KnowledgeBaseID: r.KnowledgeBaseID, SearchResult: r})
+			}
+			inputs, known := searchSourceInputs(retained)
+			if err := extensionbridge.CaptureSourceInputs(ctx, inputs, known && sourceKnown); err != nil {
+				return blockedKnowledgeResult(err)
+			}
+			if known && sourceKnown && ctx.Value(correctionSourceSearchKey{}) == true && extensionbridge.SelectedDocumentFeedbackEnabled(ctx) {
+				extensionbridge.CaptureSelectedDocumentSearch(ctx, checkedReq.answer.Refs)
+			}
 		}
 		return checkedReq.answer.Result, nil
 	}

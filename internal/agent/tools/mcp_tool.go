@@ -187,7 +187,7 @@ func (t *MCPTool) Execute(ctx context.Context, args json.RawMessage) (*types.Too
 			Error:   fmt.Sprintf("Failed to parse args: %v", err),
 		}, err
 	}
-	if _, pin := input["version_id"]; pin && trustedRelatedTool(t) && t.mcpTool.Name == "search_archived_documents" && ctx.Value(archiveTargetKey{}) == nil {
+	if _, pin := input["version_id"]; (pin || ctx.Value(currentKnowledgeOnlyKey{}) == true) && trustedRelatedTool(t) && t.mcpTool.Name == "search_archived_documents" && ctx.Value(archiveTargetKey{}) == nil {
 		return blockedKnowledgeResult(extensionbridge.ErrDocumentUnavailable)
 	}
 
@@ -1105,4 +1105,12 @@ func (t *MCPTool) approvalGrant(ctx context.Context) (grant, scope string) {
 		return grant, fmt.Sprintf("调用 %s 的工具 %s", t.service.Name, t.mcpTool.Name)
 	}
 	return grant, fmt.Sprintf("Call %s tool %s", t.service.Name, t.mcpTool.Name)
+}
+
+type currentKnowledgeOnlyKey struct{}
+
+// WithCurrentKnowledgeOnly prevents an Agent from using the local archive
+// as a fallback when the original user requested ordinary current material.
+func WithCurrentKnowledgeOnly(ctx context.Context) context.Context {
+	return context.WithValue(ctx, currentKnowledgeOnlyKey{}, true)
 }

@@ -49,6 +49,7 @@ type RelatedExpansion struct {
 	Status          string
 	Sources         []RelatedSource
 	ProjectRequired bool
+	ProjectAnchors  []RelatedAnchor
 }
 
 // A grant comes only from native search resolution, never from a graph node or model input.
@@ -365,7 +366,10 @@ func exploreRelated(ctx context.Context, anchors []RelatedHit, query, question s
 
 			// A project-gated contextual reference is not itself an applicable rule.
 			// Only a formal supplement can require clarification instead of answering from its parent.
-			out.ProjectRequired = out.ProjectRequired || p.t.Kind == "supplement"
+			if p.t.Kind == "supplement" {
+				out.ProjectRequired = true
+				out.ProjectAnchors = append(out.ProjectAnchors, p.a)
+			}
 			partial = true
 			continue
 		}

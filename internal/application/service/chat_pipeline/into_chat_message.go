@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"github.com/Tencent/WeKnora/internal/extensionbridge"
 	"html"
-	"slices"
 	"strings"
 
 	"github.com/Tencent/WeKnora/internal/reranking"
@@ -30,7 +29,7 @@ type PluginIntoChatMessage struct {
 func NewPluginIntoChatMessage(
 	eventManager *EventManager, messageService interfaces.MessageService, kbService interfaces.KnowledgeBaseService, chunks interfaces.ChunkRepository, docs interfaces.KnowledgeRepository,
 ) *PluginIntoChatMessage {
-	p := NewPluginIntoChatMessageWithChecker(eventManager, messageService, kbService, extensionbridge.CheckNativeEvidenceSlice)
+	p := NewPluginIntoChatMessageWithChecker(eventManager, messageService, kbService, extensionbridge.CheckCurrentEvidenceSlice)
 	if chunks != nil && docs != nil {
 		p.relatedReader = extensionbridge.NewRelatedBodyReader(chunks, docs.GetKnowledgeByID)
 	}
@@ -54,32 +53,19 @@ func (p *PluginIntoChatMessage) ActivationEvents() []types.EventType {
 func (p *PluginIntoChatMessage) OnEvent(ctx context.Context,
 	eventType types.EventType, chatManage *types.ChatManage, next func() *PluginError,
 ) *PluginError {
-	if extensionbridge.MultiKBEvidenceEnabled(ctx) && !chatManage.NeedsRetrieval() {
+	if UsesAnswerEvidence(ctx) && !chatManage.NeedsRetrieval() {
 		// A no-search intent is ordinary chat; never inherit stale retrieval rows.
 		chatManage.MergeResult = nil
 		chatManage.RenderedContexts = ""
 		chatManage.ContextImages = nil
 		chatManage.ContextImageChunkIDs = nil
-	} else if extensionbridge.MultiKBEvidenceEnabled(ctx) {
+	} else if UsesAnswerEvidence(ctx) {
 		m := answerEvidenceFrom(ctx)
 		if m == nil || p.checkSlice == nil {
 			return ErrNoVerifiedAnswer
 		}
 		rev := m.reverse
-		if rev.ProjectRequired {
-			m.status = "project_required"
-			chatManage.MergeResult = nil
-			chatManage.SearchResult = nil
-			chatManage.RerankResult = nil
-			return ErrNoVerifiedAnswer
-		}
-		if len(rev.ProjectKBs) > 0 {
-			chatManage.MergeResult = slices.DeleteFunc(chatManage.MergeResult, func(r *types.SearchResult) bool {
-				return r != nil && slices.Contains(rev.ProjectKBs, r.KnowledgeBaseID)
-			})
-		}
-		chatManage.MergeResult = append(chatManage.MergeResult, rev.Rows...)
-		if len(chatManage.MergeResult) == 0 {
+		if len(chatManage.MergeResult) == 0 && len(rev.Rows) == 0 {
 			if rev.ProjectRequired {
 				m.status = "project_required"
 				return ErrNoVerifiedAnswer
@@ -87,15 +73,12 @@ func (p *PluginIntoChatMessage) OnEvent(ctx context.Context,
 			return ErrSearchNothing
 		}
 		endProgress := BeginAnswerStageProgress(ctx, chatManage, VerifySourcesProgressTool)
-		if err := m.filter(ctx, chatManage, rev.FinalChecker(p.checkSlice)); err != nil {
+		if err := m.filter(ctx, chatManage, p.checkSlice); err != nil {
 			endProgress("failed")
 			if errors.Is(err, ErrEvidenceBudget.Err) {
 				return ErrEvidenceBudget
 			}
 			return ErrNoVerifiedAnswer
-		}
-		if rev.Partial || rev.ProjectRequired {
-			m.status = "partial_sources"
 		}
 		m.attachments(ctx, chatManage)
 		if err := m.related(ctx, chatManage, p.relatedReader, extensionbridge.ExploreCurrentRelations); err != nil {
@@ -300,7 +283,7 @@ func (p *PluginIntoChatMessage) OnEvent(ctx context.Context,
 
 	if m := answerEvidenceFrom(ctx); m != nil && m.status != "" {
 		m.promptBinding = answerBinding(chatManage)
-	} else if !extensionbridge.MultiKBEvidenceEnabled(ctx) {
+	} else if !UsesAnswerEvidence(ctx) {
 		p.persistRenderedContent(ctx, chatManage)
 	}
 	return next()

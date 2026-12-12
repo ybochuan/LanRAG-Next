@@ -11,8 +11,11 @@ import (
 	"github.com/Tencent/WeKnora/internal/types"
 )
 
+const projectClarification = "Answer only independent facts from the remaining sources. Ask which project applies before giving any project-dependent conclusion."
+
 type checkedSearchKey struct{}
 type checkedSearchRequest struct {
+	partialScope   bool
 	exploreRelated bool
 	check          sliceChecker
 	question       string
@@ -32,18 +35,28 @@ type CheckedKnowledge struct {
 }
 
 func (t *ToolRegistry) SearchCheckedKnowledge(ctx context.Context, query, question string) (*CheckedKnowledge, error) {
-	return t.searchWithCheckedRelated(ctx, query, question, extensionbridge.CheckNativeEvidenceSlice, true)
+	return t.searchWithCheckedRelated(ctx, query, question, extensionbridge.CheckCurrentEvidenceSlice, true)
 }
 
 func (t *ToolRegistry) searchCheckedKnowledge(ctx context.Context, query, question string, check sliceChecker) (*CheckedKnowledge, error) {
 	return t.searchWithCheckedRelated(ctx, query, question, check, false)
 }
 func (t *ToolRegistry) searchWithCheckedRelated(ctx context.Context, query, question string, check sliceChecker, relations bool) (*CheckedKnowledge, error) {
-	req := &checkedSearchRequest{question: question, check: check, exploreRelated: relations}
 	body, err := json.Marshal(SearchKnowledgeInput{Query: query})
 	if err != nil {
 		return nil, err
 	}
+	return t.executeChecked(ctx, body, question, check, relations)
+}
+
+// ExecuteCheckedSearch keeps model-issued query arguments (including narrowing
+// filters) on the same native dispatcher and proof path as the opening search.
+func (t *ToolRegistry) ExecuteCheckedSearch(ctx context.Context, body json.RawMessage, question string) (*CheckedKnowledge, error) {
+	return t.executeChecked(ctx, body, question, extensionbridge.CheckCurrentEvidenceSlice, true)
+}
+
+func (t *ToolRegistry) executeChecked(ctx context.Context, body json.RawMessage, question string, check sliceChecker, relations bool) (*CheckedKnowledge, error) {
+	req := &checkedSearchRequest{question: question, check: check, exploreRelated: relations}
 	// Use the normal dispatcher, including its per-call runtime authority fence,
 	// argument schema validation, timeout and native execution middleware.
 	if t == nil {
@@ -68,12 +81,14 @@ func checkedKnowledgeResults(ctx context.Context, final []*searchResultWithMeta,
 	type group struct {
 		names   []string
 		inputs  []extensionbridge.SourceInput
-		invalid bool
 		checked extensionbridge.EvidenceSliceResult
 		ok      bool
 	}
 	groups := map[string]*group{}
-	chunkOwners := map[string]string{}
+	// A chunk handle must have one unambiguous KB, document and body.
+	// Keep ambiguous rows out of both the proof and the final render.
+	byID := make(map[string]*searchResultWithMeta)
+	var candidates []*searchResultWithMeta
 	seenFields := map[string]map[extensionbridge.SourceInput]bool{}
 	var order []string
 	// Native search also ranks derived summaries. They are discovery signals,
@@ -90,6 +105,25 @@ func checkedKnowledgeResults(ctx context.Context, final []*searchResultWithMeta,
 			summaryDocuments[documentKey{kb, r.KnowledgeID}] = true
 			continue
 		}
+		if r.SearchResult.KnowledgeBaseID != kb || r.ID == "" || r.KnowledgeID == "" || r.ContentRewritten || len(r.CitationSources) != 0 || strings.TrimSpace(r.Content) == "" || r.ChunkType != string(types.ChunkTypeText) {
+			partial = true
+			continue
+		}
+		if prev, duplicate := byID[r.ID]; duplicate {
+			if prev != nil && (prev.KnowledgeBaseID != kb || prev.KnowledgeID != r.KnowledgeID || prev.Content != r.Content || prev.ContentRevision != r.ContentRevision || prev.KnowledgeTitle != r.KnowledgeTitle || prev.KnowledgeFilename != r.KnowledgeFilename) {
+				byID[r.ID] = nil
+				partial = true
+			}
+			continue
+		}
+		byID[r.ID] = r
+		candidates = append(candidates, r)
+	}
+	for _, r := range candidates {
+		if byID[r.ID] == nil {
+			continue
+		}
+		kb := r.KnowledgeBaseID
 		g := groups[kb]
 		if g == nil {
 			g = &group{}
@@ -97,18 +131,6 @@ func checkedKnowledgeResults(ctx context.Context, final []*searchResultWithMeta,
 			groups[kb] = g
 			order = append(order, kb)
 		}
-		if r.SearchResult.KnowledgeBaseID != kb || r.ID == "" || r.KnowledgeID == "" || r.ContentRewritten || len(r.CitationSources) != 0 || strings.TrimSpace(r.Content) == "" || r.ChunkType != string(types.ChunkTypeText) {
-			g.invalid = true
-			continue
-		}
-		// The native citation codec registers a single handle per chunk ID.
-		// It cannot represent two different sources with the same chunk handle.
-		if owner := chunkOwners[r.ID]; owner != "" && owner != kb {
-			g.invalid = true
-			groups[owner].invalid = true
-			continue
-		}
-		chunkOwners[r.ID] = kb
 		g.names = append(g.names, r.KnowledgeTitle, r.KnowledgeFilename)
 		for _, f := range []struct {
 			chunk, field string
@@ -129,10 +151,6 @@ func checkedKnowledgeResults(ctx context.Context, final []*searchResultWithMeta,
 	projectPending := false
 	for _, kb := range order {
 		g := groups[kb]
-		if g.invalid {
-			partial = true
-			continue
-		}
 		v, err := check(extensionbridge.WithNamedDocumentCheck(ctx, query, question, g.names...), kb, g.inputs, query, question)
 		if err != nil || !slices.Contains([]string{"checked_no_match", "applied", "project_required"}, v.Status) {
 			partial = true
@@ -140,7 +158,8 @@ func checkedKnowledgeResults(ctx context.Context, final []*searchResultWithMeta,
 		}
 		valid := true
 		for _, i := range g.inputs {
-			if v.Versions[i.DocumentID] == "" && !slices.Contains(v.OmittedAncillaryDocumentIDs, i.DocumentID) {
+			if v.Versions[i.DocumentID] == "" && !slices.Contains(v.OmittedAncillaryDocumentIDs, i.DocumentID) &&
+				!(v.CurrentEvidence && (slices.Contains(v.CurrentDocumentIDs, i.DocumentID) || slices.Contains(v.UnavailableDocumentIDs, i.DocumentID))) {
 				valid = false
 				break
 			}
@@ -150,10 +169,15 @@ func checkedKnowledgeResults(ctx context.Context, final []*searchResultWithMeta,
 			continue
 		}
 		g.checked = v
+		if len(v.UnavailableDocumentIDs) > 0 {
+			partial = true
+		}
 		// A version match is not permission to answer a project-dependent
-		// question. Keep the verified identities for summary accounting only.
+		// question. Only independent, explicitly checked current rows have
+		// no bound correction and can survive this library's project gate.
 		if v.Status == "project_required" {
 			projectPending = true
+			g.ok = v.CurrentEvidence && len(v.CurrentDocumentIDs) > 0
 			continue
 		}
 		if len(v.OmittedAncillaryDocumentIDs) > 0 {
@@ -179,14 +203,14 @@ func checkedKnowledgeResults(ctx context.Context, final []*searchResultWithMeta,
 	}
 	for doc := range summaryDocuments {
 		g := groups[doc.kb]
-		if g == nil || (g.checked.Versions[doc.doc] == "" && !slices.Contains(g.checked.OmittedAncillaryDocumentIDs, doc.doc)) {
+		if g == nil || (g.checked.Versions[doc.doc] == "" && !slices.Contains(g.checked.OmittedAncillaryDocumentIDs, doc.doc) && !(g.checked.CurrentEvidence && slices.Contains(g.checked.CurrentDocumentIDs, doc.doc))) {
 			partial = true
 			break
 		}
 	}
 	var rows []map[string]any
-	for _, r := range final {
-		if r == nil || r.SearchResult == nil || r.ChunkType == string(types.ChunkTypeSummary) {
+	for _, r := range candidates {
+		if byID[r.ID] == nil {
 			continue
 		}
 		g := groups[r.KnowledgeBaseID]
@@ -194,12 +218,23 @@ func checkedKnowledgeResults(ctx context.Context, final []*searchResultWithMeta,
 			continue
 		}
 		v := g.checked.Versions[r.KnowledgeID]
-		if v == "" {
+		if pin := r.Metadata["source_version_id"]; pin != "" && pin != v {
+			partial = true
 			continue
 		}
-		ref := &types.SearchResult{ChunkIndex: r.ChunkIndex, ID: r.ID, KnowledgeID: r.KnowledgeID, KnowledgeBaseID: r.KnowledgeBaseID, KnowledgeTitle: r.KnowledgeTitle, KnowledgeFilename: r.KnowledgeFilename, Content: r.Content, ChunkType: r.ChunkType, Score: r.Score, Metadata: map[string]string{"source_version_id": v}}
+		if g.checked.Status == "project_required" && v != "" {
+			continue
+		}
+		metadata := map[string]string{"source_version_id": v}
+		if v == "" {
+			if !g.checked.CurrentEvidence || !slices.Contains(g.checked.CurrentDocumentIDs, r.KnowledgeID) {
+				continue
+			}
+			metadata = map[string]string{"source_evidence_kind": "native_current"}
+		}
+		ref := &types.SearchResult{ChunkIndex: r.ChunkIndex, ID: r.ID, KnowledgeID: r.KnowledgeID, KnowledgeBaseID: r.KnowledgeBaseID, KnowledgeTitle: r.KnowledgeTitle, KnowledgeFilename: r.KnowledgeFilename, Content: r.Content, ChunkType: r.ChunkType, Score: r.Score, ContentRevision: r.ContentRevision, Metadata: metadata}
 		for _, c := range g.checked.CorrectionItems {
-			if c.DocumentID == r.KnowledgeID && c.ChunkID == r.ID && c.VersionID == v {
+			if v != "" && c.DocumentID == r.KnowledgeID && c.ChunkID == r.ID && c.VersionID == v {
 				ref.CorrectionItems = append(ref.CorrectionItems, c)
 			}
 		}
@@ -217,6 +252,9 @@ func checkedKnowledgeResults(ctx context.Context, final []*searchResultWithMeta,
 	body, _ := json.Marshal(rows)
 	if extensionbridge.ParentChecklist(question) {
 		policies = append(policies, extensionbridge.ChecklistPolicy)
+	}
+	if projectPending && len(rows) > 0 {
+		policies = append(policies, projectClarification)
 	}
 	out.Policy = strings.Join(policies, "\n")
 	out.Correction = strings.Join(corrections, "\n")

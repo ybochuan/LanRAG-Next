@@ -64,3 +64,49 @@ func TestCheckedSearchUsesNativeToolAndPreservesExplicitFileScope(t *testing.T) 
 	require.Error(t, err)
 	require.Nil(t, res)
 }
+
+func TestCheckedSearchKeepsNativeScopeOnLaterSearch(t *testing.T) {
+	t.Setenv("AGENTRAG_MANAGEMENT_KEY", "")
+	targets := types.SearchTargets{{Type: types.SearchTargetTypeKnowledgeBase, KnowledgeBaseID: "A", TenantID: 7}, {Type: types.SearchTargetTypeKnowledge, KnowledgeIDs: []string{"b"}, KnowledgeBaseID: "B", TenantID: 7}}
+	var results []*types.SearchResult
+	for i, item := range [][2]string{{"A", "governance-revoked"}, {"B", "private"}, {"A", "active"}, {"B", "b"}} {
+		r := checkedRow(item[0], item[1], "chunk-"+item[1], "BODY-"+item[1]).SearchResult
+		r.Score = 1 - float64(i)*.1
+		results = append(results, r)
+	}
+	r := NewToolRegistry()
+	r.RegisterTool(NewSearchKnowledgeTool(&stubKnowledgeBaseService{results: results}, nil, nil, targets, nil, &config.Config{Conversation: &config.ConversationConfig{}}))
+	check := func(_ context.Context, kb string, inputs []extensionbridge.SourceInput, q, question string) (extensionbridge.EvidenceSliceResult, error) {
+		require.Equal(t, "narrow", q)
+		require.Equal(t, "original", question)
+		for _, in := range inputs {
+			require.NotContains(t, []string{"private", "governance-revoked"}, in.DocumentID)
+		}
+		if kb == "B" {
+			return extensionbridge.EvidenceSliceResult{Status: "checked_no_match", Versions: map[string]string{"b": "v1"}}, nil
+		}
+		return extensionbridge.EvidenceSliceResult{Status: "checked_no_match", CurrentEvidence: true, CurrentDocumentIDs: []string{"active"}}, nil
+	}
+	got, err := r.executeChecked(t.Context(), json.RawMessage(`{"query":"narrow","mode":"keyword","limit":1,"knowledge_base_ids":["A"]}`), "original", check, false)
+	require.NoError(t, err)
+	require.Len(t, got.Refs, 1)
+	require.Equal(t, "BODY-active", got.Refs[0].Content)
+	require.Equal(t, "native_current", got.Refs[0].Metadata["source_evidence_kind"])
+	_, err = r.executeChecked(t.Context(), json.RawMessage(`{"query":"narrow","knowledge_base_ids":["outside"]}`), "original", check, false)
+	require.Error(t, err)
+
+	old := governedDocuments
+	t.Cleanup(func() { governedDocuments = old })
+	governedDocuments = func(ctx context.Context, tenant uint64, kb string, ids []string) (map[string]bool, error) {
+		if kb == "B" {
+			return nil, errors.New("unavailable library")
+		}
+		return old(ctx, tenant, kb, ids)
+	}
+	got, err = r.searchCheckedKnowledge(t.Context(), "narrow", "original", check)
+	require.NoError(t, err)
+	require.Len(t, got.Refs, 1)
+	require.Equal(t, "BODY-active", got.Refs[0].Content)
+	require.Equal(t, "partial_sources", got.Status)
+	require.NotContains(t, got.Result.Output, "governance-revoked")
+}

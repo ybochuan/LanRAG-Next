@@ -130,13 +130,16 @@ func TestPolicyRejectsDatesAndDisabledDocumentsBeforeSweep(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	ids := []string{"valid", "expired", "future", "bad-date", "disabled"}
+	ids := []string{"valid", "expired", "future", "bad-date", "deleted", "disabled"}
 	for _, id := range ids {
 		if _, err := lifecycle.NewStore(db).Append(ctx, lifecycle.Event{EventID: id, TenantID: 7, KnowledgeBaseID: "kb-a", DocumentID: id, ToState: lifecycle.Active, Reason: "fixture", OccurredAt: time.Now()}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.Exec(`INSERT INTO ext_document_availability VALUES('7','kb-a','deleted','deleted','2026-12-12T12:00:00Z','synthetic')`); err != nil {
+			return err
+		}
 		_, err := tx.Exec(`INSERT INTO ext_document_annotations VALUES
 		('7','kb-a','expired',1,NULL,'2000-01-01T00:00:00Z',NULL,'{}'),
 		('7','kb-a','future',1,'2099-01-01T00:00:00Z',NULL,NULL,'{}'),
