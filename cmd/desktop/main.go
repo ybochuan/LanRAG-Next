@@ -448,6 +448,9 @@ func main() {
 	if installed != nil {
 		core := proxy
 		proxy = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if serveInstalledLiteConfig(w, r, installed.webConfig) {
+				return
+			}
 			if strings.HasPrefix(r.URL.Path, "/extensions/models/") {
 				installed.supervisor.ServeHTTP(w, r)
 				return

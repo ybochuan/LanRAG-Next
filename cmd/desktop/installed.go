@@ -14,6 +14,7 @@ var errDesktopStoragePrepared = errors.New("desktop database migration completed
 
 type installedDesktop struct {
 	profile    string
+	webConfig  string
 	host       *agentrag.Host
 	supervisor *agentrag.ModelSupervisor
 	close      func()

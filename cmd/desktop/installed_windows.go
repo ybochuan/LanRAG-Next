@@ -74,7 +74,7 @@ func prepareInstalledDesktop(executable string) (*installedDesktop, error) {
 		return nil, err
 	}
 	supervisor := agentrag.NewModelSupervisor(profile, filepath.Join(appDir, "model-supervisor.exe"))
-	return &installedDesktop{profile: profile, host: host, supervisor: supervisor, close: func() {
+	return &installedDesktop{profile: profile, webConfig: filepath.Join(resources, "web", "config.js"), host: host, supervisor: supervisor, close: func() {
 		_ = os.Remove(filepath.Join(profile, "core.url"))
 		_ = windows.CloseHandle(lock)
 	}}, nil
