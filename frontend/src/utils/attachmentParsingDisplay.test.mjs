@@ -52,3 +52,21 @@ test('getAttachmentParsingSummaryHtml renders skipped count', () => {
   })
   assert.equal(html, '已解析 <strong>2</strong> 个附件，<strong>1</strong> 个未完成已跳过')
 })
+
+test('getAttachmentParsingSummaryHtml treats normalized attachment errors as text', () => {
+  const html = getAttachmentParsingSummaryHtml(t, {
+    success: false,
+    error: '  附件解析失败:  "R&D <tag>.pdf"  ',
+    output: 'other output',
+  })
+  assert.equal(html, '&quot;R&amp;D &lt;tag&gt;.pdf&quot;')
+})
+
+test('getAttachmentParsingSummaryHtml preserves literal text in fallback output', () => {
+  const html = getAttachmentParsingSummaryHtml(t, {
+    success: false,
+    output: "O'Brien &amp; <tag>",
+  })
+  assert.equal(html, "O'Brien &amp;amp; &lt;tag&gt;")
+  assert.equal(getAttachmentParsingSummaryHtml(t, { success: false }), '')
+})
