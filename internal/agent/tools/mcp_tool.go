@@ -159,6 +159,9 @@ func (t *MCPTool) Execute(ctx context.Context, args json.RawMessage) (*types.Too
 	if err := rejectUnattributed(ctx); err != nil && !trustedRelatedTool(t) {
 		return blockedKnowledgeResult(err)
 	}
+	if target, _ := ctx.Value(archiveTargetKey{}).(*types.MCPService); target != nil && !sameArchiveTool(t, target) {
+		return blockedKnowledgeResult(extensionbridge.ErrDocumentUnavailable)
+	}
 	logger.GetLogger(ctx).Infof("Executing MCP tool: %s from service: %s", t.mcpTool.Name, t.service.Name)
 
 	// Re-check the policy at call time as well as during registration. An agent
@@ -184,6 +187,10 @@ func (t *MCPTool) Execute(ctx context.Context, args json.RawMessage) (*types.Too
 			Error:   fmt.Sprintf("Failed to parse args: %v", err),
 		}, err
 	}
+	if _, pin := input["version_id"]; pin && trustedRelatedTool(t) && t.mcpTool.Name == "search_archived_documents" && ctx.Value(archiveTargetKey{}) == nil {
+		return blockedKnowledgeResult(extensionbridge.ErrDocumentUnavailable)
+	}
+
 	if result, err := checkMCPCallGuard(ctx, t.service.ID, t.mcpTool.Name, args); result != nil || err != nil {
 		return result, err
 	}

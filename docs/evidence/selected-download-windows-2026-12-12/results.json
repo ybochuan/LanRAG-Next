@@ -1,0 +1,836 @@
+{
+  "patch": "lanrag-selected-parent-download-verified.patch",
+  "sha256": "5f78fe611fd4d6ae09f72dd77782d51cc98a5eb68187a1b613e5256e68720cd8",
+  "base": "11f0a308cb6aa40e4dc4d6e15c96c59518ebffb4 + uncommitted 18-relationship source combination",
+  "candidate_ports_only_overlay": [
+    {
+      "before": "1BFB38A8DC2569360020837E96F9F184BEBB24A9836CC44451D5D96D348E4F6A",
+      "port_replacements": 1,
+      "path": "cmd/desktop/agentrag/host.go",
+      "after": "C7BF95DF85694CFE4C55CF7348180573502E018E7A49D21CDD6399E6ED6E6451"
+    },
+    {
+      "before": "E4C6375EBC9DF35B27CBB3AD603CBE29CA68D1F65ABCDB23EA26F879F068C517",
+      "port_replacements": 2,
+      "path": "cmd/desktop/agentrag/mcp.go",
+      "after": "AC951A40EF478209365AE161D8CEE6EA936F644B669B7BFFE2543FAADADCAA30"
+    },
+    {
+      "before": "415EA74521E0474057A330E5882AAD93A2A53C56B16AB3C0247A4F24E4945D5B",
+      "port_replacements": 1,
+      "path": "extensions/bridge/server.go",
+      "after": "18775B8663E775184531B497401B2CDE914D429BD37842C0ACF11E5305CCE40E"
+    },
+    {
+      "before": "9A5123DEF1D2BD40F2EDF1205FB81C8D8EEDD37A4FEA4B88B127671728301ADA",
+      "port_replacements": 1,
+      "path": "extensions/parser/native.go",
+      "after": "8E0A0C97E379D6538D6059CA8F76B6CC2441979CEC4A9069EADCFD02F7C40E01"
+    },
+    {
+      "before": "0E685C825E8A8B1F7051DBA197F70B614DFBC15C9815D5077856ECEF76B4A774",
+      "port_replacements": 1,
+      "path": "internal/agent/tools/related_mcp.go",
+      "after": "EDF8C4ABCEA15ED7199B57DACDD6C11314E476EC5F1790275BDE0C195F77BFC0"
+    },
+    {
+      "before": "F252A8F43E45184F89022805FCC875D31725854A44FE738E1A102C70CFA6A5DC",
+      "port_replacements": 1,
+      "path": "internal/extensionbridge/attachment_delete.go",
+      "after": "47C0453D7A76836A4D3E381A56F9BE444797E4F46FC0197F10F6117451873E80"
+    },
+    {
+      "before": "014EB6875C297442248D835B2E5E8F2E751621F18523A4CBC62B547C226C8B2B",
+      "port_replacements": 1,
+      "path": "internal/extensionbridge/attachments.go",
+      "after": "1B58DE45ACAF0FE9E9EA3DF03C769D09A18FE8101C4966364D56D74311209C52"
+    },
+    {
+      "before": "18423C74DDA32434BA7065651590F83F1B4F559196F42F0EE0D160ED7C676FF0",
+      "port_replacements": 1,
+      "path": "internal/extensionbridge/bound_attachments.go",
+      "after": "7C193AAD726A9F86BA4D6767F29D10B153E8318DECE6C1A9964163F8CE571B87"
+    },
+    {
+      "before": "9D7C3DE8173DC86521871C359CD4D7712E1B905B371EBCFD500BB9DA77461DAC",
+      "port_replacements": 1,
+      "path": "internal/extensionbridge/client.go",
+      "after": "543EC6F8FDC9683614869BD305B7E59E83CF0B1E2142923C98239B4BEA9E719C"
+    },
+    {
+      "before": "87179317FD4676AF08C0BC532AC9C8168B624E3DBABC05477B2B1D350627E54D",
+      "port_replacements": 1,
+      "path": "internal/extensionbridge/correction_pins.go",
+      "after": "EA0F8E9005070C1382DCAFBBA91CC9B1D8BE7B91468DC045FD610F924A30B4D0"
+    },
+    {
+      "before": "CA2305ED21F4DEB6032B32441D7CECB6A7872CE51E9F8A6F9B53FE31DB7A31A9",
+      "port_replacements": 1,
+      "path": "internal/extensionbridge/corrections.go",
+      "after": "E04C0494FC632FDA6360332B402DA99E4C35EC964F734540E1353B0481F24D75"
+    },
+    {
+      "before": "427DEB86A10C1BBB195DFFB82E3F4FFABAC5988C1E1AB5A621B030ED4D007D5F",
+      "port_replacements": 1,
+      "path": "internal/extensionbridge/ingest.go",
+      "after": "768342C75C4075066259179744A34193EFBFBBB3815EAFBC85303BD0A4EFF8FD"
+    },
+    {
+      "before": "08977712E57B38DDA2E30A06BE8D0B8A7742878BBB07718196B5508B070E4851",
+      "port_replacements": 2,
+      "path": "internal/extensionbridge/management.go",
+      "after": "57156D34F577191AAD7F58755FD1EF17B35CF378513E63696CEADF6D25E1FE60"
+    },
+    {
+      "before": "0F3CE4F4E6D09173258B5D084C4B635D1FC1D033A07E8D319BC5E35C8A78EAD7",
+      "port_replacements": 1,
+      "path": "internal/extensionbridge/source_run.go",
+      "after": "F4176BF1CC9C3DEC68531C0B2EBB54E8747AB051D9207873789F5F7F383E66CF"
+    },
+    {
+      "before": "A96CA7531A02D663E20106F86BEA8CE4F4333F1E128030D38FE730D1B8BEAFC7",
+      "port_replacements": 1,
+      "path": "internal/mcp/security.go",
+      "after": "4F90403480619BD45DFD521A5E994CF87CF9AD81F44708FC486402DBD1432231"
+    }
+  ],
+  "runner_sha256": "f207e4d6bd07fa30f0e1a1b33d2271ea5273eb182e8add3ef930f746bd011718",
+  "ts_replay_sha256": "3caafa5472431928669ac40b935ce9349223ed82096d096d06e5d32d5c419c99",
+  "runs": [
+    {
+      "id": "test-be85936918",
+      "program": {
+        "step": "begin",
+        "revision": "11f0a308cb6aa40e4dc4d6e15c96c59518ebffb4-dirty.qa18-selected-port28090",
+        "core": "F38A54C443D21F1A239D6605F9A9A2ECB488CA2FC061D64C0BF4E6C636BCED3D",
+        "host": "4AF20734AF15297495D61D1232B5FFB5456A4D8609E57FA243494D5B4B97892C",
+        "synthetic_only": true
+      },
+      "host": {
+        "step": "host-ready",
+        "pid": 28184,
+        "address": "127.0.0.1:28090",
+        "exe_path_match": true,
+        "ready": true,
+        "bridge": "ok"
+      },
+      "core": {
+        "step": "isolated-core",
+        "core": "http://127.0.0.1:49478",
+        "model_port": 49472,
+        "pid": 35100,
+        "launcher": 37436,
+        "exe_path_match": true
+      },
+      "preflight": {
+        "step": "preflight",
+        "daily_host_pid": null,
+        "isolated_port": 28090,
+        "free": true,
+        "profile": "test-be85936918\\localappdata\\LanRAG Lite",
+        "candidate": "D:\\LanRAG-qa18-selected-1212\\portable",
+        "tray_disabled": true
+      },
+      "fixture": {
+        "step": "fixture-reader",
+        "note": "Test-only HTTP adapter around local pypdf. Exact allow-listed synthetic PDF SHA-256 only; no OCR and not the packaged DocReader.",
+        "port": 49472
+      },
+      "corpus": {
+        "step": "synthetic-corpus",
+        "libraries": 2,
+        "manual_documents": 2,
+        "txt_files": 1,
+        "fixed_versions": true
+      },
+      "child": {
+        "step": "actual-indexed-child",
+        "pdf_hash": "8e897e132171f81413f5e79a3a09c7c78b3621429e4e260cc6ea87c776dbbae0",
+        "actual_child_text_chunks": 1,
+        "source": "pypdf over isolated HTTP DocReader adapter"
+      },
+      "serial_session_attempts": 36,
+      "fixed_pre_session_pause_ms": 350,
+      "automatic_retries": 0,
+      "median_start_interval_ms": 563,
+      "summary": {
+        "step": "summary",
+        "failed": 3,
+        "passed": 51,
+        "observed": 0,
+        "errors": [
+          [
+            "selected-unbound",
+            "builtin-smart-reasoning",
+            "api-/sessions-HTTP 500"
+          ],
+          [
+            "global-list",
+            "builtin-quick-answer",
+            "wrong-native-promotion"
+          ],
+          [
+            "selected-en",
+            "builtin-quick-answer",
+            "api-/sessions-HTTP 500"
+          ]
+        ],
+        "calls": {
+          "embedding": 42,
+          "rerank": 33,
+          "chat": 38,
+          "local_pdf_reader": 1
+        }
+      },
+      "session_busy_local_times": [
+        "2026-12-12 18:32:19.639",
+        "2026-12-12 18:32:37.136"
+      ],
+      "local_reranker_windows_bind_failure": 1,
+      "agent_warning_correlated_to_two_targets": 6,
+      "outcome_by_mode": {
+        "builtin-quick-answer": {
+          "pass": 16,
+          "fail": 2
+        },
+        "builtin-smart-reasoning": {
+          "pass": 17,
+          "fail": 1
+        },
+        "mcp-direct": {
+          "pass": 18
+        }
+      },
+      "card_metadata": {
+        "unbound": {
+          "builtin-quick-answer": {
+            "status": "pass",
+            "cards": 0
+          },
+          "builtin-smart-reasoning": {
+            "status": "pass",
+            "cards": 0
+          },
+          "mcp-direct": {
+            "status": "pass",
+            "cards": 0
+          }
+        },
+        "selected-unbound": {
+          "builtin-quick-answer": {
+            "status": "pass",
+            "cards": 0
+          },
+          "builtin-smart-reasoning": {
+            "status": "fail",
+            "cards": null
+          },
+          "mcp-direct": {
+            "status": "pass",
+            "cards": 0
+          }
+        },
+        "manual-bound": {
+          "builtin-quick-answer": {
+            "status": "pass",
+            "cards": 1
+          },
+          "builtin-smart-reasoning": {
+            "status": "pass",
+            "cards": 1
+          },
+          "mcp-direct": {
+            "status": "pass",
+            "cards": 1
+          }
+        },
+        "global-give": {
+          "builtin-quick-answer": {
+            "status": "pass",
+            "cards": 1
+          },
+          "builtin-smart-reasoning": {
+            "status": "pass",
+            "cards": 1
+          },
+          "mcp-direct": {
+            "status": "pass",
+            "cards": 1
+          }
+        },
+        "global-list": {
+          "builtin-quick-answer": {
+            "status": "fail",
+            "cards": null
+          },
+          "builtin-smart-reasoning": {
+            "status": "pass",
+            "cards": 1
+          },
+          "mcp-direct": {
+            "status": "pass",
+            "cards": 1
+          }
+        },
+        "selected-parent": {
+          "builtin-quick-answer": {
+            "status": "pass",
+            "cards": 0
+          },
+          "builtin-smart-reasoning": {
+            "status": "pass",
+            "cards": 0
+          },
+          "mcp-direct": {
+            "status": "pass",
+            "cards": 1
+          }
+        },
+        "selected-give": {
+          "builtin-quick-answer": {
+            "status": "pass",
+            "cards": 1
+          },
+          "builtin-smart-reasoning": {
+            "status": "pass",
+            "cards": 1
+          },
+          "mcp-direct": {
+            "status": "pass",
+            "cards": 1
+          }
+        },
+        "selected-list": {
+          "builtin-quick-answer": {
+            "status": "pass",
+            "cards": 1
+          },
+          "builtin-smart-reasoning": {
+            "status": "pass",
+            "cards": 1
+          },
+          "mcp-direct": {
+            "status": "pass",
+            "cards": 1
+          }
+        },
+        "selected-body": {
+          "builtin-quick-answer": {
+            "status": "pass",
+            "cards": 0
+          },
+          "builtin-smart-reasoning": {
+            "status": "pass",
+            "cards": 0
+          },
+          "mcp-direct": {
+            "status": "pass",
+            "cards": 1
+          }
+        },
+        "selected-checklist": {
+          "builtin-quick-answer": {
+            "status": "pass",
+            "cards": 0
+          },
+          "builtin-smart-reasoning": {
+            "status": "pass",
+            "cards": 0
+          },
+          "mcp-direct": {
+            "status": "pass",
+            "cards": 1
+          }
+        },
+        "selected-negate": {
+          "builtin-quick-answer": {
+            "status": "pass",
+            "cards": 0
+          },
+          "builtin-smart-reasoning": {
+            "status": "pass",
+            "cards": 0
+          },
+          "mcp-direct": {
+            "status": "pass",
+            "cards": 1
+          }
+        },
+        "selected-en": {
+          "builtin-quick-answer": {
+            "status": "fail",
+            "cards": null
+          },
+          "builtin-smart-reasoning": {
+            "status": "pass",
+            "cards": 1
+          },
+          "mcp-direct": {
+            "status": "pass",
+            "cards": 1
+          }
+        },
+        "selected-link": {
+          "builtin-quick-answer": {
+            "status": "pass",
+            "cards": 1
+          },
+          "builtin-smart-reasoning": {
+            "status": "pass",
+            "cards": 1
+          },
+          "mcp-direct": {
+            "status": "pass",
+            "cards": 1
+          }
+        },
+        "selected-named": {
+          "builtin-quick-answer": {
+            "status": "pass",
+            "cards": 0
+          },
+          "builtin-smart-reasoning": {
+            "status": "pass",
+            "cards": 0
+          },
+          "mcp-direct": {
+            "status": "pass",
+            "cards": 1
+          }
+        },
+        "detached": {
+          "builtin-quick-answer": {
+            "status": "pass",
+            "cards": 0
+          },
+          "builtin-smart-reasoning": {
+            "status": "pass",
+            "cards": 0
+          },
+          "mcp-direct": {
+            "status": "pass",
+            "cards": 0
+          }
+        },
+        "selected-detached": {
+          "builtin-quick-answer": {
+            "status": "pass",
+            "cards": 0
+          },
+          "builtin-smart-reasoning": {
+            "status": "pass",
+            "cards": 0
+          },
+          "mcp-direct": {
+            "status": "pass",
+            "cards": 0
+          }
+        },
+        "restored": {
+          "builtin-quick-answer": {
+            "status": "pass",
+            "cards": 1
+          },
+          "builtin-smart-reasoning": {
+            "status": "pass",
+            "cards": 1
+          },
+          "mcp-direct": {
+            "status": "pass",
+            "cards": 1
+          }
+        },
+        "selected-restored": {
+          "builtin-quick-answer": {
+            "status": "pass",
+            "cards": 1
+          },
+          "builtin-smart-reasoning": {
+            "status": "pass",
+            "cards": 1
+          },
+          "mcp-direct": {
+            "status": "pass",
+            "cards": 1
+          }
+        }
+      },
+      "selector_replay_count": 9,
+      "download": {
+        "step": "attachment-byte-download",
+        "sha256": "8e897e132171f81413f5e79a3a09c7c78b3621429e4e260cc6ea87c776dbbae0",
+        "bytes": 610,
+        "authenticated": 200,
+        "anonymous": 401
+      },
+      "after_detach": {
+        "step": "old-download-after-detach",
+        "status": 403,
+        "matches": false
+      },
+      "stopped": {
+        "step": "finished",
+        "isolated_host_stopped": true,
+        "daily_host_pid_unchanged": true,
+        "cloud_calls": 0
+      }
+    },
+    {
+      "id": "test-70bbbbcbf5",
+      "program": {
+        "step": "begin",
+        "revision": "11f0a308cb6aa40e4dc4d6e15c96c59518ebffb4-dirty.qa18-selected-port28090",
+        "core": "F38A54C443D21F1A239D6605F9A9A2ECB488CA2FC061D64C0BF4E6C636BCED3D",
+        "host": "4AF20734AF15297495D61D1232B5FFB5456A4D8609E57FA243494D5B4B97892C",
+        "synthetic_only": true
+      },
+      "host": {
+        "step": "host-ready",
+        "pid": 14836,
+        "address": "127.0.0.1:28090",
+        "exe_path_match": true,
+        "ready": true,
+        "bridge": "ok"
+      },
+      "core": {
+        "step": "isolated-core",
+        "core": "http://127.0.0.1:52489",
+        "model_port": 52482,
+        "pid": 23400,
+        "launcher": 18992,
+        "exe_path_match": true
+      },
+      "preflight": {
+        "step": "preflight",
+        "daily_host_pid": null,
+        "isolated_port": 28090,
+        "free": true,
+        "profile": "test-70bbbbcbf5\\localappdata\\LanRAG Lite",
+        "candidate": "D:\\LanRAG-qa18-selected-1212\\portable",
+        "tray_disabled": true
+      },
+      "fixture": {
+        "step": "fixture-reader",
+        "note": "Test-only HTTP adapter around local pypdf. Exact allow-listed synthetic PDF SHA-256 only; no OCR and not the packaged DocReader.",
+        "port": 52482
+      },
+      "corpus": {
+        "step": "synthetic-corpus",
+        "libraries": 2,
+        "manual_documents": 2,
+        "txt_files": 1,
+        "fixed_versions": true
+      },
+      "child": {
+        "step": "actual-indexed-child",
+        "pdf_hash": "8e897e132171f81413f5e79a3a09c7c78b3621429e4e260cc6ea87c776dbbae0",
+        "actual_child_text_chunks": 1,
+        "source": "pypdf over isolated HTTP DocReader adapter"
+      },
+      "serial_session_attempts": 36,
+      "fixed_pre_session_pause_ms": 350,
+      "automatic_retries": 0,
+      "median_start_interval_ms": 532,
+      "summary": {
+        "step": "summary",
+        "failed": 0,
+        "passed": 54,
+        "observed": 0,
+        "errors": [],
+        "calls": {
+          "embedding": 44,
+          "rerank": 36,
+          "chat": 40,
+          "local_pdf_reader": 1
+        }
+      },
+      "session_busy_local_times": [],
+      "local_reranker_windows_bind_failure": 0,
+      "agent_warning_correlated_to_two_targets": 6,
+      "outcome_by_mode": {
+        "builtin-quick-answer": {
+          "pass": 18
+        },
+        "builtin-smart-reasoning": {
+          "pass": 18
+        },
+        "mcp-direct": {
+          "pass": 18
+        }
+      },
+      "card_metadata": {
+        "unbound": {
+          "builtin-quick-answer": {
+            "status": "pass",
+            "cards": 0
+          },
+          "builtin-smart-reasoning": {
+            "status": "pass",
+            "cards": 0
+          },
+          "mcp-direct": {
+            "status": "pass",
+            "cards": 0
+          }
+        },
+        "selected-unbound": {
+          "builtin-quick-answer": {
+            "status": "pass",
+            "cards": 0
+          },
+          "builtin-smart-reasoning": {
+            "status": "pass",
+            "cards": 0
+          },
+          "mcp-direct": {
+            "status": "pass",
+            "cards": 0
+          }
+        },
+        "manual-bound": {
+          "builtin-quick-answer": {
+            "status": "pass",
+            "cards": 1
+          },
+          "builtin-smart-reasoning": {
+            "status": "pass",
+            "cards": 1
+          },
+          "mcp-direct": {
+            "status": "pass",
+            "cards": 1
+          }
+        },
+        "global-give": {
+          "builtin-quick-answer": {
+            "status": "pass",
+            "cards": 1
+          },
+          "builtin-smart-reasoning": {
+            "status": "pass",
+            "cards": 1
+          },
+          "mcp-direct": {
+            "status": "pass",
+            "cards": 1
+          }
+        },
+        "global-list": {
+          "builtin-quick-answer": {
+            "status": "pass",
+            "cards": 1
+          },
+          "builtin-smart-reasoning": {
+            "status": "pass",
+            "cards": 1
+          },
+          "mcp-direct": {
+            "status": "pass",
+            "cards": 1
+          }
+        },
+        "selected-parent": {
+          "builtin-quick-answer": {
+            "status": "pass",
+            "cards": 0
+          },
+          "builtin-smart-reasoning": {
+            "status": "pass",
+            "cards": 0
+          },
+          "mcp-direct": {
+            "status": "pass",
+            "cards": 1
+          }
+        },
+        "selected-give": {
+          "builtin-quick-answer": {
+            "status": "pass",
+            "cards": 1
+          },
+          "builtin-smart-reasoning": {
+            "status": "pass",
+            "cards": 1
+          },
+          "mcp-direct": {
+            "status": "pass",
+            "cards": 1
+          }
+        },
+        "selected-list": {
+          "builtin-quick-answer": {
+            "status": "pass",
+            "cards": 1
+          },
+          "builtin-smart-reasoning": {
+            "status": "pass",
+            "cards": 1
+          },
+          "mcp-direct": {
+            "status": "pass",
+            "cards": 1
+          }
+        },
+        "selected-body": {
+          "builtin-quick-answer": {
+            "status": "pass",
+            "cards": 0
+          },
+          "builtin-smart-reasoning": {
+            "status": "pass",
+            "cards": 0
+          },
+          "mcp-direct": {
+            "status": "pass",
+            "cards": 1
+          }
+        },
+        "selected-checklist": {
+          "builtin-quick-answer": {
+            "status": "pass",
+            "cards": 0
+          },
+          "builtin-smart-reasoning": {
+            "status": "pass",
+            "cards": 0
+          },
+          "mcp-direct": {
+            "status": "pass",
+            "cards": 1
+          }
+        },
+        "selected-negate": {
+          "builtin-quick-answer": {
+            "status": "pass",
+            "cards": 0
+          },
+          "builtin-smart-reasoning": {
+            "status": "pass",
+            "cards": 0
+          },
+          "mcp-direct": {
+            "status": "pass",
+            "cards": 1
+          }
+        },
+        "selected-en": {
+          "builtin-quick-answer": {
+            "status": "pass",
+            "cards": 1
+          },
+          "builtin-smart-reasoning": {
+            "status": "pass",
+            "cards": 1
+          },
+          "mcp-direct": {
+            "status": "pass",
+            "cards": 1
+          }
+        },
+        "selected-link": {
+          "builtin-quick-answer": {
+            "status": "pass",
+            "cards": 1
+          },
+          "builtin-smart-reasoning": {
+            "status": "pass",
+            "cards": 1
+          },
+          "mcp-direct": {
+            "status": "pass",
+            "cards": 1
+          }
+        },
+        "selected-named": {
+          "builtin-quick-answer": {
+            "status": "pass",
+            "cards": 0
+          },
+          "builtin-smart-reasoning": {
+            "status": "pass",
+            "cards": 0
+          },
+          "mcp-direct": {
+            "status": "pass",
+            "cards": 1
+          }
+        },
+        "detached": {
+          "builtin-quick-answer": {
+            "status": "pass",
+            "cards": 0
+          },
+          "builtin-smart-reasoning": {
+            "status": "pass",
+            "cards": 0
+          },
+          "mcp-direct": {
+            "status": "pass",
+            "cards": 0
+          }
+        },
+        "selected-detached": {
+          "builtin-quick-answer": {
+            "status": "pass",
+            "cards": 0
+          },
+          "builtin-smart-reasoning": {
+            "status": "pass",
+            "cards": 0
+          },
+          "mcp-direct": {
+            "status": "pass",
+            "cards": 0
+          }
+        },
+        "restored": {
+          "builtin-quick-answer": {
+            "status": "pass",
+            "cards": 1
+          },
+          "builtin-smart-reasoning": {
+            "status": "pass",
+            "cards": 1
+          },
+          "mcp-direct": {
+            "status": "pass",
+            "cards": 1
+          }
+        },
+        "selected-restored": {
+          "builtin-quick-answer": {
+            "status": "pass",
+            "cards": 1
+          },
+          "builtin-smart-reasoning": {
+            "status": "pass",
+            "cards": 1
+          },
+          "mcp-direct": {
+            "status": "pass",
+            "cards": 1
+          }
+        }
+      },
+      "selector_replay_count": 10,
+      "download": {
+        "step": "attachment-byte-download",
+        "sha256": "8e897e132171f81413f5e79a3a09c7c78b3621429e4e260cc6ea87c776dbbae0",
+        "bytes": 610,
+        "authenticated": 200,
+        "anonymous": 401
+      },
+      "after_detach": {
+        "step": "old-download-after-detach",
+        "status": 403,
+        "matches": false
+      },
+      "stopped": {
+        "step": "finished",
+        "isolated_host_stopped": true,
+        "daily_host_pid_unchanged": true,
+        "cloud_calls": 0
+      }
+    }
+  ]
+}

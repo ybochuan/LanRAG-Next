@@ -177,6 +177,11 @@ func sourceCall(ctx context.Context, path string, q sourceRequest, out any) erro
 		return ErrUnattributed
 	}
 	req.Header.Set("Authorization", "Bearer "+key)
+	if path == relatedPath && q.Related != nil {
+		// Negotiate the extended response out of band: legacy Hosts reject unknown request fields.
+		req.Header.Set("X-LanRAG-Relation-Semantics", "1")
+		req.Header.Set("X-LanRAG-Relation-Roles", "1")
+	}
 	if path == evidenceSlicePath && q.Slice != nil && q.Slice.parentChecklist {
 		req.Header.Set("X-AgentRAG-Parent-Checklist", "1")
 	}
@@ -262,6 +267,11 @@ func BeginSourceRun(ctx context.Context, i SourceRunIdentity) (context.Context, 
 // BeginSourceRunForTargets only converts the already authorized native target
 // DTO. Cross-KB or unresolved tag scopes cannot seal in this first adapter.
 func BeginSourceRunForTargets(ctx context.Context, userID, sessionID, attemptID string, targets types.SearchTargets) (context.Context, error) {
+	// Never let a single file fall back to legacy, unversioned sibling cards,
+	// even when a tagged selection or a failed ledger cannot acquire a proof.
+	if len(targets) == 1 && targets[0] != nil && targets[0].Type == types.SearchTargetTypeKnowledge && len(targets[0].KnowledgeIDs) == 1 {
+		ctx = context.WithValue(ctx, selectedAttachmentFence{}, true)
+	}
 	kbs := targets.GetAllKnowledgeBaseIDs()
 	if len(kbs) != 1 {
 		if len(kbs) > 1 {
@@ -300,7 +310,15 @@ func BeginSourceRunForTargets(ctx context.Context, userID, sessionID, attemptID 
 	if i.AuthorizationKind == "knowledge_base" {
 		i.AuthorizedDocumentIDs = nil
 	}
-	return BeginSourceRun(ctx, i)
+	ctx, err := BeginSourceRun(ctx, i)
+	if err == nil && len(targets) == 1 && i.AuthorizationKind == "documents" &&
+		len(targets[0].KnowledgeIDs) == 1 && len(targets[0].TagIDs) == 0 && len(targets[0].ScopeTagIDs) == 0 {
+		// Keep the single-run ledger and Agent loop. Enable only read-only
+		// version checks on text from this one explicitly selected document.
+		h, _ := SourceRunFromContext(ctx)
+		ctx = context.WithValue(ctx, selectedDocumentKey{}, &selectedDocument{run: h, doc: i.AuthorizedDocumentIDs[0]})
+	}
+	return ctx, err
 }
 
 type correctionScopeUnsupportedKey struct{}

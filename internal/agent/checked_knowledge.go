@@ -85,6 +85,18 @@ func (e *AgentEngine) globalKnowledgeAnswer(ctx context.Context, state *types.Ag
 	if checked.Correction != "" {
 		messages = append(messages, chat.Message{Role: "user", Content: checked.Correction})
 	}
+	if len(checked.RelationHints) > 0 {
+		// Use the actual rendered tool payload, not result.Output or UI rows.
+		// Leave the bound tool message and persisted search outcome untouched.
+		policy, data, partial := extensionbridge.RelatedGuidance(e.modelContext, e.modelContext.EncodeMessages(messages), checked.FeedbackSources, checked.RelationHints, true)
+		if partial {
+			checked.Status = "partial_sources"
+		}
+		if data != "" {
+			messages[0].Content += "\n" + policy
+			messages[1].Content += "\n\n" + data
+		}
+	}
 	turn := &checkedAnswerTurn{checked, extensionbridge.SourceFieldHash(e.modelContext.EncodeMessages(messages))}
 	state.RoundSteps = append(state.RoundSteps, step)
 	e.emitToolOutcome(ctx, call, state.CurrentRound, sessionID)

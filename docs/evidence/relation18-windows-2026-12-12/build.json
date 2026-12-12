@@ -1,0 +1,103 @@
+{
+  "baseline": "11f0a308cb6aa40e4dc4d6e15c96c59518ebffb4-dirty.qa18-port28090",
+  "binary_hashes": {
+    "LanRAG Desktop.exe": "96EAD7076B1993A5456B9C82ABE9ADDD453FE48C3CFA4781C2A59CB027FE9706",
+    "extension-host.exe": "4AF20734AF15297495D61D1232B5FFB5456A4D8609E57FA243494D5B4B97892C",
+    "LanRAG Lite.exe": "F6D35E5D482563D78909EA08CB1C267D29B772552F09AE90D67A398BB445973F",
+    "model-supervisor.exe": "8DC66818C296E5E954C705E682F4448BF360A25B85D913E2BCD90100776E0CB9"
+  },
+  "asset_revision": "d8e707605f66faa9d67360e3538024ef8bec7ad6-qa.c949a78591b6.docscope-308c27a1.tray-564e0e3c",
+  "overlay_only": "127.0.0.1:8090 -> 127.0.0.1:28090",
+  "overlay": [
+    {
+      "path": "cmd/desktop/agentrag/host.go",
+      "after": "C7BF95DF85694CFE4C55CF7348180573502E018E7A49D21CDD6399E6ED6E6451",
+      "before": "1BFB38A8DC2569360020837E96F9F184BEBB24A9836CC44451D5D96D348E4F6A",
+      "port_replacements": 1
+    },
+    {
+      "path": "cmd/desktop/agentrag/mcp.go",
+      "after": "AC951A40EF478209365AE161D8CEE6EA936F644B669B7BFFE2543FAADADCAA30",
+      "before": "E4C6375EBC9DF35B27CBB3AD603CBE29CA68D1F65ABCDB23EA26F879F068C517",
+      "port_replacements": 2
+    },
+    {
+      "path": "extensions/bridge/server.go",
+      "after": "18775B8663E775184531B497401B2CDE914D429BD37842C0ACF11E5305CCE40E",
+      "before": "415EA74521E0474057A330E5882AAD93A2A53C56B16AB3C0247A4F24E4945D5B",
+      "port_replacements": 1
+    },
+    {
+      "path": "extensions/parser/native.go",
+      "after": "8E0A0C97E379D6538D6059CA8F76B6CC2441979CEC4A9069EADCFD02F7C40E01",
+      "before": "9A5123DEF1D2BD40F2EDF1205FB81C8D8EEDD37A4FEA4B88B127671728301ADA",
+      "port_replacements": 1
+    },
+    {
+      "path": "internal/agent/tools/related_mcp.go",
+      "after": "EDF8C4ABCEA15ED7199B57DACDD6C11314E476EC5F1790275BDE0C195F77BFC0",
+      "before": "0E685C825E8A8B1F7051DBA197F70B614DFBC15C9815D5077856ECEF76B4A774",
+      "port_replacements": 1
+    },
+    {
+      "path": "internal/extensionbridge/attachment_delete.go",
+      "after": "47C0453D7A76836A4D3E381A56F9BE444797E4F46FC0197F10F6117451873E80",
+      "before": "F252A8F43E45184F89022805FCC875D31725854A44FE738E1A102C70CFA6A5DC",
+      "port_replacements": 1
+    },
+    {
+      "path": "internal/extensionbridge/attachments.go",
+      "after": "C53B8A21B1F97F9925B422B38B14B9BAC92C35826A846FDE3D4CC7CDBB32CD3C",
+      "before": "41A181AF5195702B80CC9D8DE8492B24DB122DDD35BA9C0C49B64094384B56B8",
+      "port_replacements": 1
+    },
+    {
+      "path": "internal/extensionbridge/bound_attachments.go",
+      "after": "E3BC3417FBDE9F826ACA7FAC705E417286FFB49A9AFF1D2D4F4F9F619C4F0D2D",
+      "before": "6D1C0FC3065F87AFF6BEEDA29A0176B75ED1D7201BCCE7FCE3CCD1A28E4CE724",
+      "port_replacements": 1
+    },
+    {
+      "path": "internal/extensionbridge/client.go",
+      "after": "543EC6F8FDC9683614869BD305B7E59E83CF0B1E2142923C98239B4BEA9E719C",
+      "before": "9D7C3DE8173DC86521871C359CD4D7712E1B905B371EBCFD500BB9DA77461DAC",
+      "port_replacements": 1
+    },
+    {
+      "path": "internal/extensionbridge/correction_pins.go",
+      "after": "EA0F8E9005070C1382DCAFBBA91CC9B1D8BE7B91468DC045FD610F924A30B4D0",
+      "before": "87179317FD4676AF08C0BC532AC9C8168B624E3DBABC05477B2B1D350627E54D",
+      "port_replacements": 1
+    },
+    {
+      "path": "internal/extensionbridge/corrections.go",
+      "after": "E04C0494FC632FDA6360332B402DA99E4C35EC964F734540E1353B0481F24D75",
+      "before": "CA2305ED21F4DEB6032B32441D7CECB6A7872CE51E9F8A6F9B53FE31DB7A31A9",
+      "port_replacements": 1
+    },
+    {
+      "path": "internal/extensionbridge/ingest.go",
+      "after": "768342C75C4075066259179744A34193EFBFBBB3815EAFBC85303BD0A4EFF8FD",
+      "before": "427DEB86A10C1BBB195DFFB82E3F4FFABAC5988C1E1AB5A621B030ED4D007D5F",
+      "port_replacements": 1
+    },
+    {
+      "path": "internal/extensionbridge/management.go",
+      "after": "57156D34F577191AAD7F58755FD1EF17B35CF378513E63696CEADF6D25E1FE60",
+      "before": "08977712E57B38DDA2E30A06BE8D0B8A7742878BBB07718196B5508B070E4851",
+      "port_replacements": 2
+    },
+    {
+      "path": "internal/extensionbridge/source_run.go",
+      "after": "9197D4B628FBEB3BCE9D11319EDAF7C31E294D0A17DBD832DF784A0245FE996E",
+      "before": "0C116DBCC49A2E42E6129F3C706DBB2279D9E8B865743AE7D99BCB49D4601CF2",
+      "port_replacements": 1
+    },
+    {
+      "path": "internal/mcp/security.go",
+      "after": "4F90403480619BD45DFD521A5E994CF87CF9AD81F44708FC486402DBD1432231",
+      "before": "A96CA7531A02D663E20106F86BEA8CE4F4333F1E128030D38FE730D1B8BEAFC7",
+      "port_replacements": 1
+    }
+  ]
+}

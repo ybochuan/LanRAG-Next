@@ -1,0 +1,671 @@
+{
+  "red_vs_green": {
+    "ordinary/manual": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "agent/manual": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "ordinary/confirmed": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "agent/confirmed": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "ordinary/english": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "agent/english": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "ordinary/links": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "agent/links": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "ordinary/short": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "agent/short": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "ordinary/topic": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "agent/topic": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "ordinary/not-a-command": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "agent/not-a-command": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "ordinary/negation-en": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "agent/negation-en": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "ordinary/mixed": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "agent/mixed": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "ordinary/plain": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "agent/plain": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "ordinary/rewrite-only": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "agent/rewrite-only": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "ordinary/fields": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "agent/fields": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "ordinary/checklist": {
+      "before": "pass",
+      "after": "pass"
+    },
+    "agent/checklist": {
+      "before": "pass",
+      "after": "pass"
+    },
+    "ordinary/no-attachment": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "agent/no-attachment": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "ordinary/not-request": {
+      "before": "pass",
+      "after": "pass"
+    },
+    "agent/not-request": {
+      "before": "pass",
+      "after": "pass"
+    },
+    "ordinary/negated": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "agent/negated": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "ordinary/specific": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "agent/specific": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "ordinary/history": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "agent/history": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "ordinary/viewer": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "agent/viewer": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "ordinary/other-tenant": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "agent/other-tenant": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "ordinary/key-scope": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "agent/key-scope": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "ordinary/no-retrieve": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "agent/no-retrieve": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "ordinary/tag": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "agent/tag": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "ordinary/scope-tag": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "agent/scope-tag": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "ordinary/no-ledger": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "agent/no-ledger": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "ordinary/unverified": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "agent/unverified": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "ordinary/old-pin": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "agent/old-pin": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "ordinary/unconsumed": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "agent/unconsumed": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "ordinary/stale": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "agent/stale": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "ordinary/revoked": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "agent/revoked": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "ordinary/wrong-owner": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "agent/wrong-owner": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "ordinary/wrong-child": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "agent/wrong-child": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "ordinary/wrong-kb": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "agent/wrong-kb": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "ordinary/wrong-tenant": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "agent/wrong-tenant": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "ordinary/wrong-request": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "agent/wrong-request": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "ordinary/wrong-key": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "agent/wrong-key": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "ordinary/partial": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "agent/partial": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "ordinary/candidate": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "agent/candidate": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "ordinary/template": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "agent/template": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "ordinary/truncated": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "agent/truncated": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "ordinary/unbound": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "agent/unbound": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "ordinary/duplicate": {
+      "before": "fail",
+      "after": "pass"
+    },
+    "agent/duplicate": {
+      "before": "fail",
+      "after": "pass"
+    }
+  },
+  "core_top_level": [
+    {
+      "Action": "pass",
+      "Test": "TestNativeAncillaryNegotiationIsAtomicAndLegacyCompatible",
+      "Package": "github.com/Tencent/WeKnora/internal/extensionbridge",
+      "Elapsed": 0
+    },
+    {
+      "Action": "pass",
+      "Test": "TestAttachmentResourceSnapshotRejectsTampering",
+      "Package": "github.com/Tencent/WeKnora/internal/extensionbridge",
+      "Elapsed": 0
+    },
+    {
+      "Action": "pass",
+      "Test": "TestAttachmentResponseScopeAndNativeDownloadURL",
+      "Package": "github.com/Tencent/WeKnora/internal/extensionbridge",
+      "Elapsed": 0
+    },
+    {
+      "Action": "pass",
+      "Test": "TestAttachmentEnrichmentFailureClearsOldLinks",
+      "Package": "github.com/Tencent/WeKnora/internal/extensionbridge",
+      "Elapsed": 0
+    },
+    {
+      "Action": "pass",
+      "Test": "TestAttachmentDownloadChecksCurrentPermit",
+      "Package": "github.com/Tencent/WeKnora/internal/extensionbridge",
+      "Elapsed": 0
+    },
+    {
+      "Action": "pass",
+      "Test": "TestBoundCardsAuthorizationAndParentOnly",
+      "Package": "github.com/Tencent/WeKnora/internal/extensionbridge",
+      "Elapsed": 0
+    },
+    {
+      "Action": "pass",
+      "Test": "TestBoundCardsNoFalseUniqueFromOtherTruncatedParent",
+      "Package": "github.com/Tencent/WeKnora/internal/extensionbridge",
+      "Elapsed": 0
+    },
+    {
+      "Action": "pass",
+      "Test": "TestChecklistCardsOnlyConfirmedAndInScope",
+      "Package": "github.com/Tencent/WeKnora/internal/extensionbridge",
+      "Elapsed": 0
+    },
+    {
+      "Action": "pass",
+      "Test": "TestBeforeRetrievePostsContextAndRejectsHTTPFailure",
+      "Package": "github.com/Tencent/WeKnora/internal/extensionbridge",
+      "Elapsed": 0.01
+    },
+    {
+      "Action": "pass",
+      "Test": "TestBeforeRetrieveUnavailableTimeoutAndCancellation",
+      "Package": "github.com/Tencent/WeKnora/internal/extensionbridge",
+      "Elapsed": 2
+    },
+    {
+      "Action": "pass",
+      "Test": "TestCorrectionLoaderReadsPinAndRequiresFreshGovernance",
+      "Package": "github.com/Tencent/WeKnora/internal/extensionbridge",
+      "Elapsed": 0
+    },
+    {
+      "Action": "pass",
+      "Test": "TestDiscoverCorrectionPinsIsExplicitScopedAndMetadataOnly",
+      "Package": "github.com/Tencent/WeKnora/internal/extensionbridge",
+      "Elapsed": 0
+    },
+    {
+      "Action": "pass",
+      "Test": "TestRecoveryOnlyOnMissOrDerivedAndPinnedCorrectionSurvivesFinalCheck",
+      "Package": "github.com/Tencent/WeKnora/internal/extensionbridge",
+      "Elapsed": 0
+    },
+    {
+      "Action": "pass",
+      "Test": "TestAllowedDocumentsUsesCompleteActivePartition",
+      "Package": "github.com/Tencent/WeKnora/internal/extensionbridge",
+      "Elapsed": 0
+    },
+    {
+      "Action": "pass",
+      "Test": "TestAllowedDocumentsUnavailableAndMalformedFailClosed",
+      "Package": "github.com/Tencent/WeKnora/internal/extensionbridge",
+      "Elapsed": 0
+    },
+    {
+      "Action": "pass",
+      "Test": "TestGlobalEvidenceRejectsUnselectedBeforeCallingHost",
+      "Package": "github.com/Tencent/WeKnora/internal/extensionbridge",
+      "Elapsed": 0
+    },
+    {
+      "Action": "pass",
+      "Test": "TestSliceRequestSendsOnlyEffectiveNativeGrant",
+      "Package": "github.com/Tencent/WeKnora/internal/extensionbridge",
+      "Elapsed": 0
+    },
+    {
+      "Action": "pass",
+      "Test": "TestGuidanceIsEphemeralBoundToActualRequestAndFailsOpen",
+      "Package": "github.com/Tencent/WeKnora/internal/extensionbridge",
+      "Elapsed": 0.5
+    },
+    {
+      "Action": "pass",
+      "Test": "TestGovernanceContractAllowedDocumentsConsumesBridgeDecision",
+      "Package": "github.com/Tencent/WeKnora/internal/extensionbridge",
+      "Elapsed": 0
+    },
+    {
+      "Action": "pass",
+      "Test": "TestGovernanceContractAllowedDocumentsInScopePreservesEveryKB",
+      "Package": "github.com/Tencent/WeKnora/internal/extensionbridge",
+      "Elapsed": 0
+    },
+    {
+      "Action": "pass",
+      "Test": "TestGovernanceContractCorrectionSourcesRejectsForeignDocument",
+      "Package": "github.com/Tencent/WeKnora/internal/extensionbridge",
+      "Elapsed": 0
+    },
+    {
+      "Action": "pass",
+      "Test": "TestGovernanceContractRejectUnattributedFailsClosed",
+      "Package": "github.com/Tencent/WeKnora/internal/extensionbridge",
+      "Elapsed": 0
+    },
+    {
+      "Action": "pass",
+      "Test": "TestGovernanceHookCallSitesRemainWired",
+      "Package": "github.com/Tencent/WeKnora/internal/extensionbridge",
+      "Elapsed": 0.01
+    },
+    {
+      "Action": "pass",
+      "Test": "TestIngestEventRequiresDurableVersionedACK",
+      "Package": "github.com/Tencent/WeKnora/internal/extensionbridge",
+      "Elapsed": 0
+    },
+    {
+      "Action": "pass",
+      "Test": "TestManagementBindsResponseAndHidesCredential",
+      "Package": "github.com/Tencent/WeKnora/internal/extensionbridge",
+      "Elapsed": 0
+    },
+    {
+      "Action": "pass",
+      "Test": "TestManagementRejectsMalformedOfflineAndTimeout",
+      "Package": "github.com/Tencent/WeKnora/internal/extensionbridge",
+      "Elapsed": 0.02
+    },
+    {
+      "Action": "pass",
+      "Test": "TestAnswerRelatedExplicitNativeFileFenceNarrowsWholeLibrary",
+      "Package": "github.com/Tencent/WeKnora/internal/extensionbridge",
+      "Elapsed": 0
+    },
+    {
+      "Action": "pass",
+      "Test": "TestAnswerRelatedProjectOrInterruptedTargetDoesNotSilentlySupplyBody",
+      "Package": "github.com/Tencent/WeKnora/internal/extensionbridge",
+      "Elapsed": 0
+    },
+    {
+      "Action": "pass",
+      "Test": "TestAnswerRelatedDoesNotWidenDocumentGrantsOrFollowStaleVersion",
+      "Package": "github.com/Tencent/WeKnora/internal/extensionbridge",
+      "Elapsed": 0
+    },
+    {
+      "Action": "pass",
+      "Test": "TestAnswerRoleFencedDiscoveryAndNoOverride",
+      "Package": "github.com/Tencent/WeKnora/internal/extensionbridge",
+      "Elapsed": 0
+    },
+    {
+      "Action": "pass",
+      "Test": "TestAnswerSourceRoleNeverGrantsArchiveOrAnotherFile",
+      "Package": "github.com/Tencent/WeKnora/internal/extensionbridge",
+      "Elapsed": 0
+    },
+    {
+      "Action": "pass",
+      "Test": "TestAnswerRoleHighPriorityReadRechecksTheSameScopeAndDocument",
+      "Package": "github.com/Tencent/WeKnora/internal/extensionbridge",
+      "Elapsed": 0
+    },
+    {
+      "Action": "pass",
+      "Test": "TestRelatedSemanticsNegotiatedOnlyForRelatedReads",
+      "Package": "github.com/Tencent/WeKnora/internal/extensionbridge",
+      "Elapsed": 0
+    },
+    {
+      "Action": "pass",
+      "Test": "TestRelatedSemanticsClausePinsAndRecheck",
+      "Package": "github.com/Tencent/WeKnora/internal/extensionbridge",
+      "Elapsed": 0
+    },
+    {
+      "Action": "pass",
+      "Test": "TestRelatedSemanticsPinnedChunkReadOwnsItsDocument",
+      "Package": "github.com/Tencent/WeKnora/internal/extensionbridge",
+      "Elapsed": 0
+    },
+    {
+      "Action": "pass",
+      "Test": "TestBeforeRetrieveStrictDecisionAndPartition",
+      "Package": "github.com/Tencent/WeKnora/internal/extensionbridge",
+      "Elapsed": 0.01
+    },
+    {
+      "Action": "pass",
+      "Test": "TestSelectedDocumentFeedbackSource",
+      "Package": "github.com/Tencent/WeKnora/internal/extensionbridge",
+      "Elapsed": 0
+    },
+    {
+      "Action": "pass",
+      "Test": "TestSelectedParentDownload",
+      "Package": "github.com/Tencent/WeKnora/internal/extensionbridge",
+      "Elapsed": 0.01
+    },
+    {
+      "Action": "pass",
+      "Test": "TestSourceRunTransportBindsIdentityAndRejectsProtocolFailures",
+      "Package": "github.com/Tencent/WeKnora/internal/extensionbridge",
+      "Elapsed": 0.5
+    },
+    {
+      "Action": "pass",
+      "Test": "TestSourceCallRecordsActualPayloadAndMonotonicUnknown",
+      "Package": "github.com/Tencent/WeKnora/internal/extensionbridge",
+      "Elapsed": 0
+    },
+    {
+      "Action": "pass",
+      "Test": "TestSourceCallWithoutTrustedHandleDoesNotInventRun",
+      "Package": "github.com/Tencent/WeKnora/internal/extensionbridge",
+      "Elapsed": 0
+    },
+    {
+      "Action": "pass",
+      "Test": "TestSourceCaptureRequiresAnAcknowledgedStep",
+      "Package": "github.com/Tencent/WeKnora/internal/extensionbridge",
+      "Elapsed": 0
+    },
+    {
+      "Action": "pass",
+      "Test": "TestResolveTagScopeRejectsInvalidDecisions",
+      "Package": "github.com/Tencent/WeKnora/internal/extensionbridge",
+      "Elapsed": 0.01
+    }
+  ],
+  "host": [
+    {
+      "Action": "pass",
+      "Test": "TestBoundAttachmentRouteContract/ok",
+      "Package": "github.com/ybochuan/LanRAG-Next/extensions/bridge",
+      "Elapsed": 0
+    },
+    {
+      "Action": "pass",
+      "Test": "TestBoundAttachmentRouteContract/partial",
+      "Package": "github.com/ybochuan/LanRAG-Next/extensions/bridge",
+      "Elapsed": 0
+    },
+    {
+      "Action": "pass",
+      "Test": "TestBoundAttachmentRouteContract/unavailable",
+      "Package": "github.com/ybochuan/LanRAG-Next/extensions/bridge",
+      "Elapsed": 0
+    },
+    {
+      "Action": "pass",
+      "Test": "TestBoundAttachmentRouteContract/no_credential",
+      "Package": "github.com/ybochuan/LanRAG-Next/extensions/bridge",
+      "Elapsed": 0
+    },
+    {
+      "Action": "pass",
+      "Test": "TestBoundAttachmentRouteContract/unknown_field",
+      "Package": "github.com/ybochuan/LanRAG-Next/extensions/bridge",
+      "Elapsed": 0
+    },
+    {
+      "Action": "pass",
+      "Test": "TestBoundAttachmentRouteContract/bad_version",
+      "Package": "github.com/ybochuan/LanRAG-Next/extensions/bridge",
+      "Elapsed": 0
+    },
+    {
+      "Action": "pass",
+      "Test": "TestBoundAttachmentRouteContract",
+      "Package": "github.com/ybochuan/LanRAG-Next/extensions/bridge",
+      "Elapsed": 0
+    },
+    {
+      "Action": "pass",
+      "Package": "github.com/ybochuan/LanRAG-Next/extensions/bridge",
+      "Elapsed": 0.194
+    },
+    {
+      "Action": "pass",
+      "Test": "TestBoundCardsRequireCurrentReceiptAndVersion",
+      "Package": "github.com/ybochuan/LanRAG-Next/extensions/retrieval",
+      "Elapsed": 0.17
+    },
+    {
+      "Action": "pass",
+      "Package": "github.com/ybochuan/LanRAG-Next/extensions/retrieval",
+      "Elapsed": 0.417
+    }
+  ],
+  "ui": {
+    "red": {
+      "passed": 16,
+      "failed": 1
+    },
+    "green": {
+      "passed": 17,
+      "failed": 0
+    },
+    "tsc_strict_two_files": "pass"
+  }
+}

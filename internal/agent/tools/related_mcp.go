@@ -23,13 +23,18 @@ func trustedRelatedTool(t *MCPTool) bool {
 
 // HasScopedArchiveService checks whether native MCP discovery can route an explicit historical request.
 func (r *ToolRegistry) HasScopedArchiveService(ctx context.Context) bool {
+	s, _ := r.scopedArchiveService(ctx)
+	return s != nil
+}
+
+func (r *ToolRegistry) scopedArchiveService(ctx context.Context) (*types.MCPService, *MCPCatalog) {
 	tool, err := r.GetTool(ToolDiscoverMCPTools)
 	if err != nil {
-		return false
+		return nil, nil
 	}
 	discovery, ok := tool.(*MCPDiscoverTool)
 	if !ok || discovery.catalog.authorize(ctx) != nil {
-		return false
+		return nil, nil
 	}
 	for _, entry := range discovery.catalog.servers {
 		entry.mu.Lock()
@@ -37,10 +42,10 @@ func (r *ToolRegistry) HasScopedArchiveService(ctx context.Context) bool {
 		trusted := TrustedRelatedMCPService(service) && len(service.AgentRAGScope) > 0
 		entry.mu.Unlock()
 		if trusted {
-			return true
+			return service, discovery.catalog
 		}
 	}
-	return false
+	return nil, nil
 }
 
 // RelatedMCPServiceScope encodes only native-authorized targets, never model args.

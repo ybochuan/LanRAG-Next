@@ -24,6 +24,7 @@ type CheckedKnowledge struct {
 	omittedCardKB              map[string]bool                // do not recirculate a skipped file as a download card
 	FeedbackSources            []types.FeedbackCitationAnchor `json:"-"`
 	RelatedStatus              string
+	RelationHints              []extensionbridge.RelatedHint `json:"-"`
 	AttachmentStates           map[string]extensionbridge.BoundAttachmentState
 	Result                     *types.ToolResult
 	Refs                       []*types.SearchResult

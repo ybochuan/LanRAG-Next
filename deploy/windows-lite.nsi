@@ -23,6 +23,44 @@ ShowInstDetails show
   !define PURGE_SCRIPT_NAME "windows-lite-purge-user-data.ps1"
 !endif
 
+; Keep the fence outside the profile: optional purge must be able to probe
+; desktop.lock and remove the profile. CREATE_NEW + DELETE_ON_CLOSE never
+; truncates an existing file and releases our marker even on abnormal exit.
+Var MaintenanceHandle
+
+!macro CheckIdle path access
+  ${If} ${FileExists} "${path}"
+    System::Call 'kernel32::CreateFileW(w "${path}", i ${access}, i 0, p 0, i 3, i 0, p 0) p.r0'
+    IntCmp $0 -1 maintenance_busy
+    System::Call 'kernel32::CloseHandle(p r0)'
+  ${EndIf}
+!macroend
+
+!macro BeginMaintenance
+  maintenance_retry:
+    System::Call 'kernel32::CreateFileW(w "$LOCALAPPDATA\LanRAG-Lite-maintenance.lock", i 0x80010000, i 0, p 0, i 1, i 0x04000100, p 0) p.r9'
+    IntCmp $9 -1 maintenance_blocked
+    StrCpy $MaintenanceHandle $9
+    !insertmacro CheckIdle "$LOCALAPPDATA\LanRAG Lite\desktop.lock" 0x80000000
+    !insertmacro CheckIdle "$INSTDIR\LanRAG Lite.exe" 0x40000000
+    !insertmacro CheckIdle "$INSTDIR\LanRAG Desktop.exe" 0x40000000
+    !insertmacro CheckIdle "$INSTDIR\extension-host.exe" 0x40000000
+    !insertmacro CheckIdle "$INSTDIR\model-supervisor.exe" 0x40000000
+    !insertmacro CheckIdle "$INSTDIR\resources\llama-runtime\llama-server.exe" 0x40000000
+    Goto maintenance_ready
+  maintenance_busy:
+    System::Call 'kernel32::CloseHandle(p $MaintenanceHandle)'
+  maintenance_blocked:
+    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "无法独占访问 LanRAG Lite。请从托盘选择“退出 LanRAG”，等待进程退出或其他安装完成后重试。$\n$\nQuit LanRAG from the system tray and wait for all helpers or other installers to finish, then retry." /SD IDCANCEL IDRETRY maintenance_retry
+    SetErrorLevel 22
+    Abort
+  maintenance_ready:
+!macroend
+
+!macro EndMaintenance
+  System::Call 'kernel32::CloseHandle(p $MaintenanceHandle)'
+!macroend
+
 Var PurgeUserData
 Var PurgeReport
 Var PurgeCheckBox
@@ -50,6 +88,7 @@ FunctionEnd
 
 Section
   SetShellVarContext current
+  !insertmacro BeginMaintenance
   SetOutPath "$INSTDIR"
   File "${PAYLOAD_DIR}\LanRAG Lite.exe"
   File "${PAYLOAD_DIR}\LanRAG Desktop.exe"
@@ -66,6 +105,7 @@ Section
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\LanRAG Lite" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\LanRAG Lite" "DisplayIcon" "$INSTDIR\LanRAG Lite.exe,0"
   CreateShortcut "$SMPROGRAMS\LanRAG Lite.lnk" "$INSTDIR\LanRAG Lite.exe"
+  !insertmacro EndMaintenance
 SectionEnd
 
 Function un.onInit
@@ -155,6 +195,7 @@ FunctionEnd
 
 Section "Uninstall"
   SetShellVarContext current
+  !insertmacro BeginMaintenance
   ; Optional data cleanup runs before any program file is removed, and only for an
   ; interactive uninstall in which the user opted in.
   ${If} $PurgeUserData == 1
@@ -175,4 +216,5 @@ Section "Uninstall"
   RMDir /r "$INSTDIR\licenses"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"
+  !insertmacro EndMaintenance
 SectionEnd

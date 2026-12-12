@@ -14,15 +14,16 @@ import (
 
 // App holds Wails-bound state for the desktop shell.
 type App struct {
-	ctx           context.Context
-	setupToken    string
-	backendURL    string
-	apiLanBaseURL string
-	listenPublic  bool
-	shutdownCh    chan struct{}
-	shutdownDone  chan struct{}
-	pickingDir    atomic.Bool
-	installed     *installedDesktop
+	ctx                context.Context
+	setupToken         string
+	backendURL         string
+	apiLanBaseURL      string
+	listenPublic       bool
+	shutdownCh         chan struct{}
+	shutdownDone       chan struct{}
+	pickingDir         atomic.Bool
+	installed          *installedDesktop
+	forgetTrayListener func()
 
 	downloadMu        sync.Mutex
 	downloadSessions  map[string]*businessDownloadSession
@@ -45,10 +46,46 @@ func (a *App) startup(ctx context.Context) {
 	if a.installed != nil {
 		a.installed.supervisor.Start()
 		a.installed.host.Start(a.backendURL, a.setupToken, func(event string) { logger.Infof(ctx, "%s", event) })
+		if shell := a.installed.tray; shell != nil {
+			// The existing Wails event channel keeps this out of the HTTP API
+			// and the public JS binding surface. The tray validates every reply.
+			forgetReply := wailsruntime.EventsOn(ctx, "lanrag:close:reply", func(args ...interface{}) {
+				if len(args) != 3 {
+					return
+				}
+				id, okID := args[0].(string)
+				action, okAction := args[1].(string)
+				remember, okRemember := args[2].(bool)
+				if okID && okAction && okRemember {
+					shell.DialogReply(id, action, remember)
+				}
+			})
+			forgetTheme := wailsruntime.EventsOn(ctx, "lanrag:tray:theme", func(args ...interface{}) {
+				if len(args) == 1 {
+					if raw, ok := args[0].(string); ok {
+						shell.MenuTheme(raw)
+					}
+				}
+			})
+			a.forgetTrayListener = func() { forgetReply(); forgetTheme() }
+			shell.Start(
+				func() { wailsruntime.WindowShow(ctx) },
+				func() { wailsruntime.WindowHide(ctx) },
+				func() { wailsruntime.Quit(ctx) },
+				func(id, kind string) { wailsruntime.EventsEmit(ctx, "lanrag:close:request", id, kind) },
+			)
+		}
 	}
 }
 
+func (a *App) interceptClose(explicit bool) bool {
+	return a.installed != nil && a.installed.tray != nil && a.installed.tray.Intercept(explicit)
+}
+
 func (a *App) shutdown(ctx context.Context) {
+	if a.forgetTrayListener != nil {
+		a.forgetTrayListener()
+	}
 	if a.installed != nil {
 		a.installed.supervisor.Stop()
 		a.installed.host.Stop()

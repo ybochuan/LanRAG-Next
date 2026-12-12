@@ -1,0 +1,2952 @@
+{
+  "B": {
+    "run": "4a934ac96f",
+    "raw": "test-4a934ac96f/smoke.jsonl",
+    "raw_sha256": "3e017d1d13fe278016f1ef05e6e91ab7bd4e5af8e98740b9cc30a80d1248a142",
+    "runner": "baseline.py",
+    "runner_sha256": "3470b640dfd85969dad8c2b0a4b73e1290fad45e38f232113006f8edbced0b42",
+    "archive": "B-4a934ac96f.jsonl",
+    "archive_sha256": "838b615b6d47b1b6929f6a212bb6f471cbe875c3f4d893dfc66306a768945c12",
+    "passed": 18,
+    "failed": 0,
+    "observed_only": 0,
+    "incomplete": false,
+    "note": "原 6 个场景，入口判断、撤销、冲突、细则和模板联测",
+    "session_requests": {
+      "endpoint": "POST /api/v1/sessions",
+      "attempts": 12,
+      "retried": 0,
+      "planned_pre_request_delay_ms": 0,
+      "logged_completion_interval_ms": {
+        "min": 137,
+        "median": 253,
+        "max": 672
+      },
+      "lock_failures": []
+    },
+    "channels": {
+      "builtin-quick-answer": {
+        "pass": 6
+      },
+      "builtin-smart-reasoning": {
+        "pass": 6
+      },
+      "mcp-direct": {
+        "pass": 6
+      }
+    },
+    "observations": [
+      {
+        "line": 7,
+        "stage": "applicable",
+        "mode": "mcp-direct",
+        "result": "pass",
+        "expected": {
+          "exception_to": "active"
+        }
+      },
+      {
+        "line": 8,
+        "stage": "applicable",
+        "mode": "builtin-quick-answer",
+        "result": "pass",
+        "expected": {
+          "exception_to": "active"
+        }
+      },
+      {
+        "line": 9,
+        "stage": "applicable",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass",
+        "expected": {
+          "exception_to": "active"
+        }
+      },
+      {
+        "line": 11,
+        "stage": "file-fence",
+        "mode": "mcp-direct",
+        "result": "pass",
+        "expected": {}
+      },
+      {
+        "line": 12,
+        "stage": "file-fence",
+        "mode": "builtin-quick-answer",
+        "result": "pass",
+        "expected": {}
+      },
+      {
+        "line": 13,
+        "stage": "file-fence",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass",
+        "expected": {}
+      },
+      {
+        "line": 15,
+        "stage": "revoked",
+        "mode": "mcp-direct",
+        "result": "pass",
+        "expected": {}
+      },
+      {
+        "line": 16,
+        "stage": "revoked",
+        "mode": "builtin-quick-answer",
+        "result": "pass",
+        "expected": {}
+      },
+      {
+        "line": 17,
+        "stage": "revoked",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass",
+        "expected": {}
+      },
+      {
+        "line": 19,
+        "stage": "open",
+        "mode": "mcp-direct",
+        "result": "pass",
+        "expected": {
+          "conflicts_with": "awaiting_resolution"
+        }
+      },
+      {
+        "line": 20,
+        "stage": "open",
+        "mode": "builtin-quick-answer",
+        "result": "pass",
+        "expected": {
+          "conflicts_with": "awaiting_resolution"
+        }
+      },
+      {
+        "line": 21,
+        "stage": "open",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass",
+        "expected": {
+          "conflicts_with": "awaiting_resolution"
+        }
+      },
+      {
+        "line": 23,
+        "stage": "decided",
+        "mode": "mcp-direct",
+        "result": "pass",
+        "expected": {
+          "conflicts_with": "resolved"
+        }
+      },
+      {
+        "line": 24,
+        "stage": "decided",
+        "mode": "builtin-quick-answer",
+        "result": "pass",
+        "expected": {
+          "conflicts_with": "resolved"
+        }
+      },
+      {
+        "line": 25,
+        "stage": "decided",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass",
+        "expected": {
+          "conflicts_with": "resolved"
+        }
+      },
+      {
+        "line": 27,
+        "stage": "support",
+        "mode": "mcp-direct",
+        "result": "pass",
+        "expected": {
+          "implements": "active",
+          "template_for": "active"
+        }
+      },
+      {
+        "line": 28,
+        "stage": "support",
+        "mode": "builtin-quick-answer",
+        "result": "pass",
+        "expected": {
+          "implements": "active",
+          "template_for": "active"
+        }
+      },
+      {
+        "line": 29,
+        "stage": "support",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass",
+        "expected": {
+          "implements": "active",
+          "template_for": "active"
+        }
+      }
+    ],
+    "stopped": true
+  },
+  "S1": {
+    "run": "66f60fd605",
+    "raw": "test-66f60fd605/smoke.jsonl",
+    "raw_sha256": "82b6caed7ebc6da2c7112075ec58035dd62fa698fab0becbad883bf699e31e1b",
+    "runner": "seven.py",
+    "runner_sha256": "05e0953386b46986ddd1b1efcd11582b3a80fca70f4974de024346a021cf4fa1",
+    "archive": "S1-66f60fd605.jsonl",
+    "archive_sha256": "139a193d727f08e908a74b697aeeda5580c5c6074cac05135879ecaf21bcc287",
+    "passed": 66,
+    "failed": 6,
+    "observed_only": 0,
+    "incomplete": false,
+    "note": "初判据错误：引用/说明/提示单命中不应主动拉入另一端；保留原 6 项失败",
+    "session_requests": {
+      "endpoint": "POST /api/v1/sessions",
+      "attempts": 48,
+      "retried": 0,
+      "planned_pre_request_delay_ms": 0,
+      "logged_completion_interval_ms": {
+        "min": 123,
+        "median": 244,
+        "max": 673
+      },
+      "lock_failures": []
+    },
+    "channels": {
+      "builtin-quick-answer": {
+        "pass": 21,
+        "fail": 3
+      },
+      "builtin-smart-reasoning": {
+        "pass": 21,
+        "fail": 3
+      },
+      "mcp-direct": {
+        "pass": 24
+      }
+    },
+    "observations": [
+      {
+        "line": 8,
+        "stage": "amends-active",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 11,
+        "stage": "amends-active",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 14,
+        "stage": "amends-active",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 17,
+        "stage": "amends-file-fence",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 20,
+        "stage": "amends-file-fence",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 23,
+        "stage": "amends-file-fence",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 26,
+        "stage": "amends-revoked",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 29,
+        "stage": "amends-revoked",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 32,
+        "stage": "amends-revoked",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 35,
+        "stage": "interprets-active",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 38,
+        "stage": "interprets-active",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 41,
+        "stage": "interprets-active",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 44,
+        "stage": "interprets-file-fence",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 47,
+        "stage": "interprets-file-fence",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 50,
+        "stage": "interprets-file-fence",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 53,
+        "stage": "interprets-revoked",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 56,
+        "stage": "interprets-revoked",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 59,
+        "stage": "interprets-revoked",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 62,
+        "stage": "cites-active",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 64,
+        "stage": "cites-active",
+        "mode": "builtin-quick-answer",
+        "result": "fail",
+        "reason": "unexpected-visible-source"
+      },
+      {
+        "line": 66,
+        "stage": "cites-active",
+        "mode": "builtin-smart-reasoning",
+        "result": "fail",
+        "reason": "unexpected-visible-source"
+      },
+      {
+        "line": 69,
+        "stage": "cites-file-fence",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 72,
+        "stage": "cites-file-fence",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 75,
+        "stage": "cites-file-fence",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 78,
+        "stage": "cites-revoked",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 81,
+        "stage": "cites-revoked",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 84,
+        "stage": "cites-revoked",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 87,
+        "stage": "explains_more-active",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 89,
+        "stage": "explains_more-active",
+        "mode": "builtin-quick-answer",
+        "result": "fail",
+        "reason": "unexpected-visible-source"
+      },
+      {
+        "line": 91,
+        "stage": "explains_more-active",
+        "mode": "builtin-smart-reasoning",
+        "result": "fail",
+        "reason": "unexpected-visible-source"
+      },
+      {
+        "line": 94,
+        "stage": "explains_more-file-fence",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 97,
+        "stage": "explains_more-file-fence",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 100,
+        "stage": "explains_more-file-fence",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 103,
+        "stage": "explains_more-revoked",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 106,
+        "stage": "explains_more-revoked",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 109,
+        "stage": "explains_more-revoked",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 112,
+        "stage": "reading_note-active",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 114,
+        "stage": "reading_note-active",
+        "mode": "builtin-quick-answer",
+        "result": "fail",
+        "reason": "unexpected-visible-source"
+      },
+      {
+        "line": 116,
+        "stage": "reading_note-active",
+        "mode": "builtin-smart-reasoning",
+        "result": "fail",
+        "reason": "unexpected-visible-source"
+      },
+      {
+        "line": 119,
+        "stage": "reading_note-file-fence",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 122,
+        "stage": "reading_note-file-fence",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 125,
+        "stage": "reading_note-file-fence",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 128,
+        "stage": "reading_note-revoked",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 131,
+        "stage": "reading_note-revoked",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 134,
+        "stage": "reading_note-revoked",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 137,
+        "stage": "related_to-unconfirmed",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 140,
+        "stage": "related_to-unconfirmed",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 143,
+        "stage": "related_to-unconfirmed",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 146,
+        "stage": "related_to-confirmed",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 149,
+        "stage": "related_to-confirmed",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 152,
+        "stage": "related_to-confirmed",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 155,
+        "stage": "related_to-file-fence",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 158,
+        "stage": "related_to-file-fence",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 161,
+        "stage": "related_to-file-fence",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 164,
+        "stage": "related_to-revoked",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 167,
+        "stage": "related_to-revoked",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 170,
+        "stage": "related_to-revoked",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 173,
+        "stage": "repeals-pending",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 176,
+        "stage": "repeals-pending",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 179,
+        "stage": "repeals-pending",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 182,
+        "stage": "repeals-scheduled",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 185,
+        "stage": "repeals-scheduled",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 188,
+        "stage": "repeals-scheduled",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 191,
+        "stage": "repeals-file-fence",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 194,
+        "stage": "repeals-file-fence",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 197,
+        "stage": "repeals-file-fence",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 200,
+        "stage": "repeals-canceled",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 203,
+        "stage": "repeals-canceled",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 206,
+        "stage": "repeals-canceled",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 209,
+        "stage": "repeals-applied",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 212,
+        "stage": "repeals-applied",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 215,
+        "stage": "repeals-applied",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      }
+    ],
+    "stopped": true
+  },
+  "S2": {
+    "run": "6c8cc549b6",
+    "raw": "test-6c8cc549b6/smoke.jsonl",
+    "raw_sha256": "a8a842db34e3d3e57273471f9b2b78c5b13e561990b4dc1fc814e787d3aba51c",
+    "runner": "seven2.py",
+    "runner_sha256": "9bca2a3e5056658dacc39a721e09daedb424214688b76a41d3438296486eb4a3",
+    "archive": "S2-6c8cc549b6.jsonl",
+    "archive_sha256": "76186991ea33d91e9f7f816701dd76b31fa5d0fdab0eccd2d2c69157d2bdc2f0",
+    "passed": 73,
+    "failed": 11,
+    "observed_only": 0,
+    "incomplete": false,
+    "note": "8 项未区分同文档内部摘要；3 项创建会话锁冲突。未改产品",
+    "session_requests": {
+      "endpoint": "POST /api/v1/sessions",
+      "attempts": 56,
+      "retried": 0,
+      "planned_pre_request_delay_ms": 0,
+      "logged_completion_interval_ms": {
+        "min": 4,
+        "median": 249,
+        "max": 726
+      },
+      "lock_failures": [
+        {
+          "ordinal": 27,
+          "time": "2026-12-12T18:04:05.033",
+          "latency": "1.6775ms",
+          "stage": "explains_more-revoked",
+          "mode": "builtin-quick-answer",
+          "status": 500,
+          "code": 1007,
+          "reason": "database is locked"
+        },
+        {
+          "ordinal": 28,
+          "time": "2026-12-12T18:04:05.037",
+          "latency": "1.0538ms",
+          "stage": "explains_more-revoked",
+          "mode": "builtin-smart-reasoning",
+          "status": 500,
+          "code": 1007,
+          "reason": "database is locked"
+        },
+        {
+          "ordinal": 47,
+          "time": "2026-12-12T18:04:10.045",
+          "latency": "602.5µs",
+          "stage": "repeals-scheduled",
+          "mode": "builtin-quick-answer",
+          "status": 500,
+          "code": 1007,
+          "reason": "database is locked"
+        }
+      ]
+    },
+    "channels": {
+      "builtin-quick-answer": {
+        "pass": 18,
+        "fail": 10
+      },
+      "builtin-smart-reasoning": {
+        "pass": 27,
+        "fail": 1
+      },
+      "mcp-direct": {
+        "pass": 28
+      }
+    },
+    "observations": [
+      {
+        "line": 8,
+        "stage": "amends-active",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 12,
+        "stage": "amends-active",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 16,
+        "stage": "amends-active",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 19,
+        "stage": "amends-file-fence",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 22,
+        "stage": "amends-file-fence",
+        "mode": "builtin-quick-answer",
+        "result": "fail",
+        "reason": "unverified-extra-reference"
+      },
+      {
+        "line": 26,
+        "stage": "amends-file-fence",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 29,
+        "stage": "amends-revoked",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 33,
+        "stage": "amends-revoked",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 37,
+        "stage": "amends-revoked",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 40,
+        "stage": "interprets-active",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 44,
+        "stage": "interprets-active",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 48,
+        "stage": "interprets-active",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 51,
+        "stage": "interprets-file-fence",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 54,
+        "stage": "interprets-file-fence",
+        "mode": "builtin-quick-answer",
+        "result": "fail",
+        "reason": "unverified-extra-reference"
+      },
+      {
+        "line": 58,
+        "stage": "interprets-file-fence",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 61,
+        "stage": "interprets-revoked",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 65,
+        "stage": "interprets-revoked",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 69,
+        "stage": "interprets-revoked",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 72,
+        "stage": "cites-single-hit-no-pull",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 76,
+        "stage": "cites-single-hit-no-pull",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 80,
+        "stage": "cites-single-hit-no-pull",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 83,
+        "stage": "cites-paired",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 87,
+        "stage": "cites-paired",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 91,
+        "stage": "cites-paired",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 94,
+        "stage": "cites-file-fence",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 97,
+        "stage": "cites-file-fence",
+        "mode": "builtin-quick-answer",
+        "result": "fail",
+        "reason": "unverified-extra-reference"
+      },
+      {
+        "line": 101,
+        "stage": "cites-file-fence",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 104,
+        "stage": "cites-revoked",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 108,
+        "stage": "cites-revoked",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 112,
+        "stage": "cites-revoked",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 115,
+        "stage": "explains_more-single-hit-no-pull",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 119,
+        "stage": "explains_more-single-hit-no-pull",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 123,
+        "stage": "explains_more-single-hit-no-pull",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 126,
+        "stage": "explains_more-paired",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 130,
+        "stage": "explains_more-paired",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 134,
+        "stage": "explains_more-paired",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 137,
+        "stage": "explains_more-file-fence",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 140,
+        "stage": "explains_more-file-fence",
+        "mode": "builtin-quick-answer",
+        "result": "fail",
+        "reason": "unverified-extra-reference"
+      },
+      {
+        "line": 144,
+        "stage": "explains_more-file-fence",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 147,
+        "stage": "explains_more-revoked",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 148,
+        "stage": "explains_more-revoked",
+        "mode": "builtin-quick-answer",
+        "result": "fail",
+        "reason": "api-/sessions-HTTP 500"
+      },
+      {
+        "line": 149,
+        "stage": "explains_more-revoked",
+        "mode": "builtin-smart-reasoning",
+        "result": "fail",
+        "reason": "api-/sessions-HTTP 500"
+      },
+      {
+        "line": 152,
+        "stage": "reading_note-single-hit-no-pull",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 156,
+        "stage": "reading_note-single-hit-no-pull",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 160,
+        "stage": "reading_note-single-hit-no-pull",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 163,
+        "stage": "reading_note-paired",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 167,
+        "stage": "reading_note-paired",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 171,
+        "stage": "reading_note-paired",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 174,
+        "stage": "reading_note-file-fence",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 177,
+        "stage": "reading_note-file-fence",
+        "mode": "builtin-quick-answer",
+        "result": "fail",
+        "reason": "unverified-extra-reference"
+      },
+      {
+        "line": 181,
+        "stage": "reading_note-file-fence",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 184,
+        "stage": "reading_note-revoked",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 188,
+        "stage": "reading_note-revoked",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 192,
+        "stage": "reading_note-revoked",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 195,
+        "stage": "related_to-unconfirmed",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 199,
+        "stage": "related_to-unconfirmed",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 203,
+        "stage": "related_to-unconfirmed",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 206,
+        "stage": "related_to-confirmed",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 210,
+        "stage": "related_to-confirmed",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 214,
+        "stage": "related_to-confirmed",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 217,
+        "stage": "related_to-file-fence",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 220,
+        "stage": "related_to-file-fence",
+        "mode": "builtin-quick-answer",
+        "result": "fail",
+        "reason": "unverified-extra-reference"
+      },
+      {
+        "line": 224,
+        "stage": "related_to-file-fence",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 227,
+        "stage": "related_to-revoked",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 231,
+        "stage": "related_to-revoked",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 235,
+        "stage": "related_to-revoked",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 238,
+        "stage": "repeals-pending",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 242,
+        "stage": "repeals-pending",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 246,
+        "stage": "repeals-pending",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 249,
+        "stage": "repeals-scheduled",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 250,
+        "stage": "repeals-scheduled",
+        "mode": "builtin-quick-answer",
+        "result": "fail",
+        "reason": "api-/sessions-HTTP 500"
+      },
+      {
+        "line": 254,
+        "stage": "repeals-scheduled",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 257,
+        "stage": "repeals-file-fence",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 260,
+        "stage": "repeals-file-fence",
+        "mode": "builtin-quick-answer",
+        "result": "fail",
+        "reason": "unverified-extra-reference"
+      },
+      {
+        "line": 264,
+        "stage": "repeals-file-fence",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 267,
+        "stage": "repeals-canceled",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 271,
+        "stage": "repeals-canceled",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 275,
+        "stage": "repeals-canceled",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 278,
+        "stage": "repeals-applied",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 282,
+        "stage": "repeals-applied",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 286,
+        "stage": "repeals-applied",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 289,
+        "stage": "repeals-applied-fenced",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 292,
+        "stage": "repeals-applied-fenced",
+        "mode": "builtin-quick-answer",
+        "result": "fail",
+        "reason": "unverified-extra-reference"
+      },
+      {
+        "line": 296,
+        "stage": "repeals-applied-fenced",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      }
+    ],
+    "stopped": true
+  },
+  "S3": {
+    "run": "82c8fe3b5a",
+    "raw": "test-82c8fe3b5a/smoke.jsonl",
+    "raw_sha256": "b7774c2b6c7b7f3f8943f4df19137a32ae99b805eb96a9b77bae6e92a2592523",
+    "runner": "seven3.py",
+    "runner_sha256": "8ed05c0a6d0ed7006a26c25f53fa497f418b71a2737128081c07bdd381cf5c88",
+    "archive": "S3-82c8fe3b5a.jsonl",
+    "archive_sha256": "d900f5a76eed2ab7e9efaf1a5b55a547c95d540d958ffef33f5a925e28235ff4",
+    "passed": 83,
+    "failed": 1,
+    "observed_only": 0,
+    "incomplete": false,
+    "note": "授权主件摘要必须以同库同文档真实 chunk 精确独立比对，不得成为用户可见证据。Agent 一次建会话失败",
+    "session_requests": {
+      "endpoint": "POST /api/v1/sessions",
+      "attempts": 56,
+      "retried": 0,
+      "planned_pre_request_delay_ms": 350,
+      "logged_completion_interval_ms": {
+        "min": 418,
+        "median": 600,
+        "max": 792
+      },
+      "lock_failures": [
+        {
+          "ordinal": 26,
+          "time": "2026-12-12T18:05:01.960",
+          "latency": "82.3913ms",
+          "stage": "explains_more-file-fence",
+          "mode": "builtin-smart-reasoning",
+          "status": 500,
+          "code": 1007,
+          "reason": "database is locked"
+        }
+      ]
+    },
+    "channels": {
+      "builtin-quick-answer": {
+        "pass": 28
+      },
+      "builtin-smart-reasoning": {
+        "pass": 27,
+        "fail": 1
+      },
+      "mcp-direct": {
+        "pass": 28
+      }
+    },
+    "observations": [
+      {
+        "line": 8,
+        "stage": "amends-active",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 12,
+        "stage": "amends-active",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 16,
+        "stage": "amends-active",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 19,
+        "stage": "amends-file-fence",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 23,
+        "stage": "amends-file-fence",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 27,
+        "stage": "amends-file-fence",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 30,
+        "stage": "amends-revoked",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 34,
+        "stage": "amends-revoked",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 38,
+        "stage": "amends-revoked",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 41,
+        "stage": "interprets-active",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 45,
+        "stage": "interprets-active",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 49,
+        "stage": "interprets-active",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 52,
+        "stage": "interprets-file-fence",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 56,
+        "stage": "interprets-file-fence",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 60,
+        "stage": "interprets-file-fence",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 63,
+        "stage": "interprets-revoked",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 67,
+        "stage": "interprets-revoked",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 71,
+        "stage": "interprets-revoked",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 74,
+        "stage": "cites-single-hit-no-pull",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 78,
+        "stage": "cites-single-hit-no-pull",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 82,
+        "stage": "cites-single-hit-no-pull",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 85,
+        "stage": "cites-paired",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 89,
+        "stage": "cites-paired",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 93,
+        "stage": "cites-paired",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 96,
+        "stage": "cites-file-fence",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 100,
+        "stage": "cites-file-fence",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 104,
+        "stage": "cites-file-fence",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 107,
+        "stage": "cites-revoked",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 111,
+        "stage": "cites-revoked",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 115,
+        "stage": "cites-revoked",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 118,
+        "stage": "explains_more-single-hit-no-pull",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 122,
+        "stage": "explains_more-single-hit-no-pull",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 126,
+        "stage": "explains_more-single-hit-no-pull",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 129,
+        "stage": "explains_more-paired",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 133,
+        "stage": "explains_more-paired",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 137,
+        "stage": "explains_more-paired",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 140,
+        "stage": "explains_more-file-fence",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 144,
+        "stage": "explains_more-file-fence",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 145,
+        "stage": "explains_more-file-fence",
+        "mode": "builtin-smart-reasoning",
+        "result": "fail",
+        "reason": "api-/sessions-HTTP 500"
+      },
+      {
+        "line": 148,
+        "stage": "explains_more-revoked",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 152,
+        "stage": "explains_more-revoked",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 156,
+        "stage": "explains_more-revoked",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 159,
+        "stage": "reading_note-single-hit-no-pull",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 163,
+        "stage": "reading_note-single-hit-no-pull",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 167,
+        "stage": "reading_note-single-hit-no-pull",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 170,
+        "stage": "reading_note-paired",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 174,
+        "stage": "reading_note-paired",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 178,
+        "stage": "reading_note-paired",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 181,
+        "stage": "reading_note-file-fence",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 185,
+        "stage": "reading_note-file-fence",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 189,
+        "stage": "reading_note-file-fence",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 192,
+        "stage": "reading_note-revoked",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 196,
+        "stage": "reading_note-revoked",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 200,
+        "stage": "reading_note-revoked",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 203,
+        "stage": "related_to-unconfirmed",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 207,
+        "stage": "related_to-unconfirmed",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 211,
+        "stage": "related_to-unconfirmed",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 214,
+        "stage": "related_to-confirmed",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 218,
+        "stage": "related_to-confirmed",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 222,
+        "stage": "related_to-confirmed",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 225,
+        "stage": "related_to-file-fence",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 229,
+        "stage": "related_to-file-fence",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 233,
+        "stage": "related_to-file-fence",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 236,
+        "stage": "related_to-revoked",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 240,
+        "stage": "related_to-revoked",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 244,
+        "stage": "related_to-revoked",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 247,
+        "stage": "repeals-pending",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 251,
+        "stage": "repeals-pending",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 255,
+        "stage": "repeals-pending",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 258,
+        "stage": "repeals-scheduled",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 262,
+        "stage": "repeals-scheduled",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 266,
+        "stage": "repeals-scheduled",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 269,
+        "stage": "repeals-file-fence",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 273,
+        "stage": "repeals-file-fence",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 277,
+        "stage": "repeals-file-fence",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 280,
+        "stage": "repeals-canceled",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 284,
+        "stage": "repeals-canceled",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 288,
+        "stage": "repeals-canceled",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 291,
+        "stage": "repeals-applied",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 295,
+        "stage": "repeals-applied",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 299,
+        "stage": "repeals-applied",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 302,
+        "stage": "repeals-applied-fenced",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 306,
+        "stage": "repeals-applied-fenced",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 310,
+        "stage": "repeals-applied-fenced",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      }
+    ],
+    "stopped": true
+  },
+  "C": {
+    "run": "8862564909",
+    "raw": "test-8862564909/smoke.jsonl",
+    "raw_sha256": "169bc96c89617c0b98088416896e8bab76de5c200614ad4548e6bf32004c9dce",
+    "runner": "cross.py",
+    "runner_sha256": "1dde07915e1e15d913ddadc2ca509ec5f8135b82ed3e32914441f4330a327577",
+    "archive": "C-8862564909.jsonl",
+    "archive_sha256": "7a76ca68fa0b44c2d55217c98cad2fc2e9f24f09f44e2a47bcdf391dc0f46c12",
+    "passed": 42,
+    "failed": 0,
+    "observed_only": 0,
+    "incomplete": false,
+    "note": "补充同库、跨库、同时生效及撤回；跨库修订、解释",
+    "session_requests": {
+      "endpoint": "POST /api/v1/sessions",
+      "attempts": 28,
+      "retried": 0,
+      "planned_pre_request_delay_ms": 350,
+      "logged_completion_interval_ms": {
+        "min": 469,
+        "median": 613,
+        "max": 817
+      },
+      "lock_failures": []
+    },
+    "channels": {
+      "builtin-quick-answer": {
+        "pass": 14
+      },
+      "builtin-smart-reasoning": {
+        "pass": 14
+      },
+      "mcp-direct": {
+        "pass": 14
+      }
+    },
+    "observations": [
+      {
+        "line": 8,
+        "stage": "amends-cross",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 12,
+        "stage": "amends-cross",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 16,
+        "stage": "amends-cross",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 19,
+        "stage": "amends-cross-fenced",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 23,
+        "stage": "amends-cross-fenced",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 27,
+        "stage": "amends-cross-fenced",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 30,
+        "stage": "amends-cross-revoked",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 34,
+        "stage": "amends-cross-revoked",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 38,
+        "stage": "amends-cross-revoked",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 41,
+        "stage": "interprets-cross",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 45,
+        "stage": "interprets-cross",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 49,
+        "stage": "interprets-cross",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 52,
+        "stage": "interprets-cross-fenced",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 56,
+        "stage": "interprets-cross-fenced",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 60,
+        "stage": "interprets-cross-fenced",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 63,
+        "stage": "interprets-cross-revoked",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 67,
+        "stage": "interprets-cross-revoked",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 71,
+        "stage": "interprets-cross-revoked",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 75,
+        "stage": "supplement-same-active",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 79,
+        "stage": "supplement-same-active",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 83,
+        "stage": "supplement-same-active",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 86,
+        "stage": "supplement-same-fenced",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 90,
+        "stage": "supplement-same-fenced",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 94,
+        "stage": "supplement-same-fenced",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 98,
+        "stage": "supplement-same-withdrawn",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 102,
+        "stage": "supplement-same-withdrawn",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 106,
+        "stage": "supplement-same-withdrawn",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 110,
+        "stage": "supplement-cross-active",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 114,
+        "stage": "supplement-cross-active",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 118,
+        "stage": "supplement-cross-active",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 121,
+        "stage": "supplement-cross-fenced",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 125,
+        "stage": "supplement-cross-fenced",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 129,
+        "stage": "supplement-cross-fenced",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 133,
+        "stage": "supplement-cross-withdrawn",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 137,
+        "stage": "supplement-cross-withdrawn",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 141,
+        "stage": "supplement-cross-withdrawn",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 146,
+        "stage": "supplement-both",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 150,
+        "stage": "supplement-both",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 154,
+        "stage": "supplement-both",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 159,
+        "stage": "supplement-both-withdrawn",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 163,
+        "stage": "supplement-both-withdrawn",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 167,
+        "stage": "supplement-both-withdrawn",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      }
+    ],
+    "stopped": true
+  },
+  "P": {
+    "run": "879165b221",
+    "raw": "test-879165b221/smoke.jsonl",
+    "raw_sha256": "57965e51b0f924a732b818d89254c3e422d4704b4e4b6d91766b45e5282c66d8",
+    "runner": "pub.py",
+    "runner_sha256": "2cc689c2aabc3cd1826692b7269cb1840c21995af4cf3727f6dc034a2486deb6",
+    "archive": "P-879165b221.jsonl",
+    "archive_sha256": "fff307062dc94f93541cbd90bdc460b6dfbd3e3cbce5224d4a4e7a8aa2420483",
+    "passed": 27,
+    "failed": 0,
+    "observed_only": 0,
+    "incomplete": false,
+    "note": "真实发布 API：替代、拆分；无合并回执反例；另库副本独立复测 S3 单文件失败项",
+    "session_requests": {
+      "endpoint": "POST /api/v1/sessions",
+      "attempts": 18,
+      "retried": 0,
+      "planned_pre_request_delay_ms": 350,
+      "logged_completion_interval_ms": {
+        "min": 471,
+        "median": 636,
+        "max": 3074
+      },
+      "lock_failures": []
+    },
+    "channels": {
+      "builtin-quick-answer": {
+        "pass": 9
+      },
+      "builtin-smart-reasoning": {
+        "pass": 9
+      },
+      "mcp-direct": {
+        "pass": 9
+      }
+    },
+    "observations": [
+      {
+        "line": 8,
+        "stage": "explains_more-file-fence-standalone",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 12,
+        "stage": "explains_more-file-fence-standalone",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 16,
+        "stage": "explains_more-file-fence-standalone",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 19,
+        "stage": "merged_into-no-receipt",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 23,
+        "stage": "merged_into-no-receipt",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 27,
+        "stage": "merged_into-no-receipt",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 31,
+        "stage": "supersedes-unpublished",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 35,
+        "stage": "supersedes-unpublished",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 39,
+        "stage": "supersedes-unpublished",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 43,
+        "stage": "supersedes-published",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 47,
+        "stage": "supersedes-published",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 51,
+        "stage": "supersedes-published",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 54,
+        "stage": "supersedes-file-fence",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 58,
+        "stage": "supersedes-file-fence",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 62,
+        "stage": "supersedes-file-fence",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 66,
+        "stage": "split_from-unpublished",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 70,
+        "stage": "split_from-unpublished",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 74,
+        "stage": "split_from-unpublished",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 78,
+        "stage": "split-first-published",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 82,
+        "stage": "split-first-published",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 86,
+        "stage": "split-first-published",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 89,
+        "stage": "split-first-fenced",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 93,
+        "stage": "split-first-fenced",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 97,
+        "stage": "split-first-fenced",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 102,
+        "stage": "split-second-published",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 106,
+        "stage": "split-second-published",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 110,
+        "stage": "split-second-published",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      }
+    ],
+    "stopped": true
+  },
+  "R": {
+    "run": "5ab937f0a5",
+    "raw": "test-5ab937f0a5/smoke.jsonl",
+    "raw_sha256": "7550ca87baec59404ad6c5483857625d6022d17a0450663d4341bb789631b945",
+    "runner": "projection.py",
+    "runner_sha256": "a0b5d6195702f7f0d9be991596ab585b32cbbd518330f47f0e9e164c6a1127e2",
+    "archive": "R-5ab937f0a5.jsonl",
+    "archive_sha256": "a1208fc694b03b61f33119759d57e11c19a392f8e55dcaf49e60e9aecc7523d0",
+    "passed": 21,
+    "failed": 0,
+    "observed_only": 0,
+    "incomplete": false,
+    "note": "合成库写入派生关系与转换回执；不等于真实 OCR",
+    "session_requests": {
+      "endpoint": "POST /api/v1/sessions",
+      "attempts": 14,
+      "retried": 0,
+      "planned_pre_request_delay_ms": 350,
+      "logged_completion_interval_ms": {
+        "min": 483,
+        "median": 637,
+        "max": 1151
+      },
+      "lock_failures": []
+    },
+    "channels": {
+      "builtin-quick-answer": {
+        "pass": 7
+      },
+      "builtin-smart-reasoning": {
+        "pass": 7
+      },
+      "mcp-direct": {
+        "pass": 7
+      }
+    },
+    "observations": [
+      {
+        "line": 9,
+        "stage": "derived-source",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 13,
+        "stage": "derived-source",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 17,
+        "stage": "derived-source",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 20,
+        "stage": "derived-source-fence",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 24,
+        "stage": "derived-source-fence",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 28,
+        "stage": "derived-source-fence",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 31,
+        "stage": "derived-projection",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 35,
+        "stage": "derived-projection",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 39,
+        "stage": "derived-projection",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 42,
+        "stage": "derived-synthetic-withdrawn",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 46,
+        "stage": "derived-synthetic-withdrawn",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 50,
+        "stage": "derived-synthetic-withdrawn",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 53,
+        "stage": "rendition-bound",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 57,
+        "stage": "rendition-bound",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 61,
+        "stage": "rendition-bound",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 64,
+        "stage": "rendition-file-fence",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 68,
+        "stage": "rendition-file-fence",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 72,
+        "stage": "rendition-file-fence",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 75,
+        "stage": "rendition-hash-mismatch",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 79,
+        "stage": "rendition-hash-mismatch",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 83,
+        "stage": "rendition-hash-mismatch",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      }
+    ],
+    "stopped": true
+  },
+  "A1": {
+    "run": "c7649506fe",
+    "raw": "test-c7649506fe/smoke.jsonl",
+    "raw_sha256": "922fef6e8f11f7a4cd3753c0d6acde12949c0d678c57f3266e3a0827a01e235c",
+    "runner": "attachment.py",
+    "runner_sha256": "f6adc3fb5e5f794189529db7af1ee2472f07fd21d1b2a115fd95f11d549236c0",
+    "archive": "A1-c7649506fe.jsonl",
+    "archive_sha256": "5f87b39958c9c5c1ed468a689c89499a573e3bea82a57d2c6f3a1be57d9c2c77",
+    "passed": 3,
+    "failed": 0,
+    "observed_only": 0,
+    "incomplete": true,
+    "note": "提前下载，尚在 processing，实测 HTTP 403；流程中断，不算通过",
+    "session_requests": {
+      "endpoint": "POST /api/v1/sessions",
+      "attempts": 2,
+      "retried": 0,
+      "planned_pre_request_delay_ms": 350,
+      "logged_completion_interval_ms": {
+        "min": 493,
+        "median": 493,
+        "max": 493
+      },
+      "lock_failures": []
+    },
+    "channels": {
+      "builtin-quick-answer": {
+        "pass": 1
+      },
+      "builtin-smart-reasoning": {
+        "pass": 1
+      },
+      "mcp-direct": {
+        "pass": 1
+      }
+    },
+    "observations": [
+      {
+        "line": 9,
+        "stage": "unbound",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 14,
+        "stage": "unbound",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 19,
+        "stage": "unbound",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      }
+    ],
+    "stopped": true
+  },
+  "A2": {
+    "run": "fa3658f406",
+    "raw": "test-fa3658f406/smoke.jsonl",
+    "raw_sha256": "ef8122013490b1fae319d76184c46b9c8aeda7a6755d23bda6c4be97479df33f",
+    "runner": "attachment2.py",
+    "runner_sha256": "9827d88b3dc131d430ed747bb994584fe181e67451273219fd9a7361225d619e",
+    "archive": "A2-fa3658f406.jsonl",
+    "archive_sha256": "93fbf0ff2bd94f5c35c6f8ffadda62b1952bbb193c9f15c210f4d2d5258e5f6c",
+    "passed": 3,
+    "failed": 0,
+    "observed_only": 0,
+    "incomplete": true,
+    "note": "独立候选未启动 DocReader；DOCREADER_UNAVAILABLE 后解析失败，测试中断",
+    "session_requests": {
+      "endpoint": "POST /api/v1/sessions",
+      "attempts": 2,
+      "retried": 0,
+      "planned_pre_request_delay_ms": 350,
+      "logged_completion_interval_ms": {
+        "min": 571,
+        "median": 571,
+        "max": 571
+      },
+      "lock_failures": []
+    },
+    "channels": {
+      "builtin-quick-answer": {
+        "pass": 1
+      },
+      "builtin-smart-reasoning": {
+        "pass": 1
+      },
+      "mcp-direct": {
+        "pass": 1
+      }
+    },
+    "observations": [
+      {
+        "line": 9,
+        "stage": "unbound",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 14,
+        "stage": "unbound",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 19,
+        "stage": "unbound",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      }
+    ],
+    "stopped": true
+  },
+  "A3": {
+    "run": "529178ea2b",
+    "raw": "test-529178ea2b/smoke.jsonl",
+    "raw_sha256": "72a59da299817ec713cdd4a67963eaa10fc768ff7d844f95c0de09717f7672ca",
+    "runner": "attachment3.py",
+    "runner_sha256": "3bbceab6f46036920a0023a267668568600b82731b516a345a7260793f00764e",
+    "archive": "A3-529178ea2b.jsonl",
+    "archive_sha256": "6859caaa845a6c6362eb74e1aacd78e06d007ec974ffd78aa519f762b5469013",
+    "passed": 13,
+    "failed": 2,
+    "observed_only": 0,
+    "incomplete": false,
+    "note": "本地 pypdf 适配；选主件普通问题两模式各少一张卡，保留 2 项失败",
+    "session_requests": {
+      "endpoint": "POST /api/v1/sessions",
+      "attempts": 10,
+      "retried": 0,
+      "planned_pre_request_delay_ms": 350,
+      "logged_completion_interval_ms": {
+        "min": 574,
+        "median": 595,
+        "max": 7581
+      },
+      "lock_failures": []
+    },
+    "channels": {
+      "builtin-quick-answer": {
+        "pass": 4,
+        "fail": 1
+      },
+      "builtin-smart-reasoning": {
+        "pass": 4,
+        "fail": 1
+      },
+      "mcp-direct": {
+        "pass": 5
+      }
+    },
+    "observations": [
+      {
+        "line": 10,
+        "stage": "unbound",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 15,
+        "stage": "unbound",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 20,
+        "stage": "unbound",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 31,
+        "stage": "manual-bound",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 37,
+        "stage": "manual-bound",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 43,
+        "stage": "manual-bound",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 48,
+        "stage": "selected-parent",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 52,
+        "stage": "selected-parent",
+        "mode": "builtin-quick-answer",
+        "result": "fail",
+        "reason": "wrong-card-count"
+      },
+      {
+        "line": 56,
+        "stage": "selected-parent",
+        "mode": "builtin-smart-reasoning",
+        "result": "fail",
+        "reason": "wrong-card-count"
+      },
+      {
+        "line": 61,
+        "stage": "detached",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 66,
+        "stage": "detached",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 71,
+        "stage": "detached",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 77,
+        "stage": "restored",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 83,
+        "stage": "restored",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 89,
+        "stage": "restored",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      }
+    ],
+    "stopped": true
+  },
+  "A4": {
+    "run": "d989d8eee6",
+    "raw": "test-d989d8eee6/smoke.jsonl",
+    "raw_sha256": "6b2110b9f1f6ddcb0bcfddf647c75210b3086f463b76e34ec078c944da734e17",
+    "runner": "attachment4.py",
+    "runner_sha256": "f8239c317134f0e92d084843530fb116e19c9e41e3b732ae2a34db7cc7e4c5c1",
+    "archive": "A4-d989d8eee6.jsonl",
+    "archive_sha256": "b2239c51224d034768812bca98ab01b5a02cbc008e9e414cadb115ec60d606cd",
+    "passed": 22,
+    "failed": 0,
+    "observed_only": 8,
+    "incomplete": false,
+    "note": "诊断：明确要附件/列清单/问字段。选主件 8 个位置按实观察，不标通过",
+    "session_requests": {
+      "endpoint": "POST /api/v1/sessions",
+      "attempts": 20,
+      "retried": 0,
+      "planned_pre_request_delay_ms": 350,
+      "logged_completion_interval_ms": {
+        "min": 497,
+        "median": 697,
+        "max": 7306
+      },
+      "lock_failures": []
+    },
+    "channels": {
+      "builtin-quick-answer": {
+        "pass": 6,
+        "observed": 4
+      },
+      "builtin-smart-reasoning": {
+        "pass": 6,
+        "observed": 4
+      },
+      "mcp-direct": {
+        "pass": 10
+      }
+    },
+    "observations": [
+      {
+        "line": 10,
+        "stage": "unbound",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 16,
+        "stage": "unbound",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 22,
+        "stage": "unbound",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 33,
+        "stage": "manual-bound",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 40,
+        "stage": "manual-bound",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 47,
+        "stage": "manual-bound",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 52,
+        "stage": "global-give",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 59,
+        "stage": "global-give",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 66,
+        "stage": "global-give",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 71,
+        "stage": "global-list",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 78,
+        "stage": "global-list",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 85,
+        "stage": "global-list",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 90,
+        "stage": "selected-parent",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 96,
+        "stage": "selected-parent",
+        "mode": "builtin-quick-answer",
+        "result": "observed"
+      },
+      {
+        "line": 102,
+        "stage": "selected-parent",
+        "mode": "builtin-smart-reasoning",
+        "result": "observed"
+      },
+      {
+        "line": 107,
+        "stage": "selected-give",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 113,
+        "stage": "selected-give",
+        "mode": "builtin-quick-answer",
+        "result": "observed"
+      },
+      {
+        "line": 119,
+        "stage": "selected-give",
+        "mode": "builtin-smart-reasoning",
+        "result": "observed"
+      },
+      {
+        "line": 124,
+        "stage": "selected-list",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 130,
+        "stage": "selected-list",
+        "mode": "builtin-quick-answer",
+        "result": "observed"
+      },
+      {
+        "line": 136,
+        "stage": "selected-list",
+        "mode": "builtin-smart-reasoning",
+        "result": "observed"
+      },
+      {
+        "line": 141,
+        "stage": "selected-body",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 147,
+        "stage": "selected-body",
+        "mode": "builtin-quick-answer",
+        "result": "observed"
+      },
+      {
+        "line": 153,
+        "stage": "selected-body",
+        "mode": "builtin-smart-reasoning",
+        "result": "observed"
+      },
+      {
+        "line": 158,
+        "stage": "detached",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 164,
+        "stage": "detached",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 170,
+        "stage": "detached",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      },
+      {
+        "line": 177,
+        "stage": "restored",
+        "mode": "mcp-direct",
+        "result": "pass"
+      },
+      {
+        "line": 184,
+        "stage": "restored",
+        "mode": "builtin-quick-answer",
+        "result": "pass"
+      },
+      {
+        "line": 191,
+        "stage": "restored",
+        "mode": "builtin-smart-reasoning",
+        "result": "pass"
+      }
+    ],
+    "stopped": true
+  }
+}

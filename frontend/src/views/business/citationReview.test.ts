@@ -5,6 +5,8 @@ import { runInNewContext } from 'node:vm'
 import { compileScript, parse } from '@vue/compiler-sfc'
 import ts from 'typescript'
 import * as vue from 'vue'
+import { createI18n } from 'vue-i18n'
+import { LOCALE_BUNDLES } from '../../i18n/localeKeyAudit'
 import * as model from './model'
 
 const file = readFileSync(new URL('./FeedbackDetail.vue', import.meta.url), 'utf8')
@@ -35,4 +37,24 @@ test('only a bound, independently verified exact citation becomes the review anc
   assert.equal(missing.selected.value,undefined)
   assert.equal(multiple.selected.value,undefined)
   assert.equal(reads,1)
+})
+
+test('feedback ratings and reasons resolve through the production i18n path in every locale', () => {
+  for (const [locale, labels] of Object.entries(LOCALE_BUNDLES)) {
+    const { global } = createI18n({
+      legacy: false, locale, fallbackLocale: false, missingWarn: false, messages: { [locale]: labels },
+    })
+    for (const key of [...Object.values(model.feedbackRatingKeys), ...Object.values(model.feedbackReasonKeys)]) {
+      const text = global.t(key)
+      assert.ok(text.trim() && text !== key, locale + ': ' + key)
+    }
+  }
+})
+
+test('the approval modal is stacked above the record drawer', () => {
+  const drawer = readFileSync(new URL('../../components/settings/SettingDrawer.vue', import.meta.url), 'utf8')
+  const drawerZ = Number(drawer.match(/zIndex:\s*(\d+)/)?.[1])
+  const view = readFileSync(new URL('./BusinessView.vue', import.meta.url), 'utf8')
+  const dialog = view.match(/<t-dialog [^>]*v-model:visible="confirmationOpen"[^>]*>/)?.[0] || ''
+  assert.ok(Number(dialog.match(/:z-index="(\d+)"/)?.[1]) > drawerZ)
 })

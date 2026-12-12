@@ -30,7 +30,13 @@ func AcceptedRelatedSources(native []*types.SearchResult, extra RelatedExpansion
 		for _, r := range s.Rows {
 			used[r.ID] = true
 			owners[r.KnowledgeID] = r.KnowledgeBaseID
-			r.Metadata = map[string]string{"source_version_id": s.Target.VersionID, "related_source_kind": s.Kind}
+			// Visible references carry only the old source class. The actual relation
+			// and its decision are model-only, after both pin bodies survive encoding.
+			kind := "context"
+			if s.Kind == "supplement" {
+				kind = "supplement"
+			}
+			r.Metadata = map[string]string{"source_version_id": s.Target.VersionID, "related_source_kind": kind}
 			for _, c := range s.Check.CorrectionItems {
 				if c.ChunkID == r.ID && c.DocumentID == r.KnowledgeID && c.VersionID == s.Target.VersionID {
 					r.CorrectionItems = append(r.CorrectionItems, c)

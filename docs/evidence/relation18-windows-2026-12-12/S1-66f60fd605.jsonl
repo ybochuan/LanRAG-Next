@@ -1,0 +1,217 @@
+{"step": "begin", "revision": "11f0a308cb6aa40e4dc4d6e15c96c59518ebffb4-dirty.qa18-port28090", "core": "96EAD7076B1993A5456B9C82ABE9ADDD453FE48C3CFA4781C2A59CB027FE9706", "host": "4AF20734AF15297495D61D1232B5FFB5456A4D8609E57FA243494D5B4B97892C", "synthetic_only": true}
+{"step": "preflight", "daily_host_pid": null, "isolated_port": 28090, "free": true, "profile": "test-66f60fd605\\localappdata\\LanRAG Lite", "candidate": "[isolated-candidate-root]\\portable", "tray_disabled": true}
+{"step": "isolated-core", "core": "http://127.0.0.1:65330", "model_port": 65319, "pid": 35460, "launcher": 2724, "exe_path_match": true}
+{"step": "host-ready", "pid": 27776, "address": "127.0.0.1:28090", "exe_path_match": true, "ready": true, "bridge": "ok"}
+{"step": "synthetic-corpus", "libraries": 2, "manual_documents": 9, "fixed_versions": true}
+{"stage": "amends-active", "step": "prepare", "expected": {"amends": "active"}, "mcp_expected": {"amends": "active"}, "roles": [], "fenced": false}
+{"step": "mcp-observation", "stage": "amends-active", "edges": [["amends", "incoming", "active"]], "roles": [], "notice": false, "attachments": 0, "supplements": 0}
+{"stage": "amends-active", "mode": "mcp-direct", "result": "pass"}
+{"step": "model-input", "stage": "amends-active", "mode": "builtin-quick-answer", "facts": [{"kind": "amends", "source": "chunk://2", "target": "chunk://1"}], "roles": [], "visible": ["amends", "anchor"], "handles": {"anchor": ["chunk://1"], "amends": ["chunk://2"]}, "policy": ["amends"], "agent_search_knowledge": false}
+{"step": "sealed", "stage": "amends-active", "mode": "builtin-quick-answer", "count": 2, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "amends-active", "mode": "builtin-quick-answer", "result": "pass"}
+{"step": "model-input", "stage": "amends-active", "mode": "builtin-smart-reasoning", "facts": [{"kind": "amends", "source": "chunk://2", "target": "chunk://1"}], "roles": [], "visible": ["amends", "anchor"], "handles": {"anchor": ["chunk://1"], "amends": ["chunk://2"]}, "policy": ["amends"], "agent_search_knowledge": true}
+{"step": "sealed", "stage": "amends-active", "mode": "builtin-smart-reasoning", "count": 2, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "amends-active", "mode": "builtin-smart-reasoning", "result": "pass"}
+{"stage": "amends-file-fence", "step": "prepare", "expected": {}, "mcp_expected": {}, "roles": [], "fenced": true}
+{"step": "mcp-observation", "stage": "amends-file-fence", "edges": [], "roles": [], "notice": false, "attachments": 0, "supplements": 0}
+{"stage": "amends-file-fence", "mode": "mcp-direct", "result": "pass"}
+{"step": "model-input", "stage": "amends-file-fence", "mode": "builtin-quick-answer", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": false}
+{"step": "sealed", "stage": "amends-file-fence", "mode": "builtin-quick-answer", "count": 1, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "amends-file-fence", "mode": "builtin-quick-answer", "result": "pass"}
+{"step": "model-input", "stage": "amends-file-fence", "mode": "builtin-smart-reasoning", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": true}
+{"step": "sealed", "stage": "amends-file-fence", "mode": "builtin-smart-reasoning", "count": 1, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "amends-file-fence", "mode": "builtin-smart-reasoning", "result": "pass"}
+{"stage": "amends-revoked", "step": "prepare", "expected": {}, "mcp_expected": {}, "roles": [], "fenced": false}
+{"step": "mcp-observation", "stage": "amends-revoked", "edges": [], "roles": [], "notice": false, "attachments": 0, "supplements": 0}
+{"stage": "amends-revoked", "mode": "mcp-direct", "result": "pass"}
+{"step": "model-input", "stage": "amends-revoked", "mode": "builtin-quick-answer", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": false}
+{"step": "sealed", "stage": "amends-revoked", "mode": "builtin-quick-answer", "count": 1, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "amends-revoked", "mode": "builtin-quick-answer", "result": "pass"}
+{"step": "model-input", "stage": "amends-revoked", "mode": "builtin-smart-reasoning", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": true}
+{"step": "sealed", "stage": "amends-revoked", "mode": "builtin-smart-reasoning", "count": 1, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "amends-revoked", "mode": "builtin-smart-reasoning", "result": "pass"}
+{"stage": "interprets-active", "step": "prepare", "expected": {"interprets": "active"}, "mcp_expected": {"interprets": "active"}, "roles": [], "fenced": false}
+{"step": "mcp-observation", "stage": "interprets-active", "edges": [["interprets", "incoming", "active"]], "roles": [], "notice": false, "attachments": 0, "supplements": 0}
+{"stage": "interprets-active", "mode": "mcp-direct", "result": "pass"}
+{"step": "model-input", "stage": "interprets-active", "mode": "builtin-quick-answer", "facts": [{"kind": "interprets", "source": "chunk://2", "target": "chunk://1"}], "roles": [], "visible": ["anchor", "interprets"], "handles": {"anchor": ["chunk://1"], "interprets": ["chunk://2"]}, "policy": ["interprets"], "agent_search_knowledge": false}
+{"step": "sealed", "stage": "interprets-active", "mode": "builtin-quick-answer", "count": 2, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "interprets-active", "mode": "builtin-quick-answer", "result": "pass"}
+{"step": "model-input", "stage": "interprets-active", "mode": "builtin-smart-reasoning", "facts": [{"kind": "interprets", "source": "chunk://2", "target": "chunk://1"}], "roles": [], "visible": ["anchor", "interprets"], "handles": {"anchor": ["chunk://1"], "interprets": ["chunk://2"]}, "policy": ["interprets"], "agent_search_knowledge": true}
+{"step": "sealed", "stage": "interprets-active", "mode": "builtin-smart-reasoning", "count": 2, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "interprets-active", "mode": "builtin-smart-reasoning", "result": "pass"}
+{"stage": "interprets-file-fence", "step": "prepare", "expected": {}, "mcp_expected": {}, "roles": [], "fenced": true}
+{"step": "mcp-observation", "stage": "interprets-file-fence", "edges": [], "roles": [], "notice": false, "attachments": 0, "supplements": 0}
+{"stage": "interprets-file-fence", "mode": "mcp-direct", "result": "pass"}
+{"step": "model-input", "stage": "interprets-file-fence", "mode": "builtin-quick-answer", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": false}
+{"step": "sealed", "stage": "interprets-file-fence", "mode": "builtin-quick-answer", "count": 1, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "interprets-file-fence", "mode": "builtin-quick-answer", "result": "pass"}
+{"step": "model-input", "stage": "interprets-file-fence", "mode": "builtin-smart-reasoning", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": true}
+{"step": "sealed", "stage": "interprets-file-fence", "mode": "builtin-smart-reasoning", "count": 1, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "interprets-file-fence", "mode": "builtin-smart-reasoning", "result": "pass"}
+{"stage": "interprets-revoked", "step": "prepare", "expected": {}, "mcp_expected": {}, "roles": [], "fenced": false}
+{"step": "mcp-observation", "stage": "interprets-revoked", "edges": [], "roles": [], "notice": false, "attachments": 0, "supplements": 0}
+{"stage": "interprets-revoked", "mode": "mcp-direct", "result": "pass"}
+{"step": "model-input", "stage": "interprets-revoked", "mode": "builtin-quick-answer", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": false}
+{"step": "sealed", "stage": "interprets-revoked", "mode": "builtin-quick-answer", "count": 1, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "interprets-revoked", "mode": "builtin-quick-answer", "result": "pass"}
+{"step": "model-input", "stage": "interprets-revoked", "mode": "builtin-smart-reasoning", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": true}
+{"step": "sealed", "stage": "interprets-revoked", "mode": "builtin-smart-reasoning", "count": 1, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "interprets-revoked", "mode": "builtin-smart-reasoning", "result": "pass"}
+{"stage": "cites-active", "step": "prepare", "expected": {"cites": "active"}, "mcp_expected": {"cites": "active"}, "roles": [], "fenced": false}
+{"step": "mcp-observation", "stage": "cites-active", "edges": [["cites", "outgoing", "active"]], "roles": [], "notice": false, "attachments": 0, "supplements": 0}
+{"stage": "cites-active", "mode": "mcp-direct", "result": "pass"}
+{"step": "model-input", "stage": "cites-active", "mode": "builtin-quick-answer", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": false}
+{"stage": "cites-active", "mode": "builtin-quick-answer", "result": "fail", "reason": "unexpected-visible-source"}
+{"step": "model-input", "stage": "cites-active", "mode": "builtin-smart-reasoning", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": true}
+{"stage": "cites-active", "mode": "builtin-smart-reasoning", "result": "fail", "reason": "unexpected-visible-source"}
+{"stage": "cites-file-fence", "step": "prepare", "expected": {}, "mcp_expected": {}, "roles": [], "fenced": true}
+{"step": "mcp-observation", "stage": "cites-file-fence", "edges": [], "roles": [], "notice": false, "attachments": 0, "supplements": 0}
+{"stage": "cites-file-fence", "mode": "mcp-direct", "result": "pass"}
+{"step": "model-input", "stage": "cites-file-fence", "mode": "builtin-quick-answer", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": false}
+{"step": "sealed", "stage": "cites-file-fence", "mode": "builtin-quick-answer", "count": 1, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "cites-file-fence", "mode": "builtin-quick-answer", "result": "pass"}
+{"step": "model-input", "stage": "cites-file-fence", "mode": "builtin-smart-reasoning", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": true}
+{"step": "sealed", "stage": "cites-file-fence", "mode": "builtin-smart-reasoning", "count": 1, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "cites-file-fence", "mode": "builtin-smart-reasoning", "result": "pass"}
+{"stage": "cites-revoked", "step": "prepare", "expected": {}, "mcp_expected": {}, "roles": [], "fenced": false}
+{"step": "mcp-observation", "stage": "cites-revoked", "edges": [], "roles": [], "notice": false, "attachments": 0, "supplements": 0}
+{"stage": "cites-revoked", "mode": "mcp-direct", "result": "pass"}
+{"step": "model-input", "stage": "cites-revoked", "mode": "builtin-quick-answer", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": false}
+{"step": "sealed", "stage": "cites-revoked", "mode": "builtin-quick-answer", "count": 1, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "cites-revoked", "mode": "builtin-quick-answer", "result": "pass"}
+{"step": "model-input", "stage": "cites-revoked", "mode": "builtin-smart-reasoning", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": true}
+{"step": "sealed", "stage": "cites-revoked", "mode": "builtin-smart-reasoning", "count": 1, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "cites-revoked", "mode": "builtin-smart-reasoning", "result": "pass"}
+{"stage": "explains_more-active", "step": "prepare", "expected": {"explains_more": "active"}, "mcp_expected": {"explains_more": "active"}, "roles": [], "fenced": false}
+{"step": "mcp-observation", "stage": "explains_more-active", "edges": [["explains_more", "incoming", "active"]], "roles": [], "notice": false, "attachments": 0, "supplements": 0}
+{"stage": "explains_more-active", "mode": "mcp-direct", "result": "pass"}
+{"step": "model-input", "stage": "explains_more-active", "mode": "builtin-quick-answer", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": false}
+{"stage": "explains_more-active", "mode": "builtin-quick-answer", "result": "fail", "reason": "unexpected-visible-source"}
+{"step": "model-input", "stage": "explains_more-active", "mode": "builtin-smart-reasoning", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": true}
+{"stage": "explains_more-active", "mode": "builtin-smart-reasoning", "result": "fail", "reason": "unexpected-visible-source"}
+{"stage": "explains_more-file-fence", "step": "prepare", "expected": {}, "mcp_expected": {}, "roles": [], "fenced": true}
+{"step": "mcp-observation", "stage": "explains_more-file-fence", "edges": [], "roles": [], "notice": false, "attachments": 0, "supplements": 0}
+{"stage": "explains_more-file-fence", "mode": "mcp-direct", "result": "pass"}
+{"step": "model-input", "stage": "explains_more-file-fence", "mode": "builtin-quick-answer", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": false}
+{"step": "sealed", "stage": "explains_more-file-fence", "mode": "builtin-quick-answer", "count": 1, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "explains_more-file-fence", "mode": "builtin-quick-answer", "result": "pass"}
+{"step": "model-input", "stage": "explains_more-file-fence", "mode": "builtin-smart-reasoning", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": true}
+{"step": "sealed", "stage": "explains_more-file-fence", "mode": "builtin-smart-reasoning", "count": 1, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "explains_more-file-fence", "mode": "builtin-smart-reasoning", "result": "pass"}
+{"stage": "explains_more-revoked", "step": "prepare", "expected": {}, "mcp_expected": {}, "roles": [], "fenced": false}
+{"step": "mcp-observation", "stage": "explains_more-revoked", "edges": [], "roles": [], "notice": false, "attachments": 0, "supplements": 0}
+{"stage": "explains_more-revoked", "mode": "mcp-direct", "result": "pass"}
+{"step": "model-input", "stage": "explains_more-revoked", "mode": "builtin-quick-answer", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": false}
+{"step": "sealed", "stage": "explains_more-revoked", "mode": "builtin-quick-answer", "count": 1, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "explains_more-revoked", "mode": "builtin-quick-answer", "result": "pass"}
+{"step": "model-input", "stage": "explains_more-revoked", "mode": "builtin-smart-reasoning", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": true}
+{"step": "sealed", "stage": "explains_more-revoked", "mode": "builtin-smart-reasoning", "count": 1, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "explains_more-revoked", "mode": "builtin-smart-reasoning", "result": "pass"}
+{"stage": "reading_note-active", "step": "prepare", "expected": {"reading_note": "active"}, "mcp_expected": {"reading_note": "active"}, "roles": [], "fenced": false}
+{"step": "mcp-observation", "stage": "reading_note-active", "edges": [["reading_note", "incoming", "active"]], "roles": [], "notice": false, "attachments": 0, "supplements": 0}
+{"stage": "reading_note-active", "mode": "mcp-direct", "result": "pass"}
+{"step": "model-input", "stage": "reading_note-active", "mode": "builtin-quick-answer", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": false}
+{"stage": "reading_note-active", "mode": "builtin-quick-answer", "result": "fail", "reason": "unexpected-visible-source"}
+{"step": "model-input", "stage": "reading_note-active", "mode": "builtin-smart-reasoning", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": true}
+{"stage": "reading_note-active", "mode": "builtin-smart-reasoning", "result": "fail", "reason": "unexpected-visible-source"}
+{"stage": "reading_note-file-fence", "step": "prepare", "expected": {}, "mcp_expected": {}, "roles": [], "fenced": true}
+{"step": "mcp-observation", "stage": "reading_note-file-fence", "edges": [], "roles": [], "notice": false, "attachments": 0, "supplements": 0}
+{"stage": "reading_note-file-fence", "mode": "mcp-direct", "result": "pass"}
+{"step": "model-input", "stage": "reading_note-file-fence", "mode": "builtin-quick-answer", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": false}
+{"step": "sealed", "stage": "reading_note-file-fence", "mode": "builtin-quick-answer", "count": 1, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "reading_note-file-fence", "mode": "builtin-quick-answer", "result": "pass"}
+{"step": "model-input", "stage": "reading_note-file-fence", "mode": "builtin-smart-reasoning", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": true}
+{"step": "sealed", "stage": "reading_note-file-fence", "mode": "builtin-smart-reasoning", "count": 1, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "reading_note-file-fence", "mode": "builtin-smart-reasoning", "result": "pass"}
+{"stage": "reading_note-revoked", "step": "prepare", "expected": {}, "mcp_expected": {}, "roles": [], "fenced": false}
+{"step": "mcp-observation", "stage": "reading_note-revoked", "edges": [], "roles": [], "notice": false, "attachments": 0, "supplements": 0}
+{"stage": "reading_note-revoked", "mode": "mcp-direct", "result": "pass"}
+{"step": "model-input", "stage": "reading_note-revoked", "mode": "builtin-quick-answer", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": false}
+{"step": "sealed", "stage": "reading_note-revoked", "mode": "builtin-quick-answer", "count": 1, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "reading_note-revoked", "mode": "builtin-quick-answer", "result": "pass"}
+{"step": "model-input", "stage": "reading_note-revoked", "mode": "builtin-smart-reasoning", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": true}
+{"step": "sealed", "stage": "reading_note-revoked", "mode": "builtin-smart-reasoning", "count": 1, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "reading_note-revoked", "mode": "builtin-smart-reasoning", "result": "pass"}
+{"stage": "related_to-unconfirmed", "step": "prepare", "expected": {}, "mcp_expected": {}, "roles": [], "fenced": false}
+{"step": "mcp-observation", "stage": "related_to-unconfirmed", "edges": [], "roles": [], "notice": false, "attachments": 0, "supplements": 0}
+{"stage": "related_to-unconfirmed", "mode": "mcp-direct", "result": "pass"}
+{"step": "model-input", "stage": "related_to-unconfirmed", "mode": "builtin-quick-answer", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": false}
+{"step": "sealed", "stage": "related_to-unconfirmed", "mode": "builtin-quick-answer", "count": 1, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "related_to-unconfirmed", "mode": "builtin-quick-answer", "result": "pass"}
+{"step": "model-input", "stage": "related_to-unconfirmed", "mode": "builtin-smart-reasoning", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": true}
+{"step": "sealed", "stage": "related_to-unconfirmed", "mode": "builtin-smart-reasoning", "count": 1, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "related_to-unconfirmed", "mode": "builtin-smart-reasoning", "result": "pass"}
+{"stage": "related_to-confirmed", "step": "prepare", "expected": {}, "mcp_expected": {"related_to": "discovery_only"}, "roles": [], "fenced": false}
+{"step": "mcp-observation", "stage": "related_to-confirmed", "edges": [["related_to", "outgoing", "discovery_only"]], "roles": [], "notice": false, "attachments": 0, "supplements": 0}
+{"stage": "related_to-confirmed", "mode": "mcp-direct", "result": "pass"}
+{"step": "model-input", "stage": "related_to-confirmed", "mode": "builtin-quick-answer", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": false}
+{"step": "sealed", "stage": "related_to-confirmed", "mode": "builtin-quick-answer", "count": 1, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "related_to-confirmed", "mode": "builtin-quick-answer", "result": "pass"}
+{"step": "model-input", "stage": "related_to-confirmed", "mode": "builtin-smart-reasoning", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": true}
+{"step": "sealed", "stage": "related_to-confirmed", "mode": "builtin-smart-reasoning", "count": 1, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "related_to-confirmed", "mode": "builtin-smart-reasoning", "result": "pass"}
+{"stage": "related_to-file-fence", "step": "prepare", "expected": {}, "mcp_expected": {}, "roles": [], "fenced": true}
+{"step": "mcp-observation", "stage": "related_to-file-fence", "edges": [], "roles": [], "notice": false, "attachments": 0, "supplements": 0}
+{"stage": "related_to-file-fence", "mode": "mcp-direct", "result": "pass"}
+{"step": "model-input", "stage": "related_to-file-fence", "mode": "builtin-quick-answer", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": false}
+{"step": "sealed", "stage": "related_to-file-fence", "mode": "builtin-quick-answer", "count": 1, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "related_to-file-fence", "mode": "builtin-quick-answer", "result": "pass"}
+{"step": "model-input", "stage": "related_to-file-fence", "mode": "builtin-smart-reasoning", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": true}
+{"step": "sealed", "stage": "related_to-file-fence", "mode": "builtin-smart-reasoning", "count": 1, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "related_to-file-fence", "mode": "builtin-smart-reasoning", "result": "pass"}
+{"stage": "related_to-revoked", "step": "prepare", "expected": {}, "mcp_expected": {}, "roles": [], "fenced": false}
+{"step": "mcp-observation", "stage": "related_to-revoked", "edges": [], "roles": [], "notice": false, "attachments": 0, "supplements": 0}
+{"stage": "related_to-revoked", "mode": "mcp-direct", "result": "pass"}
+{"step": "model-input", "stage": "related_to-revoked", "mode": "builtin-quick-answer", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": false}
+{"step": "sealed", "stage": "related_to-revoked", "mode": "builtin-quick-answer", "count": 1, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "related_to-revoked", "mode": "builtin-quick-answer", "result": "pass"}
+{"step": "model-input", "stage": "related_to-revoked", "mode": "builtin-smart-reasoning", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": true}
+{"step": "sealed", "stage": "related_to-revoked", "mode": "builtin-smart-reasoning", "count": 1, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "related_to-revoked", "mode": "builtin-smart-reasoning", "result": "pass"}
+{"stage": "repeals-pending", "step": "prepare", "expected": {}, "mcp_expected": {}, "roles": [], "fenced": false}
+{"step": "mcp-observation", "stage": "repeals-pending", "edges": [], "roles": [], "notice": false, "attachments": 0, "supplements": 0}
+{"stage": "repeals-pending", "mode": "mcp-direct", "result": "pass"}
+{"step": "model-input", "stage": "repeals-pending", "mode": "builtin-quick-answer", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": false}
+{"step": "sealed", "stage": "repeals-pending", "mode": "builtin-quick-answer", "count": 1, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "repeals-pending", "mode": "builtin-quick-answer", "result": "pass"}
+{"step": "model-input", "stage": "repeals-pending", "mode": "builtin-smart-reasoning", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": true}
+{"step": "sealed", "stage": "repeals-pending", "mode": "builtin-smart-reasoning", "count": 1, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "repeals-pending", "mode": "builtin-smart-reasoning", "result": "pass"}
+{"stage": "repeals-scheduled", "step": "prepare", "expected": {"repeals": "scheduled"}, "mcp_expected": {"repeals": "scheduled"}, "roles": [], "fenced": false}
+{"step": "mcp-observation", "stage": "repeals-scheduled", "edges": [["repeals", "incoming", "scheduled"]], "roles": [], "notice": false, "attachments": 0, "supplements": 0}
+{"stage": "repeals-scheduled", "mode": "mcp-direct", "result": "pass"}
+{"step": "model-input", "stage": "repeals-scheduled", "mode": "builtin-quick-answer", "facts": [{"scheduled_for_utc": "2099-03-01T00:00:00.123Z", "kind": "repeals", "source": "chunk://2", "target": "chunk://1"}], "roles": [], "visible": ["anchor", "repeals"], "handles": {"anchor": ["chunk://1"], "repeals": ["chunk://2"]}, "policy": ["repeals"], "agent_search_knowledge": false}
+{"step": "sealed", "stage": "repeals-scheduled", "mode": "builtin-quick-answer", "count": 2, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "repeals-scheduled", "mode": "builtin-quick-answer", "result": "pass"}
+{"step": "model-input", "stage": "repeals-scheduled", "mode": "builtin-smart-reasoning", "facts": [{"scheduled_for_utc": "2099-03-01T00:00:00.123Z", "kind": "repeals", "source": "chunk://2", "target": "chunk://1"}], "roles": [], "visible": ["anchor", "repeals"], "handles": {"anchor": ["chunk://1"], "repeals": ["chunk://2"]}, "policy": ["repeals"], "agent_search_knowledge": true}
+{"step": "sealed", "stage": "repeals-scheduled", "mode": "builtin-smart-reasoning", "count": 2, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "repeals-scheduled", "mode": "builtin-smart-reasoning", "result": "pass"}
+{"stage": "repeals-file-fence", "step": "prepare", "expected": {}, "mcp_expected": {}, "roles": [], "fenced": true}
+{"step": "mcp-observation", "stage": "repeals-file-fence", "edges": [], "roles": [], "notice": false, "attachments": 0, "supplements": 0}
+{"stage": "repeals-file-fence", "mode": "mcp-direct", "result": "pass"}
+{"step": "model-input", "stage": "repeals-file-fence", "mode": "builtin-quick-answer", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": false}
+{"step": "sealed", "stage": "repeals-file-fence", "mode": "builtin-quick-answer", "count": 1, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "repeals-file-fence", "mode": "builtin-quick-answer", "result": "pass"}
+{"step": "model-input", "stage": "repeals-file-fence", "mode": "builtin-smart-reasoning", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": true}
+{"step": "sealed", "stage": "repeals-file-fence", "mode": "builtin-smart-reasoning", "count": 1, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "repeals-file-fence", "mode": "builtin-smart-reasoning", "result": "pass"}
+{"stage": "repeals-canceled", "step": "prepare", "expected": {}, "mcp_expected": {}, "roles": [], "fenced": false}
+{"step": "mcp-observation", "stage": "repeals-canceled", "edges": [], "roles": [], "notice": false, "attachments": 0, "supplements": 0}
+{"stage": "repeals-canceled", "mode": "mcp-direct", "result": "pass"}
+{"step": "model-input", "stage": "repeals-canceled", "mode": "builtin-quick-answer", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": false}
+{"step": "sealed", "stage": "repeals-canceled", "mode": "builtin-quick-answer", "count": 1, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "repeals-canceled", "mode": "builtin-quick-answer", "result": "pass"}
+{"step": "model-input", "stage": "repeals-canceled", "mode": "builtin-smart-reasoning", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": true}
+{"step": "sealed", "stage": "repeals-canceled", "mode": "builtin-smart-reasoning", "count": 1, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "repeals-canceled", "mode": "builtin-smart-reasoning", "result": "pass"}
+{"stage": "repeals-applied", "step": "prepare", "expected": {}, "mcp_expected": {}, "roles": [{"kind": "repeals", "status": "applied"}], "fenced": false}
+{"step": "mcp-observation", "stage": "repeals-applied", "edges": [], "roles": [{"kind": "repeals", "status": "applied"}], "notice": true, "attachments": 0, "supplements": 0}
+{"stage": "repeals-applied", "mode": "mcp-direct", "result": "pass"}
+{"step": "model-input", "stage": "repeals-applied", "mode": "builtin-quick-answer", "facts": [], "roles": [{"kind": "repeals", "status": "applied", "source": "chunk://1"}], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": ["repeals:applied"], "agent_search_knowledge": false}
+{"step": "sealed", "stage": "repeals-applied", "mode": "builtin-quick-answer", "count": 1, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "repeals-applied", "mode": "builtin-quick-answer", "result": "pass"}
+{"step": "model-input", "stage": "repeals-applied", "mode": "builtin-smart-reasoning", "facts": [], "roles": [{"kind": "repeals", "status": "applied", "source": "chunk://1"}], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": ["repeals:applied"], "agent_search_knowledge": true}
+{"step": "sealed", "stage": "repeals-applied", "mode": "builtin-smart-reasoning", "count": 1, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "repeals-applied", "mode": "builtin-smart-reasoning", "result": "pass"}
+{"step": "summary", "failed": 6, "passed": 66, "errors": [["cites-active", "builtin-quick-answer", "unexpected-visible-source"], ["cites-active", "builtin-smart-reasoning", "unexpected-visible-source"], ["explains_more-active", "builtin-quick-answer", "unexpected-visible-source"], ["explains_more-active", "builtin-smart-reasoning", "unexpected-visible-source"], ["reading_note-active", "builtin-quick-answer", "unexpected-visible-source"], ["reading_note-active", "builtin-smart-reasoning", "unexpected-visible-source"]], "calls": {"embedding": 67, "rerank": 48, "chat": 59}}
+{"step": "finished", "isolated_host_stopped": true, "daily_host_pid_unchanged": true, "cloud_calls": 0}

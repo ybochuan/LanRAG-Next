@@ -1,0 +1,885 @@
+[
+  {
+    "kind": "supplements",
+    "label": "正式补充",
+    "status": "定向通过",
+    "qa": "同库、跨库、合用和撤回；主文单独重排命中，最多补两份正文，三来源分别锁定；选文件不补。",
+    "mcp": "同库和跨库通知 ID、父件、库、下载路径。",
+    "evidence": {
+      "C": {
+        "log": "C-8862564909.jsonl",
+        "stages": [
+          "supplement-same-active",
+          "supplement-same-fenced",
+          "supplement-same-withdrawn",
+          "supplement-cross-active",
+          "supplement-cross-fenced",
+          "supplement-cross-withdrawn",
+          "supplement-both",
+          "supplement-both-withdrawn"
+        ],
+        "line_numbers": [
+          75,
+          79,
+          83,
+          86,
+          90,
+          94,
+          98,
+          102,
+          106,
+          110,
+          114,
+          118,
+          121,
+          125,
+          129,
+          133,
+          137,
+          141,
+          146,
+          150,
+          154,
+          159,
+          163,
+          167
+        ],
+        "channels": {
+          "builtin-quick-answer": {
+            "pass": 8
+          },
+          "builtin-smart-reasoning": {
+            "pass": 8
+          },
+          "mcp-direct": {
+            "pass": 8
+          }
+        }
+      }
+    }
+  },
+  {
+    "kind": "exception_to",
+    "label": "条款例外",
+    "status": "定向通过",
+    "qa": "确认后两端条款、适用条件及引用；选单文件和撤销后不补。",
+    "mcp": "incoming/active、撤销无关系。",
+    "evidence": {
+      "B": {
+        "log": "B-4a934ac96f.jsonl",
+        "stages": [
+          "applicable",
+          "file-fence",
+          "revoked"
+        ],
+        "line_numbers": [
+          7,
+          8,
+          9,
+          11,
+          12,
+          13,
+          15,
+          16,
+          17
+        ],
+        "channels": {
+          "builtin-quick-answer": {
+            "pass": 3
+          },
+          "builtin-smart-reasoning": {
+            "pass": 3
+          },
+          "mcp-direct": {
+            "pass": 3
+          }
+        }
+      }
+    }
+  },
+  {
+    "kind": "conflicts_with",
+    "label": "条款冲突",
+    "status": "定向通过",
+    "qa": "未裁决保留双方；裁决后 prefer_source 和结论说明仅在当前条款对生效。",
+    "mcp": "awaiting_resolution / resolved 不带裁决全文。",
+    "evidence": {
+      "B": {
+        "log": "B-4a934ac96f.jsonl",
+        "stages": [
+          "open",
+          "decided"
+        ],
+        "line_numbers": [
+          19,
+          20,
+          21,
+          23,
+          24,
+          25
+        ],
+        "channels": {
+          "builtin-quick-answer": {
+            "pass": 2
+          },
+          "builtin-smart-reasoning": {
+            "pass": 2
+          },
+          "mcp-direct": {
+            "pass": 2
+          }
+        }
+      }
+    }
+  },
+  {
+    "kind": "repeals",
+    "label": "废止",
+    "status": "定向通过",
+    "qa": "待审/取消无效；未来精确 UTC 时间及双端；已执行仅废止通知单端角色，不泄漏旧件。",
+    "mcp": "scheduled 或 repeals/applied 单端提示。",
+    "evidence": {
+      "S3": {
+        "log": "S3-82c8fe3b5a.jsonl",
+        "stages": [
+          "repeals-pending",
+          "repeals-scheduled",
+          "repeals-file-fence",
+          "repeals-canceled",
+          "repeals-applied",
+          "repeals-applied-fenced"
+        ],
+        "line_numbers": [
+          247,
+          251,
+          255,
+          258,
+          262,
+          266,
+          269,
+          273,
+          277,
+          280,
+          284,
+          288,
+          291,
+          295,
+          299,
+          302,
+          306,
+          310
+        ],
+        "channels": {
+          "builtin-quick-answer": {
+            "pass": 6
+          },
+          "builtin-smart-reasoning": {
+            "pass": 6
+          },
+          "mcp-direct": {
+            "pass": 6
+          }
+        }
+      }
+    }
+  },
+  {
+    "kind": "amends",
+    "label": "修订",
+    "status": "定向通过",
+    "qa": "同库/跨库补齐修订文及当前主文，限文和撤销不补；不等于已换版。",
+    "mcp": "incoming/active，限文和撤销无。",
+    "evidence": {
+      "S3": {
+        "log": "S3-82c8fe3b5a.jsonl",
+        "stages": [
+          "amends-active",
+          "amends-file-fence",
+          "amends-revoked"
+        ],
+        "line_numbers": [
+          8,
+          12,
+          16,
+          19,
+          23,
+          27,
+          30,
+          34,
+          38
+        ],
+        "channels": {
+          "builtin-quick-answer": {
+            "pass": 3
+          },
+          "builtin-smart-reasoning": {
+            "pass": 3
+          },
+          "mcp-direct": {
+            "pass": 3
+          }
+        }
+      },
+      "C": {
+        "log": "C-8862564909.jsonl",
+        "stages": [
+          "amends-cross",
+          "amends-cross-fenced",
+          "amends-cross-revoked"
+        ],
+        "line_numbers": [
+          8,
+          12,
+          16,
+          19,
+          23,
+          27,
+          30,
+          34,
+          38
+        ],
+        "channels": {
+          "builtin-quick-answer": {
+            "pass": 3
+          },
+          "builtin-smart-reasoning": {
+            "pass": 3
+          },
+          "mcp-direct": {
+            "pass": 3
+          }
+        }
+      }
+    }
+  },
+  {
+    "kind": "interprets",
+    "label": "解释",
+    "status": "定向通过",
+    "qa": "同库/跨库解释与被解释条款配对；限文和撤销不补。",
+    "mcp": "incoming/active，限文和撤销无。",
+    "evidence": {
+      "S3": {
+        "log": "S3-82c8fe3b5a.jsonl",
+        "stages": [
+          "interprets-active",
+          "interprets-file-fence",
+          "interprets-revoked"
+        ],
+        "line_numbers": [
+          41,
+          45,
+          49,
+          52,
+          56,
+          60,
+          63,
+          67,
+          71
+        ],
+        "channels": {
+          "builtin-quick-answer": {
+            "pass": 3
+          },
+          "builtin-smart-reasoning": {
+            "pass": 3
+          },
+          "mcp-direct": {
+            "pass": 3
+          }
+        }
+      },
+      "C": {
+        "log": "C-8862564909.jsonl",
+        "stages": [
+          "interprets-cross",
+          "interprets-cross-fenced",
+          "interprets-cross-revoked"
+        ],
+        "line_numbers": [
+          41,
+          45,
+          49,
+          52,
+          56,
+          60,
+          63,
+          67,
+          71
+        ],
+        "channels": {
+          "builtin-quick-answer": {
+            "pass": 3
+          },
+          "builtin-smart-reasoning": {
+            "pass": 3
+          },
+          "mcp-direct": {
+            "pass": 3
+          }
+        }
+      }
+    }
+  },
+  {
+    "kind": "cites",
+    "label": "引用依据",
+    "status": "定向通过",
+    "qa": "仅一个命中不拉对端；两端独立命中才输出有向事实及双引。",
+    "mcp": "outgoing/active，不能据此称读取正文。",
+    "evidence": {
+      "S3": {
+        "log": "S3-82c8fe3b5a.jsonl",
+        "stages": [
+          "cites-single-hit-no-pull",
+          "cites-paired",
+          "cites-file-fence",
+          "cites-revoked"
+        ],
+        "line_numbers": [
+          74,
+          78,
+          82,
+          85,
+          89,
+          93,
+          96,
+          100,
+          104,
+          107,
+          111,
+          115
+        ],
+        "channels": {
+          "builtin-quick-answer": {
+            "pass": 4
+          },
+          "builtin-smart-reasoning": {
+            "pass": 4
+          },
+          "mcp-direct": {
+            "pass": 4
+          }
+        }
+      }
+    }
+  },
+  {
+    "kind": "implements",
+    "label": "实施细则",
+    "status": "联合场景通过",
+    "qa": "实施步骤和独立模板同时补齐，分别核对原文和定位；未穷尽所有优先级。",
+    "mcp": "同场景显示两条边，仅模板有卡。",
+    "evidence": {
+      "B": {
+        "log": "B-4a934ac96f.jsonl",
+        "stages": [
+          "support"
+        ],
+        "line_numbers": [
+          27,
+          28,
+          29
+        ],
+        "channels": {
+          "builtin-quick-answer": {
+            "pass": 1
+          },
+          "builtin-smart-reasoning": {
+            "pass": 1
+          },
+          "mcp-direct": {
+            "pass": 1
+          }
+        }
+      }
+    }
+  },
+  {
+    "kind": "attachment_of",
+    "label": "附件归属",
+    "status": "全局通过，选主件有差异",
+    "qa": "全局真实绑定/解绑/恢复，正文和下载分离；仅选父文件普通/Agent 无卡，见专项。",
+    "mcp": "确认后继承卡，解绑后消失；原链接复测 403。",
+    "evidence": {
+      "A3": {
+        "log": "A3-529178ea2b.jsonl",
+        "stages": [
+          "unbound",
+          "manual-bound",
+          "selected-parent",
+          "detached",
+          "restored"
+        ],
+        "line_numbers": [
+          10,
+          15,
+          20,
+          31,
+          37,
+          43,
+          48,
+          52,
+          56,
+          61,
+          66,
+          71,
+          77,
+          83,
+          89
+        ],
+        "channels": {
+          "builtin-quick-answer": {
+            "pass": 4,
+            "fail": 1
+          },
+          "builtin-smart-reasoning": {
+            "pass": 4,
+            "fail": 1
+          },
+          "mcp-direct": {
+            "pass": 5
+          }
+        }
+      },
+      "A4": {
+        "log": "A4-d989d8eee6.jsonl",
+        "stages": [
+          "unbound",
+          "manual-bound",
+          "global-give",
+          "global-list",
+          "selected-parent",
+          "selected-give",
+          "selected-list",
+          "selected-body",
+          "detached",
+          "restored"
+        ],
+        "line_numbers": [
+          10,
+          16,
+          22,
+          33,
+          40,
+          47,
+          52,
+          59,
+          66,
+          71,
+          78,
+          85,
+          90,
+          96,
+          102,
+          107,
+          113,
+          119,
+          124,
+          130,
+          136,
+          141,
+          147,
+          153,
+          158,
+          164,
+          170,
+          177,
+          184,
+          191
+        ],
+        "channels": {
+          "builtin-quick-answer": {
+            "pass": 6,
+            "observed": 4
+          },
+          "builtin-smart-reasoning": {
+            "pass": 6,
+            "observed": 4
+          },
+          "mcp-direct": {
+            "pass": 10
+          }
+        }
+      }
+    }
+  },
+  {
+    "kind": "template_for",
+    "label": "独立模板",
+    "status": "联合场景通过",
+    "qa": "模板正文进入输入、引用；不把模板等同从属附件或推断必填。",
+    "mcp": "验证唯一模板卡的归属、标识和路径，未验模板原文件下载。",
+    "evidence": {
+      "B": {
+        "log": "B-4a934ac96f.jsonl",
+        "stages": [
+          "support"
+        ],
+        "line_numbers": [
+          27,
+          28,
+          29
+        ],
+        "channels": {
+          "builtin-quick-answer": {
+            "pass": 1
+          },
+          "builtin-smart-reasoning": {
+            "pass": 1
+          },
+          "mcp-direct": {
+            "pass": 1
+          }
+        }
+      }
+    }
+  },
+  {
+    "kind": "related_to",
+    "label": "相关候选",
+    "status": "边界通过",
+    "qa": "确认前后都不能作为附加事实、正文或新引用。",
+    "mcp": "确认后只 discovery_only；限文、撤销、候选无。",
+    "evidence": {
+      "S3": {
+        "log": "S3-82c8fe3b5a.jsonl",
+        "stages": [
+          "related_to-unconfirmed",
+          "related_to-confirmed",
+          "related_to-file-fence",
+          "related_to-revoked"
+        ],
+        "line_numbers": [
+          203,
+          207,
+          211,
+          214,
+          218,
+          222,
+          225,
+          229,
+          233,
+          236,
+          240,
+          244
+        ],
+        "channels": {
+          "builtin-quick-answer": {
+            "pass": 4
+          },
+          "builtin-smart-reasoning": {
+            "pass": 4
+          },
+          "mcp-direct": {
+            "pass": 4
+          }
+        }
+      }
+    }
+  },
+  {
+    "kind": "explains_more",
+    "label": "补充说明",
+    "status": "正例通过，单项锁失败后独立复测",
+    "qa": "双命中才有事实，单命中不补。S3 的 Agent 限文建会话失败；新 profile 独立复测通过。",
+    "mcp": "incoming/active，限文、撤销无。",
+    "evidence": {
+      "S3": {
+        "log": "S3-82c8fe3b5a.jsonl",
+        "stages": [
+          "explains_more-single-hit-no-pull",
+          "explains_more-paired",
+          "explains_more-file-fence",
+          "explains_more-revoked"
+        ],
+        "line_numbers": [
+          118,
+          122,
+          126,
+          129,
+          133,
+          137,
+          140,
+          144,
+          145,
+          148,
+          152,
+          156
+        ],
+        "channels": {
+          "builtin-quick-answer": {
+            "pass": 4
+          },
+          "builtin-smart-reasoning": {
+            "pass": 3,
+            "fail": 1
+          },
+          "mcp-direct": {
+            "pass": 4
+          }
+        }
+      },
+      "P": {
+        "log": "P-879165b221.jsonl",
+        "stages": [
+          "explains_more-file-fence-standalone"
+        ],
+        "line_numbers": [
+          8,
+          12,
+          16
+        ],
+        "channels": {
+          "builtin-quick-answer": {
+            "pass": 1
+          },
+          "builtin-smart-reasoning": {
+            "pass": 1
+          },
+          "mcp-direct": {
+            "pass": 1
+          }
+        }
+      }
+    }
+  },
+  {
+    "kind": "reading_note",
+    "label": "内容提示",
+    "status": "定向通过",
+    "qa": "独立双命中才有提示；单命中、限文、撤销不补正文。",
+    "mcp": "incoming/active；提示非规定。",
+    "evidence": {
+      "S3": {
+        "log": "S3-82c8fe3b5a.jsonl",
+        "stages": [
+          "reading_note-single-hit-no-pull",
+          "reading_note-paired",
+          "reading_note-file-fence",
+          "reading_note-revoked"
+        ],
+        "line_numbers": [
+          159,
+          163,
+          167,
+          170,
+          174,
+          178,
+          181,
+          185,
+          189,
+          192,
+          196,
+          200
+        ],
+        "channels": {
+          "builtin-quick-answer": {
+            "pass": 4
+          },
+          "builtin-smart-reasoning": {
+            "pass": 4
+          },
+          "mcp-direct": {
+            "pass": 4
+          }
+        }
+      }
+    }
+  },
+  {
+    "kind": "supersedes",
+    "label": "版本替代",
+    "status": "定向通过",
+    "qa": "修订未发布不变，真实发布后新文本获 published 单端回执；选单文件隐藏角色。",
+    "mcp": "published + source_notice，不披露旧版。",
+    "evidence": {
+      "P": {
+        "log": "P-879165b221.jsonl",
+        "stages": [
+          "supersedes-unpublished",
+          "supersedes-published",
+          "supersedes-file-fence"
+        ],
+        "line_numbers": [
+          31,
+          35,
+          39,
+          43,
+          47,
+          51,
+          54,
+          58,
+          62
+        ],
+        "channels": {
+          "builtin-quick-answer": {
+            "pass": 3
+          },
+          "builtin-smart-reasoning": {
+            "pass": 3
+          },
+          "mcp-direct": {
+            "pass": 3
+          }
+        }
+      }
+    }
+  },
+  {
+    "kind": "merged_into",
+    "label": "合并至",
+    "status": "仅反例",
+    "qa": "合成标题/正文声称合并，但无可信发布回执；不得认定条文承继，未验证正式合并发布正例。",
+    "mcp": "没有合并角色，未见正式合并回执生产入口。",
+    "evidence": {
+      "P": {
+        "log": "P-879165b221.jsonl",
+        "stages": [
+          "merged_into-no-receipt"
+        ],
+        "line_numbers": [
+          19,
+          23,
+          27
+        ],
+        "channels": {
+          "builtin-quick-answer": {
+            "pass": 1
+          },
+          "builtin-smart-reasoning": {
+            "pass": 1
+          },
+          "mcp-direct": {
+            "pass": 1
+          }
+        }
+      }
+    }
+  },
+  {
+    "kind": "split_from",
+    "label": "拆分自",
+    "status": "定向通过",
+    "qa": "拆分未发布时仍是既有生效文本；两份实发分件各自标明来源，不拉另一分件。",
+    "mcp": "分别带 split_from/published 单端角色。",
+    "evidence": {
+      "P": {
+        "log": "P-879165b221.jsonl",
+        "stages": [
+          "split_from-unpublished",
+          "split-first-published",
+          "split-first-fenced",
+          "split-second-published"
+        ],
+        "line_numbers": [
+          66,
+          70,
+          74,
+          78,
+          82,
+          86,
+          89,
+          93,
+          97,
+          102,
+          106,
+          110
+        ],
+        "channels": {
+          "builtin-quick-answer": {
+            "pass": 4
+          },
+          "builtin-smart-reasoning": {
+            "pass": 4
+          },
+          "mcp-direct": {
+            "pass": 4
+          }
+        }
+      }
+    }
+  },
+  {
+    "kind": "derived_from",
+    "label": "派生",
+    "status": "合成履历通过",
+    "qa": "只写临时库派生边；原侧 projection_source、派生侧 projection_only；移除边后消失。",
+    "mcp": "单端，不跨端返回正文。",
+    "evidence": {
+      "R": {
+        "log": "R-5ab937f0a5.jsonl",
+        "stages": [
+          "derived-source",
+          "derived-source-fence",
+          "derived-projection",
+          "derived-synthetic-withdrawn"
+        ],
+        "line_numbers": [
+          9,
+          13,
+          17,
+          20,
+          24,
+          28,
+          31,
+          35,
+          39,
+          42,
+          46,
+          50
+        ],
+        "channels": {
+          "builtin-quick-answer": {
+            "pass": 4
+          },
+          "builtin-smart-reasoning": {
+            "pass": 4
+          },
+          "mcp-direct": {
+            "pass": 4
+          }
+        }
+      }
+    }
+  },
+  {
+    "kind": "rendition_of",
+    "label": "识读转换",
+    "status": "合成履历通过",
+    "qa": "实际上传下载 TXT，临时库补录解析器回执。binding_only，不引入未验证 OCR 文本；改字节后角色消失。",
+    "mcp": "核验链完整才提示，单文件不越界。",
+    "evidence": {
+      "R": {
+        "log": "R-5ab937f0a5.jsonl",
+        "stages": [
+          "rendition-bound",
+          "rendition-file-fence",
+          "rendition-hash-mismatch"
+        ],
+        "line_numbers": [
+          53,
+          57,
+          61,
+          64,
+          68,
+          72,
+          75,
+          79,
+          83
+        ],
+        "channels": {
+          "builtin-quick-answer": {
+            "pass": 3
+          },
+          "builtin-smart-reasoning": {
+            "pass": 3
+          },
+          "mcp-direct": {
+            "pass": 3
+          }
+        }
+      }
+    }
+  }
+]

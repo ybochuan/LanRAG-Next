@@ -32,6 +32,8 @@ function validItem(item: any): item is RelatedAttachment {
 /** Only the server's structured related_attachments can create a card. */
 function collect(session: any) {
   const rows = Array.isArray(session?.knowledge_references) ? [...session.knowledge_references] : []
+  const referenceCount = rows.length
+  const requested = new Set<string>()
   const typed = new Set<any>()
   for (const event of session?.agentEventStream || []) {
     if (Array.isArray(event?.tool_data?.results)) rows.push(...event.tool_data.results)
@@ -45,7 +47,7 @@ function collect(session: any) {
   const hitIDs = new Set<string>()
   const parentHits = new Set<string>()
   let incomplete = false
-  for (const row of rows) {
+  for (const [index, row] of rows.entries()) {
     const hit = row?.knowledge_id || (typed.has(row) ? row?.document_id : '')
     if (hit) hitIDs.add(hit)
     let entries = row?.related_attachments ?? row?.metadata?.related_attachments
@@ -67,6 +69,11 @@ function collect(session: any) {
       if (hit === raw.parent_document_id) parentHits.add(parentKey(item))
       const key = attachmentKey(item)
       const previous = files.get(key)
+      // Only an original, pinned parent reference can request browse-only cards.
+      // A tool payload or a duplicate row cannot opt a file into this path.
+      if (previous) requested.delete(key)
+      else if (index < referenceCount && item.sourceVersion &&
+          row.metadata.selected_attachment_download === item.sourceVersion) requested.add(key)
       if (notices.has(JSON.stringify([item.knowledge_base_id, item.parent_document_id, item.knowledge_id]))) {
         files.set(key, { ...(previous || item), kind: 'supplement' })
       } else if (!previous) files.set(key, item)
@@ -92,7 +99,7 @@ function collect(session: any) {
   const parent = result[0]?.parent_document_id
   const scopeCertain = !incomplete && parents.size === 1 && parentHits.size === 1 &&
     [...hitIDs].every(id => id === parent || result.some(item => item.knowledge_id === id))
-  return { result, scopeCertain }
+  return { result, scopeCertain, requested }
 }
 
 export function relatedAttachments(session: any): RelatedAttachment[] {
@@ -119,7 +126,7 @@ function verifiedOrdinal(item: RelatedAttachment): number | undefined {
 export function answerAttachmentCards(session: any, answer: string, includeBound = false): { direct: RelatedAttachment[]; related: RelatedAttachment[] } {
   const text = typeof answer === 'string' ? answer.trim() : ''
   if (!text) return { direct: [], related: [] }
-  const { result, scopeCertain } = collect(session)
+  const { result, scopeCertain, requested } = collect(session)
   // A foreign URL containing a native path, filename or label is not an answer mention.
   const links = new Set<string>()
   const prose = text.replace(/(?:[a-z][a-z\d+.-]*:\/\/|\/)[^\s)>\]，。；、）】》]+/giu, token => { links.add(token); return ' ' })
@@ -150,7 +157,8 @@ export function answerAttachmentCards(session: any, answer: string, includeBound
     else ambiguous = true
   }
   const related = result.filter(item => !direct.has(item) && (ambiguous ||
-    (includeBound && direct.size > 0 && (item.mapping_status === 'confirmed' || item.mapping_status === 'manual'))))
+    (includeBound && (direct.size > 0 || (scopeCertain && item.kind !== 'supplement' && requested.has(attachmentKey(item)))) &&
+      (item.mapping_status === 'confirmed' || item.mapping_status === 'manual'))))
   return { direct: result.filter(item => direct.has(item)), related }
 }
 

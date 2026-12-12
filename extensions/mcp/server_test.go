@@ -221,11 +221,38 @@ func TestStreamableDiscoveryScopeAndLifecycle(t *testing.T) {
 		t.Fatal("cross-KB relation missing from broad query")
 	}
 
+	t.Run("obsolete same-library declaration cannot supply a supplement link", func(t *testing.T) {
+		setStatus := func(status string) {
+			t.Helper()
+			if err := db.Write(ctx, func(tx *sql.Tx) error {
+				_, err := tx.Exec("UPDATE ext_supplement_declarations SET status=? WHERE declaration_id='declaration'", status)
+				return err
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		setStatus("revoked")
+		t.Cleanup(func() { setStatus("active") })
+		if got := call(broad, true).Body.String(); strings.Contains(got, "supplement.pdf") || !strings.Contains(got, "legacy.pdf") {
+			t.Fatal("revoked supplement is still offered or the authorized attachment was lost")
+		}
+	})
+
 	t.Run("cross-library supplement uses the pinned version, not the document ID", func(t *testing.T) {
 		if err := db.Write(ctx, func(tx *sql.Tx) error {
 			_, err := tx.Exec(`INSERT INTO ext_supplement_declarations VALUES('cross-declaration','7','kb-b','partner',1,'version-partner','partner','actor','cross-op',?,'active','2026-11-01T00:00:00Z');
 				INSERT INTO ext_supplement_current VALUES('7','kb-b','partner',1,'cross-declaration');
 				INSERT INTO ext_supplement_cross_parents VALUES('cross-declaration','7','kb-b','partner','kb-a','parent','version-parent','parent');`, strings.Repeat("f", 64))
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if got := call(cross, true).Body.String(); strings.Contains(got, "/api/v1/knowledge/partner/download") || !strings.Contains(got, "supplement.pdf") {
+			t.Error("unbacked cross-library parent produced a download or valid local supplement was lost")
+		}
+		if err := db.Write(ctx, func(tx *sql.Tx) error {
+			_, err := tx.Exec(`INSERT INTO ext_supplement_cross_edges VALUES('cross-edge','7','kb-b','version-partner','kb-a','version-parent','supplements','governance_critical','2026-11-01T00:00:00Z');
+				INSERT INTO ext_supplement_cross_edge_facts VALUES('cross-declaration','7','kb-b','partner','kb-a','parent','cross-edge');`)
 			return err
 		}); err != nil {
 			t.Fatal(err)

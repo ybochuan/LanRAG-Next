@@ -81,6 +81,40 @@ func fetchBoundCards(ctx context.Context, q boundPinsRequest) (out boundPinsResp
 	return
 }
 
+// Both retrieval scopes use the same download ACL and the Host's current
+// ownership, lifecycle, parent/child hash and version checks.
+func checkedBoundCards(ctx context.Context, q boundPinsRequest, fetch func(context.Context, boundPinsRequest) (boundPinsResponse, error)) (boundPinsResponse, bool) {
+	kb := q.KB
+	// The download route requires Contributor plus Editor KB access. A read grant
+	// through a shared agent, even on a readable knowledge base, isn't sufficient.
+	caller := types.CallerFromContext(ctx)
+	if caller.TenantID == 0 || !caller.Role.HasPermission(types.TenantRoleContributor) || types.AuthorizeTenantAPIKeyKnowledgeBases(ctx, kb) != nil ||
+		(caller.TenantID != q.Tenant && !access.HasKBGrant(ctx, kb, q.Tenant, types.OrgRoleEditor)) {
+		return boundPinsResponse{}, false
+	}
+	if k, ok := types.TenantAPIKeyScopeFromContext(ctx); ok && !k.HasCapability(types.APIKeyCapabilityRetrieve) {
+		return boundPinsResponse{}, false
+	}
+	if len(q.Versions) == 0 || len(q.Versions) > 32 {
+		return boundPinsResponse{}, false
+	}
+	res, err := fetch(ctx, q)
+	if err != nil || ctx.Err() != nil || res.RequestID != q.RequestID || res.Tenant != q.Tenant || !slices.Equal(res.KBs, []string{kb}) {
+		return boundPinsResponse{}, false
+	}
+	for parent, items := range res.Links {
+		if _, ok := q.Versions[parent]; !ok || len(items) > 32 {
+			return boundPinsResponse{}, false
+		}
+		for _, a := range items {
+			if a.KnowledgeBaseID != kb || a.ParentDocumentID != parent || !sourceID(a.KnowledgeID) || a.KnowledgeID == parent || a.FileName == "" || a.DownloadURL != "/api/v1/knowledge/"+url.PathEscape(a.KnowledgeID)+"/download" {
+				return boundPinsResponse{}, false
+			}
+		}
+	}
+	return res, true
+}
+
 // EnrichBoundAnswerAttachments only attaches download metadata to already checked
 // rows; it never expands the selected search scope or adds answer evidence.
 func EnrichBoundAnswerAttachments(ctx context.Context, kb string, versions map[string]string, refs []*types.SearchResult, targets types.SearchTargets) BoundAttachmentState {
@@ -98,16 +132,6 @@ func enrichBoundCards(ctx context.Context, kb string, versions map[string]string
 	}
 	g := m.grants[kb]
 	if g == nil || g.conflict {
-		return BoundAttachmentsUnavailable
-	}
-	// The download route requires Contributor plus Editor KB access. A read grant
-	// through a shared agent, even on a readable knowledge base, isn't sufficient.
-	caller := types.CallerFromContext(ctx)
-	if caller.TenantID == 0 || !caller.Role.HasPermission(types.TenantRoleContributor) || types.AuthorizeTenantAPIKeyKnowledgeBases(ctx, kb) != nil ||
-		(caller.TenantID != g.tenant && !access.HasKBGrant(ctx, kb, g.tenant, types.OrgRoleEditor)) {
-		return BoundAttachmentsUnavailable
-	}
-	if k, ok := types.TenantAPIKeyScopeFromContext(ctx); ok && !k.HasCapability(types.APIKeyCapabilityRetrieve) {
 		return BoundAttachmentsUnavailable
 	}
 	inherit := map[string]bool{}
@@ -131,11 +155,8 @@ func enrichBoundCards(ctx context.Context, kb string, versions map[string]string
 			q.Versions[r.KnowledgeID] = versions[r.KnowledgeID]
 		}
 	}
-	if len(q.Versions) == 0 || len(q.Versions) > 32 {
-		return BoundAttachmentsUnavailable
-	}
-	res, err := fetch(ctx, q)
-	if err != nil || res.RequestID != q.RequestID || res.Tenant != q.Tenant || !slices.Equal(res.KBs, []string{kb}) {
+	res, ok := checkedBoundCards(ctx, q, fetch)
+	if !ok {
 		return BoundAttachmentsUnavailable
 	}
 	kept := map[string]string{}
@@ -149,14 +170,8 @@ func enrichBoundCards(ctx context.Context, kb string, versions map[string]string
 		}
 	}
 	for parent, items := range res.Links {
-		if _, ok := q.Versions[parent]; !ok || len(items) > 32 {
-			return BoundAttachmentsUnavailable
-		}
 		var valid []RelatedAttachment
 		for _, a := range items {
-			if a.KnowledgeBaseID != kb || a.ParentDocumentID != parent || !sourceID(a.KnowledgeID) || a.KnowledgeID == parent || a.FileName == "" || a.DownloadURL != "/api/v1/knowledge/"+url.PathEscape(a.KnowledgeID)+"/download" {
-				return BoundAttachmentsUnavailable
-			}
 			if checklist && (a.MappingStatus != "confirmed" && a.MappingStatus != "manual" || !whole || !g.whole || partial) {
 				filtered = true
 				continue

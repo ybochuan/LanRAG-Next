@@ -25,6 +25,7 @@ type answerEvidence struct {
 	reverse extensionbridge.CorrectionEvidence
 
 	relatedStatus string
+	relationHints []extensionbridge.RelatedHint
 	relatedLabels []struct{ chunk, kind string }
 
 	status           string

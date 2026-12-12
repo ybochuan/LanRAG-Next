@@ -1,0 +1,112 @@
+{"step": "begin", "revision": "11f0a308cb6aa40e4dc4d6e15c96c59518ebffb4-dirty.qa18-port28090", "core": "96EAD7076B1993A5456B9C82ABE9ADDD453FE48C3CFA4781C2A59CB027FE9706", "host": "4AF20734AF15297495D61D1232B5FFB5456A4D8609E57FA243494D5B4B97892C", "synthetic_only": true}
+{"step": "preflight", "daily_host_pid": null, "isolated_port": 28090, "free": true, "profile": "test-879165b221\\localappdata\\LanRAG Lite", "candidate": "[isolated-candidate-root]\\portable", "tray_disabled": true}
+{"step": "isolated-core", "core": "http://127.0.0.1:52528", "model_port": 52523, "pid": 37068, "launcher": 12232, "exe_path_match": true}
+{"step": "host-ready", "pid": 27916, "address": "127.0.0.1:28090", "exe_path_match": true, "ready": true, "bridge": "ok"}
+{"step": "synthetic-corpus", "libraries": 2, "manual_documents": 3, "fixed_versions": true}
+{"stage": "explains_more-file-fence-standalone", "step": "prepare", "expected": {}, "mcp_expected": {}, "roles": [], "fenced": true}
+{"step": "mcp-observation", "stage": "explains_more-file-fence-standalone", "edges": [], "roles": [], "notice": false, "attachments": 0, "supplements": 0}
+{"stage": "explains_more-file-fence-standalone", "mode": "mcp-direct", "result": "pass"}
+{"step": "rerank", "stage": "explains_more-file-fence-standalone", "mode": "builtin-quick-answer", "promoted": [["anchor"]]}
+{"step": "model-input", "stage": "explains_more-file-fence-standalone", "mode": "builtin-quick-answer", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": false}
+{"step": "sealed", "stage": "explains_more-file-fence-standalone", "mode": "builtin-quick-answer", "count": 1, "exact_internal_summary": 1, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "explains_more-file-fence-standalone", "mode": "builtin-quick-answer", "result": "pass"}
+{"step": "rerank", "stage": "explains_more-file-fence-standalone", "mode": "builtin-smart-reasoning", "promoted": [["anchor"]]}
+{"step": "model-input", "stage": "explains_more-file-fence-standalone", "mode": "builtin-smart-reasoning", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": true}
+{"step": "sealed", "stage": "explains_more-file-fence-standalone", "mode": "builtin-smart-reasoning", "count": 1, "exact_internal_summary": 1, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "explains_more-file-fence-standalone", "mode": "builtin-smart-reasoning", "result": "pass"}
+{"stage": "merged_into-no-receipt", "step": "prepare", "expected": {}, "mcp_expected": {}, "roles": [], "fenced": false}
+{"step": "mcp-observation", "stage": "merged_into-no-receipt", "edges": [], "roles": [], "notice": false, "attachments": 0, "supplements": 0}
+{"stage": "merged_into-no-receipt", "mode": "mcp-direct", "result": "pass"}
+{"step": "rerank", "stage": "merged_into-no-receipt", "mode": "builtin-quick-answer", "promoted": [["anchor"]]}
+{"step": "model-input", "stage": "merged_into-no-receipt", "mode": "builtin-quick-answer", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": false}
+{"step": "sealed", "stage": "merged_into-no-receipt", "mode": "builtin-quick-answer", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "merged_into-no-receipt", "mode": "builtin-quick-answer", "result": "pass"}
+{"step": "rerank", "stage": "merged_into-no-receipt", "mode": "builtin-smart-reasoning", "promoted": [["anchor"]]}
+{"step": "model-input", "stage": "merged_into-no-receipt", "mode": "builtin-smart-reasoning", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": true}
+{"step": "sealed", "stage": "merged_into-no-receipt", "mode": "builtin-smart-reasoning", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "merged_into-no-receipt", "mode": "builtin-smart-reasoning", "result": "pass"}
+{"step": "candidate-index", "stage": "supersedes", "search_enabled_in_draft": false, "index_complete": true}
+{"stage": "supersedes-unpublished", "step": "prepare", "expected": {}, "mcp_expected": {}, "roles": [], "fenced": false}
+{"step": "mcp-observation", "stage": "supersedes-unpublished", "edges": [], "roles": [], "notice": false, "attachments": 0, "supplements": 0}
+{"stage": "supersedes-unpublished", "mode": "mcp-direct", "result": "pass"}
+{"step": "rerank", "stage": "supersedes-unpublished", "mode": "builtin-quick-answer", "promoted": [["anchor"]]}
+{"step": "model-input", "stage": "supersedes-unpublished", "mode": "builtin-quick-answer", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": false}
+{"step": "sealed", "stage": "supersedes-unpublished", "mode": "builtin-quick-answer", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "supersedes-unpublished", "mode": "builtin-quick-answer", "result": "pass"}
+{"step": "rerank", "stage": "supersedes-unpublished", "mode": "builtin-smart-reasoning", "promoted": [["anchor"]]}
+{"step": "model-input", "stage": "supersedes-unpublished", "mode": "builtin-smart-reasoning", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": true}
+{"step": "sealed", "stage": "supersedes-unpublished", "mode": "builtin-smart-reasoning", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "supersedes-unpublished", "mode": "builtin-smart-reasoning", "result": "pass"}
+{"step": "cutover", "stage": "supersedes", "status": "published"}
+{"stage": "supersedes-published", "step": "prepare", "expected": {}, "mcp_expected": {}, "roles": [{"kind": "supersedes", "status": "published"}], "fenced": false}
+{"step": "mcp-observation", "stage": "supersedes-published", "edges": [], "roles": [{"kind": "supersedes", "status": "published"}], "notice": true, "attachments": 0, "supplements": 0}
+{"stage": "supersedes-published", "mode": "mcp-direct", "result": "pass"}
+{"step": "rerank", "stage": "supersedes-published", "mode": "builtin-quick-answer", "promoted": [["anchor"]]}
+{"step": "model-input", "stage": "supersedes-published", "mode": "builtin-quick-answer", "facts": [], "roles": [{"kind": "supersedes", "status": "published", "source": "chunk://1"}], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": ["supersedes:published"], "agent_search_knowledge": false}
+{"step": "sealed", "stage": "supersedes-published", "mode": "builtin-quick-answer", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "supersedes-published", "mode": "builtin-quick-answer", "result": "pass"}
+{"step": "rerank", "stage": "supersedes-published", "mode": "builtin-smart-reasoning", "promoted": [["anchor"]]}
+{"step": "model-input", "stage": "supersedes-published", "mode": "builtin-smart-reasoning", "facts": [], "roles": [{"kind": "supersedes", "status": "published", "source": "chunk://1"}], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": ["supersedes:published"], "agent_search_knowledge": true}
+{"step": "sealed", "stage": "supersedes-published", "mode": "builtin-smart-reasoning", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "supersedes-published", "mode": "builtin-smart-reasoning", "result": "pass"}
+{"stage": "supersedes-file-fence", "step": "prepare", "expected": {}, "mcp_expected": {}, "roles": [], "fenced": true}
+{"step": "mcp-observation", "stage": "supersedes-file-fence", "edges": [], "roles": [], "notice": false, "attachments": 0, "supplements": 0}
+{"stage": "supersedes-file-fence", "mode": "mcp-direct", "result": "pass"}
+{"step": "rerank", "stage": "supersedes-file-fence", "mode": "builtin-quick-answer", "promoted": [["anchor"]]}
+{"step": "model-input", "stage": "supersedes-file-fence", "mode": "builtin-quick-answer", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": false}
+{"step": "sealed", "stage": "supersedes-file-fence", "mode": "builtin-quick-answer", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "supersedes-file-fence", "mode": "builtin-quick-answer", "result": "pass"}
+{"step": "rerank", "stage": "supersedes-file-fence", "mode": "builtin-smart-reasoning", "promoted": [["anchor"]]}
+{"step": "model-input", "stage": "supersedes-file-fence", "mode": "builtin-smart-reasoning", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": true}
+{"step": "sealed", "stage": "supersedes-file-fence", "mode": "builtin-smart-reasoning", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "supersedes-file-fence", "mode": "builtin-smart-reasoning", "result": "pass"}
+{"step": "candidate-index", "stage": "split_from", "search_enabled_in_draft": false, "index_complete": true}
+{"stage": "split_from-unpublished", "step": "prepare", "expected": {}, "mcp_expected": {}, "roles": [{"kind": "supersedes", "status": "published"}], "fenced": false}
+{"step": "mcp-observation", "stage": "split_from-unpublished", "edges": [], "roles": [{"kind": "supersedes", "status": "published"}], "notice": true, "attachments": 0, "supplements": 0}
+{"stage": "split_from-unpublished", "mode": "mcp-direct", "result": "pass"}
+{"step": "rerank", "stage": "split_from-unpublished", "mode": "builtin-quick-answer", "promoted": [["anchor"]]}
+{"step": "model-input", "stage": "split_from-unpublished", "mode": "builtin-quick-answer", "facts": [], "roles": [{"kind": "supersedes", "status": "published", "source": "chunk://1"}], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": ["supersedes:published"], "agent_search_knowledge": false}
+{"step": "sealed", "stage": "split_from-unpublished", "mode": "builtin-quick-answer", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "split_from-unpublished", "mode": "builtin-quick-answer", "result": "pass"}
+{"step": "rerank", "stage": "split_from-unpublished", "mode": "builtin-smart-reasoning", "promoted": [["anchor"]]}
+{"step": "model-input", "stage": "split_from-unpublished", "mode": "builtin-smart-reasoning", "facts": [], "roles": [{"kind": "supersedes", "status": "published", "source": "chunk://1"}], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": ["supersedes:published"], "agent_search_knowledge": true}
+{"step": "sealed", "stage": "split_from-unpublished", "mode": "builtin-smart-reasoning", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "split_from-unpublished", "mode": "builtin-smart-reasoning", "result": "pass"}
+{"step": "cutover", "stage": "split_from", "status": "published"}
+{"stage": "split-first-published", "step": "prepare", "expected": {}, "mcp_expected": {}, "roles": [{"kind": "split_from", "status": "published"}], "fenced": false}
+{"step": "mcp-observation", "stage": "split-first-published", "edges": [], "roles": [{"kind": "split_from", "status": "published"}], "notice": true, "attachments": 0, "supplements": 0}
+{"stage": "split-first-published", "mode": "mcp-direct", "result": "pass"}
+{"step": "rerank", "stage": "split-first-published", "mode": "builtin-quick-answer", "promoted": [["anchor"]]}
+{"step": "model-input", "stage": "split-first-published", "mode": "builtin-quick-answer", "facts": [], "roles": [{"kind": "split_from", "status": "published", "source": "chunk://1"}], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": ["split_from:published"], "agent_search_knowledge": false}
+{"step": "sealed", "stage": "split-first-published", "mode": "builtin-quick-answer", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "split-first-published", "mode": "builtin-quick-answer", "result": "pass"}
+{"step": "rerank", "stage": "split-first-published", "mode": "builtin-smart-reasoning", "promoted": [["anchor"]]}
+{"step": "model-input", "stage": "split-first-published", "mode": "builtin-smart-reasoning", "facts": [], "roles": [{"kind": "split_from", "status": "published", "source": "chunk://1"}], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": ["split_from:published"], "agent_search_knowledge": true}
+{"step": "sealed", "stage": "split-first-published", "mode": "builtin-smart-reasoning", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "split-first-published", "mode": "builtin-smart-reasoning", "result": "pass"}
+{"stage": "split-first-fenced", "step": "prepare", "expected": {}, "mcp_expected": {}, "roles": [], "fenced": true}
+{"step": "mcp-observation", "stage": "split-first-fenced", "edges": [], "roles": [], "notice": false, "attachments": 0, "supplements": 0}
+{"stage": "split-first-fenced", "mode": "mcp-direct", "result": "pass"}
+{"step": "rerank", "stage": "split-first-fenced", "mode": "builtin-quick-answer", "promoted": [["anchor"]]}
+{"step": "model-input", "stage": "split-first-fenced", "mode": "builtin-quick-answer", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": false}
+{"step": "sealed", "stage": "split-first-fenced", "mode": "builtin-quick-answer", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "split-first-fenced", "mode": "builtin-quick-answer", "result": "pass"}
+{"step": "rerank", "stage": "split-first-fenced", "mode": "builtin-smart-reasoning", "promoted": [["anchor"]]}
+{"step": "model-input", "stage": "split-first-fenced", "mode": "builtin-smart-reasoning", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": true}
+{"step": "sealed", "stage": "split-first-fenced", "mode": "builtin-smart-reasoning", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "split-first-fenced", "mode": "builtin-smart-reasoning", "result": "pass"}
+{"step": "candidate-index", "stage": "second-split", "search_enabled_in_draft": false, "index_complete": true}
+{"step": "cutover", "stage": "second-split", "status": "published"}
+{"stage": "split-second-published", "step": "prepare", "expected": {}, "mcp_expected": {}, "roles": [{"kind": "split_from", "status": "published"}], "fenced": false}
+{"step": "mcp-observation", "stage": "split-second-published", "edges": [], "roles": [{"kind": "split_from", "status": "published"}], "notice": true, "attachments": 0, "supplements": 0}
+{"stage": "split-second-published", "mode": "mcp-direct", "result": "pass"}
+{"step": "rerank", "stage": "split-second-published", "mode": "builtin-quick-answer", "promoted": [["anchor"]]}
+{"step": "model-input", "stage": "split-second-published", "mode": "builtin-quick-answer", "facts": [], "roles": [{"kind": "split_from", "status": "published", "source": "chunk://1"}], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": ["split_from:published"], "agent_search_knowledge": false}
+{"step": "sealed", "stage": "split-second-published", "mode": "builtin-quick-answer", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "split-second-published", "mode": "builtin-quick-answer", "result": "pass"}
+{"step": "rerank", "stage": "split-second-published", "mode": "builtin-smart-reasoning", "promoted": [["anchor"]]}
+{"step": "model-input", "stage": "split-second-published", "mode": "builtin-smart-reasoning", "facts": [], "roles": [{"kind": "split_from", "status": "published", "source": "chunk://1"}], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": ["split_from:published"], "agent_search_knowledge": true}
+{"step": "sealed", "stage": "split-second-published", "mode": "builtin-smart-reasoning", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "split-second-published", "mode": "builtin-smart-reasoning", "result": "pass"}
+{"step": "summary", "failed": 0, "passed": 27, "errors": [], "calls": {"embedding": 30, "rerank": 18, "chat": 24}}
+{"step": "finished", "isolated_host_stopped": true, "daily_host_pid_unchanged": true, "cloud_calls": 0}

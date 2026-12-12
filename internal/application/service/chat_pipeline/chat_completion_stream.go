@@ -109,7 +109,7 @@ func (p *PluginChatCompletionStream) OnEvent(ctx context.Context,
 	var sourceCall *extensionbridge.SourceCall
 	m := answerEvidenceFrom(ctx)
 	if extensionbridge.MultiKBEvidenceEnabled(ctx) {
-		chatMessages = m.addGuidance(chatMessages, modelContext.ChunkHandle)
+		chatMessages = m.addProviderGuidance(chatMessages, modelContext)
 	} else {
 		inputs, complete := sourceInputsForModel(ctx, chatManage)
 		ctx, chatMessages, sourceCall, err = extensionbridge.BeginGuidedSourceCall(ctx, chatMessages, opt, inputs, complete)
@@ -117,6 +117,16 @@ func (p *PluginChatCompletionStream) OnEvent(ctx context.Context,
 	if err != nil {
 		finishSourceModelRun(ctx, nil, false)
 		return ErrModelCall.WithError(err)
+	}
+	var feedbackSources []types.FeedbackCitationAnchor
+	refs := chatManage.MergeResult
+	if m == nil && chatManage.NeedsRetrieval() && extensionbridge.SelectedDocumentFeedbackEnabled(ctx) {
+		rows := pipelineModelRows(chatManage)
+		feedbackSources = extensionbridge.BindSelectedDocumentFeedback(ctx, modelContext, chatMessages, rows, false, sourceCall)
+		if len(feedbackSources) > 0 {
+			// Publish the same native chunks the provider saw, not merged passages.
+			refs = rows
+		}
 	}
 	responseChan, err := chatModel.ChatStream(ctx, chatMessages, opt)
 	if err != nil {
@@ -136,7 +146,6 @@ func (p *PluginChatCompletionStream) OnEvent(ctx context.Context,
 		return ErrModelCall.WithError(errors.New("chat stream returned nil channel"))
 	}
 
-	var feedbackSources []types.FeedbackCitationAnchor
 	if m != nil {
 		var checked []types.FeedbackCitationAnchor
 		for _, s := range m.slices {
@@ -149,10 +158,10 @@ func (p *PluginChatCompletionStream) OnEvent(ctx context.Context,
 		checkStatus = m.status
 	}
 	if _, tracked := extensionbridge.SourceRunFromContext(ctx); (tracked || (m != nil && m.status != "")) && len(chatManage.MergeResult) > 0 {
-		attachCorrectionReferences(chatManage.MergeResult, sourceCall.CorrectionItems())
+		attachCorrectionReferences(refs, sourceCall.CorrectionItems())
 		_ = eventBus.Emit(ctx, types.Event{
 			ID: uuid.NewString(), Type: types.EventType(event.EventAgentReferences), SessionID: chatManage.SessionID,
-			Data: event.AgentReferencesData{References: chatManage.MergeResult},
+			Data: event.AgentReferencesData{References: refs},
 		})
 	}
 

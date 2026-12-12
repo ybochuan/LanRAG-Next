@@ -1,0 +1,31 @@
+{"step": "begin", "revision": "11f0a308cb6aa40e4dc4d6e15c96c59518ebffb4-dirty.qa18-port28090", "core": "96EAD7076B1993A5456B9C82ABE9ADDD453FE48C3CFA4781C2A59CB027FE9706", "host": "4AF20734AF15297495D61D1232B5FFB5456A4D8609E57FA243494D5B4B97892C", "synthetic_only": true}
+{"step": "preflight", "daily_host_pid": null, "isolated_port": 28090, "free": true, "profile": "test-4a934ac96f\\localappdata\\LanRAG Lite", "candidate": "[isolated-candidate-root]\\portable", "tray_disabled": true}
+{"step": "isolated-core", "core": "http://127.0.0.1:63082", "model_port": 63059, "pid": 36088, "launcher": 33080, "exe_path_match": true}
+{"step": "host-ready", "pid": 15128, "address": "127.0.0.1:28090", "exe_path_match": true, "ready": true, "bridge": "ok"}
+{"step": "synthetic-corpus", "libraries": 2, "manual_documents": 6, "fixed_versions": true}
+{"stage": "applicable", "step": "prepare"}
+{"stage": "applicable", "mode": "mcp-direct", "result": "pass", "expected": {"exception_to": "active"}}
+{"stage": "applicable", "mode": "builtin-quick-answer", "result": "pass", "expected": {"exception_to": "active"}}
+{"stage": "applicable", "mode": "builtin-smart-reasoning", "result": "pass", "expected": {"exception_to": "active"}}
+{"stage": "file-fence", "step": "prepare"}
+{"stage": "file-fence", "mode": "mcp-direct", "result": "pass", "expected": {}}
+{"stage": "file-fence", "mode": "builtin-quick-answer", "result": "pass", "expected": {}}
+{"stage": "file-fence", "mode": "builtin-smart-reasoning", "result": "pass", "expected": {}}
+{"stage": "revoked", "step": "prepare"}
+{"stage": "revoked", "mode": "mcp-direct", "result": "pass", "expected": {}}
+{"stage": "revoked", "mode": "builtin-quick-answer", "result": "pass", "expected": {}}
+{"stage": "revoked", "mode": "builtin-smart-reasoning", "result": "pass", "expected": {}}
+{"stage": "open", "step": "prepare"}
+{"stage": "open", "mode": "mcp-direct", "result": "pass", "expected": {"conflicts_with": "awaiting_resolution"}}
+{"stage": "open", "mode": "builtin-quick-answer", "result": "pass", "expected": {"conflicts_with": "awaiting_resolution"}}
+{"stage": "open", "mode": "builtin-smart-reasoning", "result": "pass", "expected": {"conflicts_with": "awaiting_resolution"}}
+{"stage": "decided", "step": "prepare"}
+{"stage": "decided", "mode": "mcp-direct", "result": "pass", "expected": {"conflicts_with": "resolved"}}
+{"stage": "decided", "mode": "builtin-quick-answer", "result": "pass", "expected": {"conflicts_with": "resolved"}}
+{"stage": "decided", "mode": "builtin-smart-reasoning", "result": "pass", "expected": {"conflicts_with": "resolved"}}
+{"stage": "support", "step": "prepare"}
+{"stage": "support", "mode": "mcp-direct", "result": "pass", "expected": {"implements": "active", "template_for": "active"}}
+{"stage": "support", "mode": "builtin-quick-answer", "result": "pass", "expected": {"implements": "active", "template_for": "active"}}
+{"stage": "support", "mode": "builtin-smart-reasoning", "result": "pass", "expected": {"implements": "active", "template_for": "active"}}
+{"step": "summary", "failed": 0, "passed": 18, "calls": {"embedding": 24, "rerank": 12, "chat": 18}}
+{"step": "finished", "isolated_host_stopped": true, "daily_host_pid_unchanged": true, "cloud_calls": 0}

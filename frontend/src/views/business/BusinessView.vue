@@ -277,7 +277,7 @@
         </SettingDrawer>
       </div>
     </template>
-    <t-dialog v-model:visible="confirmationOpen" :header="approvalPin ? $t('workbench.businessView.approvalPinTitle') : pending ? actionLabel(pending.intent.action, t) : ''" width="560px" :footer="false" :close-on-overlay-click="false" @closed="cancelConfirmation" attach="body">
+    <t-dialog v-model:visible="confirmationOpen" :z-index="2600" :header="approvalPin ? $t('workbench.businessView.approvalPinTitle') : pending ? actionLabel(pending.intent.action, t) : ''" width="560px" :footer="false" :close-on-overlay-click="false" @opened="focusConfirmationCancel" @closed="onConfirmationClosed" attach="body">
       <div class="confirm-body">
         <p>{{ confirmationText }}</p>
         <p v-if="detail" class="subtle">{{ recordTitle(detail) }} · {{ $t('workbench.businessView.versionLabel',{n:detail.revision}) }}</p>
@@ -287,7 +287,7 @@
           <h3>{{ $t('workbench.businessView.reviewAnnotation') }}</h3><p class="confirmation-text">{{ pending.intent.body.business.payload.text }}</p>
         </template>
         <label v-if="highRisk" class="check-label"><t-checkbox v-model="secondConfirmation">{{ $t('workbench.businessView.confirmHighRisk') }}</t-checkbox></label>
-        <div class="dialog-actions"><t-button variant="outline" @click="cancelConfirmation">{{ $t('workbench.businessView.cancel') }}</t-button><t-button theme="primary" :disabled="highRisk&&!secondConfirmation" @click="confirmWrite">{{ $t('workbench.businessView.confirmExecute') }}</t-button></div>
+        <div ref="confirmationActions" class="dialog-actions"><t-button variant="outline" @click="cancelConfirmation">{{ $t('workbench.businessView.cancel') }}</t-button><t-button theme="primary" :disabled="highRisk&&!secondConfirmation" @click="confirmWrite">{{ $t('workbench.businessView.confirmExecute') }}</t-button></div>
       </div>
     </t-dialog>
   </section>
@@ -778,12 +778,27 @@ async function beginWrite(action:api.BusinessAction,payload:api.BusinessPayload,
     confirmationText.value=t('workbench.businessView.confirmSplitPart',{title:row.split_title||t('workbench.businessView.splitPart')})
   }
   if(action.endsWith('_create')||action==='relation_declare'){await perform();return}
+  confirmationTrigger=globalThis.document?.activeElement?.closest('button') ?? undefined
   confirmationOpen.value=true
+}
+const confirmationActions=ref<HTMLElement>()
+let confirmationTrigger: HTMLButtonElement | undefined
+function focusConfirmationCancel(){
+  confirmationActions.value?.querySelector('button')?.focus()
+}
+async function onConfirmationClosed(){
+  if(confirmationOpen.value)return
+  const trigger=confirmationTrigger
+  confirmationTrigger=undefined
+  cancelConfirmation()
+  await nextTick()
+  if(trigger?.isConnected && !confirmationOpen.value)trigger.focus()
 }
 function cancelConfirmation(){confirmationOpen.value=false;pending.value=undefined}
 async function confirmWrite(){
   if(!pending.value||(highRisk.value&&!secondConfirmation.value))return
   if(highRisk.value){const intent=pending.value.intent;pending.value.intent=buildIntent(intent.action,{id:intent.body.business.id!,revision:intent.body.expected_revision,status:'approved'}, {...intent.body.business.payload,second_confirmation:true},intent.body.operation_id)}
+  confirmationTrigger=undefined
   confirmationOpen.value=false;await perform()
 }
 async function perform(){

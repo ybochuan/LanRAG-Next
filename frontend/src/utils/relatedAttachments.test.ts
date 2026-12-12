@@ -140,3 +140,29 @@ test('card identity includes the parent and its pinned source version, never tit
   const wrong = { ...hit('v1'), knowledge_id: 'child' }
   assert.equal(relatedAttachments({ knowledge_references: [wrong] })[0].sourceVersion, undefined)
 })
+
+test('pinned parent download request surfaces only confirmed browse cards, without claiming citations', () => {
+  const item = { ...child, mapping_status: 'manual' }
+  const row = {
+    knowledge_id: 'parent', knowledge_base_id: 'kb-a',
+    metadata: { source_version_id: 'vp', selected_attachment_download: 'vp', related_attachments: JSON.stringify([item]) },
+  }
+  const answer = '请看这份制度的原文。'
+  const session = { knowledge_references: [row] }
+  assert.deepEqual(answerAttachmentCards(session, answer, true), { direct: [], related: [{ ...item, sourceVersion: 'vp' }] })
+  assert.deepEqual(answerAttachments(session, answer), [])
+  assert.deepEqual(answerAttachmentCards(session, answer), { direct: [], related: [] })
+  for (const invalid of [
+    { ...row, knowledge_id: 'foreign' },
+    { ...row, knowledge_base_id: 'other' },
+    { ...row, metadata: { ...row.metadata, selected_attachment_download: '' } },
+    { ...row, metadata: { ...row.metadata, source_version_id: '' } },
+    { ...row, metadata: { ...row.metadata, source_version_id: 'new' } },
+    { ...row, metadata: { ...row.metadata, related_attachments: JSON.stringify([item, item]) } },
+    ...['template', 'candidate', 'unmatched'].map(mapping_status => ({
+      ...row, metadata: { ...row.metadata, related_attachments: JSON.stringify([{ ...item, mapping_status }]) },
+    })),
+  ]) assert.deepEqual(answerAttachmentCards({ knowledge_references: [invalid] }, answer, true).related, [])
+  assert.deepEqual(answerAttachmentCards({ agentEventStream: [{ tool_data: { results: [row] } }] }, answer, true).related, [])
+  assert.deepEqual(answerAttachmentCards({ knowledge_references: [row, row] }, answer, true).related, [])
+})

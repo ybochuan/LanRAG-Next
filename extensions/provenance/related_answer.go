@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strconv"
 	"time"
+
+	"github.com/ybochuan/LanRAG-Next/extensions/store"
 )
 
 type RelatedAnchor struct {
@@ -20,21 +22,34 @@ type relatedGrant struct {
 	Docs  []string `json:"docs,omitempty"`
 }
 type relatedRequest struct {
-	Document string         `json:"document"`
-	Version  string         `json:"version"`
-	Grants   []relatedGrant `json:"grants"`
+	Roles     bool           `json:"-"`
+	Semantics bool           `json:"-"`
+	Document  string         `json:"document"`
+	Version   string         `json:"version"`
+	Grants    []relatedGrant `json:"grants"`
 }
 type relatedTarget struct {
-	Target RelatedAnchor `json:"target"`
-	Kind   string        `json:"kind"`
+	EffectiveAtMS int64         `json:"effective_at_ms,omitempty"`
+	Direction     string        `json:"direction,omitempty"`
+	RelationID    string        `json:"relation_id,omitempty"`
+	Revision      int64         `json:"revision,omitempty"`
+	AnchorChunkID string        `json:"anchor_chunk_id,omitempty"`
+	TargetChunkID string        `json:"target_chunk_id,omitempty"`
+	AppliesWhen   string        `json:"applies_when,omitempty"`
+	Resolution    string        `json:"resolution,omitempty"`
+	DecisionNote  string        `json:"decision_note,omitempty"`
+	Target        RelatedAnchor `json:"target"`
+	Kind          string        `json:"kind"`
 }
 type relatedList struct {
-	Targets   []relatedTarget `json:"targets"`
-	Truncated bool            `json:"truncated"`
+	SourceRoles []AnswerSourceRole `json:"source_roles,omitempty"`
+	Targets     []relatedTarget    `json:"targets"`
+	Truncated   bool               `json:"truncated"`
 }
 
 // This endpoint accepts only the native Core's server-side read grant. It returns
-// pins, never titles, snippets, download URLs or text. Native Core separately
+// pins and, for opt-in clients, reviewed relation metadata, never document
+// titles, snippets, download URLs or document bodies. Native Core separately
 // reads and hashes each actual chunk against its pinned, effective source.
 func (s *HTTPServer) answerRelatedTargets(ctx context.Context, scope Scope, q *relatedRequest) (relatedList, error) {
 	var out relatedList
@@ -82,7 +97,7 @@ func queryRelatedTargets(ctx context.Context, tx *sql.Tx, s Scope, q relatedRequ
 	if e != nil {
 		return out, e
 	}
-	rows, e := tx.QueryContext(ctx, answerRelatedSQL, strconv.FormatUint(s.TenantID, 10), s.KnowledgeBaseID, q.Document, q.Version, string(grants))
+	rows, e := tx.QueryContext(ctx, answerRelatedSQL, strconv.FormatUint(s.TenantID, 10), s.KnowledgeBaseID, q.Document, q.Version, string(grants), q.Roles)
 	if e != nil {
 		return out, e
 	}
@@ -103,7 +118,91 @@ func queryRelatedTargets(ctx context.Context, tx *sql.Tx, s Scope, q relatedRequ
 		}
 		out.Targets = append(out.Targets, v)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return relatedList{}, err
+	}
+	if !q.Semantics {
+		return out, nil
+	}
+	if err := rows.Close(); err != nil {
+		return relatedList{}, err
+	}
+	return semanticTargets(ctx, tx, s, q, out)
+}
+
+// semanticTargets runs in the same snapshot as legacy discovery. Keep formal
+// supplements first and preserve separate clause identities, even if several
+// clauses share a document. Review metadata never replaces body verification.
+func semanticTargets(ctx context.Context, tx *sql.Tx, s Scope, q relatedRequest, base relatedList) (relatedList, error) {
+	var grant relatedGrant
+	for _, g := range q.Grants {
+		if g.KB == s.KnowledgeBaseID {
+			grant = g
+			break
+		}
+	}
+	docs, err := json.Marshal(grant.Docs)
+	if err != nil {
+		return relatedList{}, err
+	}
+
+	// Old clients opt in only to clause semantics. New clients receive
+	// reviewed, directional roles instead of generic context; similarity
+	// stays discoverable solely in MCP, never as an extra source here.
+	query := `SELECT * FROM (SELECT ?2 AS peer_kb,peer,peer_version,edge_type,direction,relation_id,revision,anchor_chunk,peer_chunk,
+        applies_when,resolution,decision_note,0 AS due FROM (` + store.AnswerRelationsSQL + `)
+        WHERE anchor_version=?5 AND (?6 OR peer IN (SELECT value FROM json_each(?7)))`
+	args := []any{strconv.FormatUint(s.TenantID, 10), s.KnowledgeBaseID, q.Document, time.Now().UnixMilli(), q.Version, grant.Whole, string(docs)}
+	if q.Roles {
+		grantJSON, err := json.Marshal(q.Grants)
+		if err != nil {
+			return relatedList{}, err
+		}
+		args = append(args, string(grantJSON))
+		query += ` UNION ALL SELECT peer_kb,peer,peer_version,edge_type,direction,relation_id,revision,'','','','','',effective_at_ms
+          FROM (` + store.AnswerDocumentRolesSQL + `) roles WHERE anchor_version=?5 AND EXISTS (
+          SELECT 1 FROM json_each(?8) g WHERE json_extract(g.value,'$.kb')=roles.peer_kb AND
+          (json_extract(g.value,'$.whole')=1 OR roles.peer IN (SELECT value FROM json_each(g.value,'$.docs'))))`
+	}
+	query += `) ORDER BY CASE edge_type WHEN 'conflicts_with' THEN 0 WHEN 'exception_to' THEN 1
+        WHEN 'repeals' THEN 2 WHEN 'amends' THEN 3 WHEN 'implements' THEN 4 WHEN 'template_for' THEN 5
+        WHEN 'interprets' THEN 6 WHEN 'cites' THEN 7 WHEN 'explains_more' THEN 8 ELSE 9 END,
+        peer_kb,peer,anchor_chunk,peer_chunk,relation_id LIMIT 5`
+	rows, err := tx.QueryContext(ctx, query, args...)
+	if err != nil {
+		return relatedList{}, err
+	}
+	defer rows.Close()
+	pos := 0
+	for pos < len(base.Targets) && base.Targets[pos].Kind == "supplement" {
+		pos++
+	}
+	var additions []relatedTarget
+	for rows.Next() {
+		var v relatedTarget
+		if err := rows.Scan(&v.Target.KnowledgeBaseID, &v.Target.DocumentID, &v.Target.VersionID, &v.Kind, &v.Direction, &v.RelationID, &v.Revision, &v.AnchorChunkID, &v.TargetChunkID, &v.AppliesWhen, &v.Resolution, &v.DecisionNote, &v.EffectiveAtMS); err != nil {
+			return relatedList{}, err
+		}
+		additions = append(additions, v)
+	}
+	if err := rows.Err(); err != nil {
+		return relatedList{}, err
+	}
+	if err := rows.Close(); err != nil {
+		return relatedList{}, err
+	}
+	if q.Roles && grant.Whole {
+		base.SourceRoles, err = AnswerSourceRolesTx(ctx, tx, s, q.Document, q.Version)
+		if err != nil {
+			return relatedList{}, err
+		}
+	}
+	base.Targets = slices.Insert(base.Targets, pos, additions...)
+	if len(base.Targets) > 4 {
+		base.Truncated = true
+		base.Targets = base.Targets[:4]
+	}
+	return base, nil
 }
 
 // A declared supplement is discovered from its parent. The declaration must
@@ -114,28 +213,16 @@ const answerRelatedSQL = `WITH
  FROM ext_document_version_family f JOIN ext_lifecycle_current lc USING(tenant_id,knowledge_base_id,document_id)
  WHERE f.tenant_id=?1 AND f.knowledge_base_id=?2 AND f.document_id=?3 AND f.current_version_node_id=?4 AND lc.state='active'),
  grants AS (SELECT value g FROM json_each(?5)),
- parents(tn,kb,doc,decl,version) AS (
- SELECT p.tenant_id,p.knowledge_base_id,p.document_id,p.declaration_id,e.from_node_id FROM anchor a
- JOIN ext_supplement_parents p ON (p.tenant_id,p.knowledge_base_id,p.parent_document_id,p.parent_version_node_id)=(a.tn,a.kb,a.doc,a.v)
- JOIN ext_supplement_edge_facts fact USING(tenant_id,knowledge_base_id,document_id,declaration_id,parent_document_id)
- JOIN ext_lineage_edge e ON (e.tenant_id,e.knowledge_base_id,e.edge_id,e.to_node_id,e.edge_type)=(p.tenant_id,p.knowledge_base_id,fact.edge_id,a.v,'supplements')
- UNION ALL
- SELECT p.tenant_id,p.knowledge_base_id,p.document_id,p.declaration_id,e.source_node_id FROM anchor a
- JOIN ext_supplement_cross_parents p ON (p.tenant_id,p.parent_knowledge_base_id,p.parent_document_id,p.parent_version_node_id)=(a.tn,a.kb,a.doc,a.v)
- JOIN ext_supplement_cross_edge_facts fact USING(tenant_id,knowledge_base_id,document_id,declaration_id,parent_knowledge_base_id,parent_document_id)
- JOIN ext_supplement_cross_edges e ON (e.tenant_id,e.source_knowledge_base_id,e.edge_id,e.target_knowledge_base_id,e.target_node_id,e.edge_type)=(a.tn,p.knowledge_base_id,fact.cross_edge_id,a.kb,a.v,'supplements')
- ),
+ ` + store.AnswerSupplementsCTE + `,
  candidate(tn,kb,doc,v,priority) AS (
- SELECT p.tn,p.kb,p.doc,p.version,0 FROM parents p
- JOIN ext_supplement_current c ON (c.tenant_id,c.knowledge_base_id,c.document_id,c.declaration_id)=(p.tn,p.kb,p.doc,p.decl)
- JOIN ext_supplement_declarations d ON (d.tenant_id,d.knowledge_base_id,d.document_id,d.declaration_id,d.revision,d.child_version_node_id,d.status)=(p.tn,p.kb,p.doc,p.decl,c.revision,p.version,'active')
+ SELECT tn,kb,doc,v,0 FROM declared_supplements
  UNION ALL
  SELECT a.tn,CASE WHEN r.knowledge_base_id=a.kb AND r.document_id=a.doc THEN r.target_knowledge_base_id ELSE r.knowledge_base_id END,
  CASE WHEN r.knowledge_base_id=a.kb AND r.document_id=a.doc THEN r.target_document_id ELSE r.document_id END,
  CASE WHEN r.knowledge_base_id=a.kb AND r.document_id=a.doc THEN r.target_version_id ELSE r.source_version_id END,1
  FROM anchor a JOIN ext_document_relations r ON r.tenant_id=a.tn AND
  ((r.knowledge_base_id,r.document_id,r.source_version_id)=(a.kb,a.doc,a.v) OR (r.target_knowledge_base_id,r.target_document_id,r.target_version_id)=(a.kb,a.doc,a.v))
- WHERE r.status='active' AND r.edge_type IN ('amends','interprets','related_to') AND
+ WHERE NOT ?6 AND r.status='active' AND r.edge_type IN ('amends','interprets','related_to') AND
  (EXISTS(SELECT 1 FROM ext_business_audit au WHERE (au.tenant_id,au.knowledge_base_id,au.aggregate_id,au.revision,au.status)=(r.tenant_id,r.knowledge_base_id,r.relation_id,r.revision,'active') AND (au.action='relation_confirm' OR (au.action='relation_declare' AND r.edge_type<>'related_to')))
  OR EXISTS(SELECT 1 FROM ext_family_suggestions sg WHERE (sg.tenant_id,sg.knowledge_base_id,sg.applied_id,sg.edge_type,sg.source_version_id,sg.target_version_id,sg.status)=(r.tenant_id,r.knowledge_base_id,r.relation_id,r.edge_type,r.source_version_id,r.target_version_id,'confirmed')))
  )

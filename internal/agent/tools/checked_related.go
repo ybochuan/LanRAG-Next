@@ -12,13 +12,13 @@ func (t *SearchKnowledgeTool) addCheckedRelated(ctx context.Context, out *Checke
 	if out == nil || len(out.Refs) == 0 {
 		return
 	}
-	var anchors []extensionbridge.RelatedAnchor
+	var anchors []extensionbridge.RelatedHit
 	for _, r := range out.Refs {
 		if v := r.Metadata["source_version_id"]; v != "" {
-			anchors = append(anchors, extensionbridge.RelatedAnchor{KnowledgeBaseID: r.KnowledgeBaseID, DocumentID: r.KnowledgeID, VersionID: v})
+			anchors = append(anchors, extensionbridge.RelatedHit{RelatedAnchor: extensionbridge.RelatedAnchor{KnowledgeBaseID: r.KnowledgeBaseID, DocumentID: r.KnowledgeID, VersionID: v}, ChunkID: r.ID})
 		}
 	}
-	read := func(ctx context.Context, tenant uint64, kb, doc string) ([]*types.SearchResult, bool, error) {
+	read := func(ctx context.Context, tenant uint64, kb, doc, pin string) ([]*types.SearchResult, bool, error) {
 		if t.chunkService == nil || t.knowledgeService == nil {
 			return nil, false, extensionbridge.ErrUnattributed
 		}
@@ -28,13 +28,14 @@ func (t *SearchKnowledgeTool) addCheckedRelated(ctx context.Context, out *Checke
 		if body == nil {
 			return nil, false, extensionbridge.ErrUnattributed
 		}
-		return body(ctx, tenant, kb, doc)
+		return body(ctx, tenant, kb, doc, pin)
 	}
 	x := extensionbridge.ExploreCurrentRelations(ctx, anchors, query, question, read)
 	applyCheckedRelated(out, x)
 }
 func applyCheckedRelated(out *CheckedKnowledge, x extensionbridge.RelatedExpansion) {
 	out.RelatedStatus = x.Status
+	out.RelationHints = nil
 	if x.ProjectRequired {
 		out.Status = "project_required"
 		out.Refs = nil
@@ -44,6 +45,7 @@ func applyCheckedRelated(out *CheckedKnowledge, x extensionbridge.RelatedExpansi
 		return
 	}
 	ss, skipped := extensionbridge.AcceptedRelatedSources(out.Refs, x)
+	out.RelationHints = x.Hints
 	if len(ss) > 0 {
 		rows, ok := out.Result.Data["results"].([]map[string]any)
 		if !ok {
@@ -66,7 +68,7 @@ func applyCheckedRelated(out *CheckedKnowledge, x extensionbridge.RelatedExpansi
 			}
 			for _, r := range s.Rows {
 				out.Refs = append(out.Refs, r)
-				rows = append(rows, map[string]any{"result_index": len(rows) + 1, "chunk_id": r.ID, "knowledge_id": r.KnowledgeID, "knowledge_base_id": r.KnowledgeBaseID, "knowledge_title": r.KnowledgeTitle, "content": r.Content, "chunk_type": r.ChunkType, "source_kind": s.Kind})
+				rows = append(rows, map[string]any{"result_index": len(rows) + 1, "chunk_id": r.ID, "knowledge_id": r.KnowledgeID, "knowledge_base_id": r.KnowledgeBaseID, "knowledge_title": r.KnowledgeTitle, "content": r.Content, "chunk_type": r.ChunkType, "source_kind": r.Metadata["related_source_kind"]})
 			}
 		}
 		b, _ := json.Marshal(rows)

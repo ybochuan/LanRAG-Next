@@ -197,6 +197,9 @@ func main() {
 	// We need to change the working directory to the Resources folder where our configs are.
 	execPath, errPath := os.Executable()
 	installed, err := prepareInstalledDesktop(execPath)
+	if errors.Is(err, errDesktopActivated) {
+		return
+	}
 	if len(os.Args) == 2 && os.Args[1] == unifyDatabaseFlag {
 		if errors.Is(err, errDesktopStoragePrepared) {
 			fmt.Fprintln(os.Stderr, err)
@@ -428,7 +431,7 @@ func main() {
 	})
 	FileMenu.AddSeparator()
 	FileMenu.AddText("Quit", keys.CmdOrCtrl("q"), func(_ *menu.CallbackData) {
-		if app.ctx != nil {
+		if app.ctx != nil && !app.interceptClose(true) {
 			wailsruntime.Quit(app.ctx)
 		}
 	})
@@ -470,8 +473,9 @@ func main() {
 		AssetServer: &assetserver.Options{
 			Handler: proxy,
 		},
-		StartHidden: false, // Show window on startup
-		OnStartup:   app.startup,
+		StartHidden:   false, // Show window on startup
+		OnStartup:     app.startup,
+		OnBeforeClose: func(context.Context) bool { return app.interceptClose(false) },
 		OnDomReady: func(ctx context.Context) {
 			wailsruntime.WindowExecJS(ctx, wailsThemeSyncJS)
 			wailsruntime.WindowExecJS(ctx, dragHandlerJS)

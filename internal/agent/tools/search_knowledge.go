@@ -355,17 +355,7 @@ func (t *SearchKnowledgeTool) Execute(ctx context.Context, args json.RawMessage)
 				final = slices.DeleteFunc(final, func(r *searchResultWithMeta) bool {
 					return r != nil && slices.Contains(reverse.ProjectKBs, r.KnowledgeBaseID)
 				})
-				// Derived summaries are not original evidence. Reserve room for exact
-				// pinned original text rather than let a full summary page hide it.
-				if n := min(limit, len(reverse.Rows)); n > 0 && len(final) > limit-n {
-					final = final[:limit-n]
-				}
-				for _, r := range reverse.Rows {
-					if len(final) >= limit {
-						break
-					}
-					final = append(final, &searchResultWithMeta{SearchResult: r, SourceQuery: query, QueryType: "correction", KnowledgeBaseID: r.KnowledgeBaseID, KnowledgeBaseType: types.KnowledgeBaseTypeDocument})
-				}
+				final = mergeRecoveredSources(final, reverse.Rows, query, limit)
 			}
 		}
 		_, omitted := t.formatWithinBudget(ctx, final, kbIDs, query, mode)
@@ -415,6 +405,17 @@ func (t *SearchKnowledgeTool) Execute(ctx context.Context, args json.RawMessage)
 		inputs, known := searchSourceInputs(final[:len(final)-omitted])
 		if err := extensionbridge.CaptureSourceInputs(ctx, inputs, known); err != nil {
 			return blockedKnowledgeResult(err)
+		}
+		if known && ctx.Value(correctionSourceSearchKey{}) == true && extensionbridge.SelectedDocumentFeedbackEnabled(ctx) {
+			rows := make([]*types.SearchResult, 0, len(final)-omitted)
+			for _, row := range final[:len(final)-omitted] {
+				if row.KnowledgeBaseID != row.SearchResult.KnowledgeBaseID {
+					rows = nil
+					break
+				}
+				rows = append(rows, row.SearchResult)
+			}
+			extensionbridge.CaptureSelectedDocumentSearch(ctx, rows)
 		}
 	}
 	if len(searchFailures) > 0 {

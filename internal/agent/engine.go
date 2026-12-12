@@ -86,6 +86,7 @@ type AgentEngine struct {
 	modelContext        *modelcontext.Registry // single request-local boundary for every model handle
 	searchOutputs       searchOutputReceipts
 	lastSearchRefs      []*types.SearchResult
+	lastFeedbackSources []types.FeedbackCitationAnchor
 	lastCorrectionCheck string
 	// steerSink, when set, lets users append messages into the running turn.
 	// Drained at every round boundary; nil disables mid-run injection.
@@ -791,6 +792,12 @@ func (e *AgentEngine) executeLoop(
 		}
 	}
 
+	if req, ok := ctx.Value(knowledgeEvidenceKey{}).(knowledgeEvidenceRequest); ok {
+		if cmd, pinned := agenttools.ParseArchiveCommand(req.query); pinned {
+			return state, e.answerPinnedArchive(ctx, state, cmd, sessionID, messageID)
+		}
+	}
+
 	// Multi-library evidence is current-turn only; leave explicit authorized
 	// archive queries on the existing archive tool path.
 	if extensionbridge.MultiKBEvidenceEnabled(ctx) {
@@ -1382,6 +1389,9 @@ func (e *AgentEngine) runReActIteration(
 		state.IsComplete = true
 		if response.FinishReason != "content_filter" {
 			e.publishSearchReferences(ctx, state, sessionID, e.lastSearchRefs)
+			if !verdict.truncated {
+				state.FeedbackCitationSources = e.lastFeedbackSources
+			}
 		}
 		if buttonsRan {
 			// The text is the turn's answer; left on the step it would replay

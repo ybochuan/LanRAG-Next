@@ -124,6 +124,12 @@ func (s *HTTPServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		q.Slice.ParentChecklist = len(ls) == 1 && ls[0] == "1" && len(vs) == 0
 		q.Slice.AllowAncillaryOmission = len(vs) == 1 && vs[0] == "1"
 	}
+	if r.URL.Path == "/provenance/answer-related-targets" && q.Related != nil {
+		vs := r.Header.Values("X-LanRAG-Relation-Semantics")
+		q.Related.Semantics = len(vs) == 1 && vs[0] == "1"
+		roles := r.Header.Values("X-LanRAG-Relation-Roles")
+		q.Related.Roles = q.Related.Semantics && len(roles) == 1 && roles[0] == "1"
+	}
 	data, e := s.execute(r.Context(), r.URL.Path, q)
 	if e != nil {
 		status := 503

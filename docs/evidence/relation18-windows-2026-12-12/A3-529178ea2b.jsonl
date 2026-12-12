@@ -1,0 +1,91 @@
+{"step": "begin", "revision": "11f0a308cb6aa40e4dc4d6e15c96c59518ebffb4-dirty.qa18-port28090", "core": "96EAD7076B1993A5456B9C82ABE9ADDD453FE48C3CFA4781C2A59CB027FE9706", "host": "4AF20734AF15297495D61D1232B5FFB5456A4D8609E57FA243494D5B4B97892C", "synthetic_only": true}
+{"step": "preflight", "daily_host_pid": null, "isolated_port": 28090, "free": true, "profile": "test-529178ea2b\\localappdata\\LanRAG Lite", "candidate": "[isolated-candidate-root]\\portable", "tray_disabled": true}
+{"step": "fixture-reader", "note": "Test-only HTTP adapter around local pypdf. Exact allow-listed synthetic PDF SHA-256 only; no OCR and not the packaged DocReader.", "port": 61458}
+{"step": "isolated-core", "core": "http://127.0.0.1:61467", "model_port": 61458, "pid": 19272, "launcher": 16468, "exe_path_match": true}
+{"step": "host-ready", "pid": 25296, "address": "127.0.0.1:28090", "exe_path_match": true, "ready": true, "bridge": "ok"}
+{"step": "synthetic-corpus", "libraries": 2, "manual_documents": 2, "txt_files": 1, "fixed_versions": true}
+{"stage": "unbound", "step": "prepare", "expected": {}, "mcp_expected": {}, "roles": [], "fenced": false}
+{"step": "mcp-observation", "stage": "unbound", "edges": [], "roles": [], "notice": false, "attachments": 0, "supplements": 0}
+{"step": "cards", "stage": "unbound", "mode": "mcp-direct", "count": 0, "mapping": []}
+{"stage": "unbound", "mode": "mcp-direct", "result": "pass"}
+{"step": "rerank", "stage": "unbound", "mode": "builtin-quick-answer", "promoted": [["anchor"]]}
+{"step": "model-input", "stage": "unbound", "mode": "builtin-quick-answer", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": false}
+{"step": "cards", "stage": "unbound", "mode": "builtin-quick-answer", "count": 0, "mapping": []}
+{"step": "sealed", "stage": "unbound", "mode": "builtin-quick-answer", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "unbound", "mode": "builtin-quick-answer", "result": "pass"}
+{"step": "rerank", "stage": "unbound", "mode": "builtin-smart-reasoning", "promoted": [["anchor"]]}
+{"step": "model-input", "stage": "unbound", "mode": "builtin-smart-reasoning", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": true}
+{"step": "cards", "stage": "unbound", "mode": "builtin-smart-reasoning", "count": 0, "mapping": []}
+{"step": "sealed", "stage": "unbound", "mode": "builtin-smart-reasoning", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "unbound", "mode": "builtin-smart-reasoning", "result": "pass"}
+{"step": "attachment-state", "state": "current", "parse_status": "processing", "mapping": "unmatched", "revision": 0, "managed": true}
+{"step": "attachment-state", "state": "current", "parse_status": "processing", "mapping": "manual", "revision": 1, "managed": true}
+{"step": "actual-indexed-child", "pdf_hash": "8e897e132171f81413f5e79a3a09c7c78b3621429e4e260cc6ea87c776dbbae0", "actual_child_text_chunks": 1, "source": "pypdf over isolated HTTP DocReader adapter"}
+{"step": "attachment-byte-download", "sha256": "8e897e132171f81413f5e79a3a09c7c78b3621429e4e260cc6ea87c776dbbae0", "bytes": 610, "authenticated": 200, "anonymous": 401}
+{"step": "attachment-state", "state": "current", "parse_status": "completed", "mapping": "manual", "revision": 1, "managed": true}
+{"step": "child-lifecycle", "values": [["active"]]}
+{"stage": "manual-bound", "step": "prepare", "expected": {}, "mcp_expected": {}, "roles": [], "fenced": false}
+{"step": "mcp-observation", "stage": "manual-bound", "edges": [], "roles": [], "notice": false, "attachments": 1, "supplements": 0}
+{"step": "cards", "stage": "manual-bound", "mode": "mcp-direct", "count": 1, "mapping": ["manual"]}
+{"step": "card-identity", "stage": "manual-bound", "mode": "mcp-direct", "exact": "kb+child+parent+file+url+mapping"}
+{"stage": "manual-bound", "mode": "mcp-direct", "result": "pass"}
+{"step": "rerank", "stage": "manual-bound", "mode": "builtin-quick-answer", "promoted": [["anchor"]]}
+{"step": "model-input", "stage": "manual-bound", "mode": "builtin-quick-answer", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": false}
+{"step": "cards", "stage": "manual-bound", "mode": "builtin-quick-answer", "count": 1, "mapping": ["manual"]}
+{"step": "card-identity", "stage": "manual-bound", "mode": "builtin-quick-answer", "exact": "kb+child+parent+file+url+mapping"}
+{"step": "sealed", "stage": "manual-bound", "mode": "builtin-quick-answer", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "manual-bound", "mode": "builtin-quick-answer", "result": "pass"}
+{"step": "rerank", "stage": "manual-bound", "mode": "builtin-smart-reasoning", "promoted": [["anchor"]]}
+{"step": "model-input", "stage": "manual-bound", "mode": "builtin-smart-reasoning", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": true}
+{"step": "cards", "stage": "manual-bound", "mode": "builtin-smart-reasoning", "count": 1, "mapping": ["manual"]}
+{"step": "card-identity", "stage": "manual-bound", "mode": "builtin-smart-reasoning", "exact": "kb+child+parent+file+url+mapping"}
+{"step": "sealed", "stage": "manual-bound", "mode": "builtin-smart-reasoning", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "manual-bound", "mode": "builtin-smart-reasoning", "result": "pass"}
+{"stage": "selected-parent", "step": "prepare", "expected": {}, "mcp_expected": {}, "roles": [], "fenced": true}
+{"step": "mcp-observation", "stage": "selected-parent", "edges": [], "roles": [], "notice": false, "attachments": 1, "supplements": 0}
+{"step": "cards", "stage": "selected-parent", "mode": "mcp-direct", "count": 1, "mapping": ["manual"]}
+{"step": "card-identity", "stage": "selected-parent", "mode": "mcp-direct", "exact": "kb+child+parent+file+url+mapping"}
+{"stage": "selected-parent", "mode": "mcp-direct", "result": "pass"}
+{"step": "rerank", "stage": "selected-parent", "mode": "builtin-quick-answer", "promoted": [["anchor"]]}
+{"step": "model-input", "stage": "selected-parent", "mode": "builtin-quick-answer", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": false}
+{"step": "cards", "stage": "selected-parent", "mode": "builtin-quick-answer", "count": 0, "mapping": []}
+{"stage": "selected-parent", "mode": "builtin-quick-answer", "result": "fail", "reason": "wrong-card-count"}
+{"step": "rerank", "stage": "selected-parent", "mode": "builtin-smart-reasoning", "promoted": [["anchor"]]}
+{"step": "model-input", "stage": "selected-parent", "mode": "builtin-smart-reasoning", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": true}
+{"step": "cards", "stage": "selected-parent", "mode": "builtin-smart-reasoning", "count": 0, "mapping": []}
+{"stage": "selected-parent", "mode": "builtin-smart-reasoning", "result": "fail", "reason": "wrong-card-count"}
+{"step": "attachment-state", "state": "detached", "parse_status": "completed", "mapping": "manual", "revision": 1, "managed": true}
+{"stage": "detached", "step": "prepare", "expected": {}, "mcp_expected": {}, "roles": [], "fenced": false}
+{"step": "mcp-observation", "stage": "detached", "edges": [], "roles": [], "notice": false, "attachments": 0, "supplements": 0}
+{"step": "cards", "stage": "detached", "mode": "mcp-direct", "count": 0, "mapping": []}
+{"stage": "detached", "mode": "mcp-direct", "result": "pass"}
+{"step": "rerank", "stage": "detached", "mode": "builtin-quick-answer", "promoted": [["anchor"]]}
+{"step": "model-input", "stage": "detached", "mode": "builtin-quick-answer", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": false}
+{"step": "cards", "stage": "detached", "mode": "builtin-quick-answer", "count": 0, "mapping": []}
+{"step": "sealed", "stage": "detached", "mode": "builtin-quick-answer", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "detached", "mode": "builtin-quick-answer", "result": "pass"}
+{"step": "rerank", "stage": "detached", "mode": "builtin-smart-reasoning", "promoted": [["anchor"]]}
+{"step": "model-input", "stage": "detached", "mode": "builtin-smart-reasoning", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": true}
+{"step": "cards", "stage": "detached", "mode": "builtin-smart-reasoning", "count": 0, "mapping": []}
+{"step": "sealed", "stage": "detached", "mode": "builtin-smart-reasoning", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "detached", "mode": "builtin-smart-reasoning", "result": "pass"}
+{"step": "attachment-state", "state": "current", "parse_status": "completed", "mapping": "manual", "revision": 1, "managed": true}
+{"stage": "restored", "step": "prepare", "expected": {}, "mcp_expected": {}, "roles": [], "fenced": false}
+{"step": "mcp-observation", "stage": "restored", "edges": [], "roles": [], "notice": false, "attachments": 1, "supplements": 0}
+{"step": "cards", "stage": "restored", "mode": "mcp-direct", "count": 1, "mapping": ["manual"]}
+{"step": "card-identity", "stage": "restored", "mode": "mcp-direct", "exact": "kb+child+parent+file+url+mapping"}
+{"stage": "restored", "mode": "mcp-direct", "result": "pass"}
+{"step": "rerank", "stage": "restored", "mode": "builtin-quick-answer", "promoted": [["anchor"]]}
+{"step": "model-input", "stage": "restored", "mode": "builtin-quick-answer", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": false}
+{"step": "cards", "stage": "restored", "mode": "builtin-quick-answer", "count": 1, "mapping": ["manual"]}
+{"step": "card-identity", "stage": "restored", "mode": "builtin-quick-answer", "exact": "kb+child+parent+file+url+mapping"}
+{"step": "sealed", "stage": "restored", "mode": "builtin-quick-answer", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "restored", "mode": "builtin-quick-answer", "result": "pass"}
+{"step": "rerank", "stage": "restored", "mode": "builtin-smart-reasoning", "promoted": [["anchor"]]}
+{"step": "model-input", "stage": "restored", "mode": "builtin-smart-reasoning", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": true}
+{"step": "cards", "stage": "restored", "mode": "builtin-smart-reasoning", "count": 1, "mapping": ["manual"]}
+{"step": "card-identity", "stage": "restored", "mode": "builtin-smart-reasoning", "exact": "kb+child+parent+file+url+mapping"}
+{"step": "sealed", "stage": "restored", "mode": "builtin-smart-reasoning", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "restored", "mode": "builtin-smart-reasoning", "result": "pass"}
+{"step": "summary", "failed": 2, "passed": 13, "errors": [["selected-parent", "builtin-quick-answer", "wrong-card-count"], ["selected-parent", "builtin-smart-reasoning", "wrong-card-count"]], "calls": {"embedding": 18, "rerank": 10, "chat": 15, "local_pdf_reader": 1}}
+{"step": "finished", "isolated_host_stopped": true, "daily_host_pid_unchanged": true, "cloud_calls": 0}

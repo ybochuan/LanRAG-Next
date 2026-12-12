@@ -272,6 +272,7 @@ function approve() {
 .citation-meta dd { margin: 0; }
 .citation-meta, .review-text, .feedback-note { overflow-wrap: anywhere; }
 .review-text { white-space: pre-wrap; }
+.citation .content-preview { white-space: pre-wrap; overflow-wrap: anywhere; }
 .chosen-citation { border-color: var(--td-brand-color); }
 .annotation-checks { margin-top: 16px; }
 .annotation-checks ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }

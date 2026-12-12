@@ -65,7 +65,7 @@ func (p *PluginChatCompletion) OnEvent(
 	var sourceCall *extensionbridge.SourceCall
 	m := answerEvidenceFrom(ctx)
 	if extensionbridge.MultiKBEvidenceEnabled(ctx) {
-		chatMessages = m.addGuidance(chatMessages, modelContext.ChunkHandle)
+		chatMessages = m.addProviderGuidance(chatMessages, modelContext)
 	} else {
 		inputs, complete := sourceInputsForModel(ctx, chatManage)
 		ctx, chatMessages, sourceCall, err = extensionbridge.BeginGuidedSourceCall(ctx, chatMessages, opt, inputs, complete)

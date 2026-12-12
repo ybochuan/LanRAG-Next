@@ -15,10 +15,10 @@ func TestRelatedAnswerKeepsMainRankAndCitesSupplementSeparately(t *testing.T) {
 	m := &answerEvidence{status: "checked_no_match", attachmentPins: map[string]map[string]string{"A": {"p": "vp"}}}
 	cm := &types.ChatManage{}
 	cm.MergeResult = []*types.SearchResult{primary}
-	noop := func(context.Context, uint64, string, string) ([]*types.SearchResult, bool, error) {
+	noop := func(context.Context, uint64, string, string, string) ([]*types.SearchResult, bool, error) {
 		return nil, false, nil
 	}
-	expand := func(_ context.Context, a []extensionbridge.RelatedAnchor, _, _ string, _ extensionbridge.RelatedBodyReader) extensionbridge.RelatedExpansion {
+	expand := func(_ context.Context, a []extensionbridge.RelatedHit, _, _ string, _ extensionbridge.RelatedBodyReader) extensionbridge.RelatedExpansion {
 		if len(a) != 1 || a[0].VersionID != "vp" {
 			t.Fatal(a)
 		}
@@ -34,7 +34,7 @@ func TestRelatedAnswerKeepsMainRankAndCitesSupplementSeparately(t *testing.T) {
 	for _, state := range []string{"unavailable", "partial", "project_required"} {
 		m.status = "checked_no_match"
 		cm.MergeResult = []*types.SearchResult{primary}
-		e := m.related(t.Context(), cm, noop, func(context.Context, []extensionbridge.RelatedAnchor, string, string, extensionbridge.RelatedBodyReader) extensionbridge.RelatedExpansion {
+		e := m.related(t.Context(), cm, noop, func(context.Context, []extensionbridge.RelatedHit, string, string, extensionbridge.RelatedBodyReader) extensionbridge.RelatedExpansion {
 			return extensionbridge.RelatedExpansion{Status: state, ProjectRequired: state == "project_required"}
 		})
 		if state == "project_required" {

@@ -1,0 +1,9 @@
+{"stage":"selected-give","mode":"builtin-quick-answer","refs":1,"direct":0,"browseOnly":1,"verbatim":true,"ok":true}
+{"stage":"selected-give","mode":"builtin-smart-reasoning","refs":1,"direct":0,"browseOnly":1,"verbatim":true,"ok":true}
+{"stage":"selected-list","mode":"builtin-quick-answer","refs":1,"direct":0,"browseOnly":1,"verbatim":true,"ok":true}
+{"stage":"selected-list","mode":"builtin-smart-reasoning","refs":1,"direct":0,"browseOnly":1,"verbatim":true,"ok":true}
+{"stage":"selected-en","mode":"builtin-smart-reasoning","refs":1,"direct":0,"browseOnly":1,"verbatim":true,"ok":true}
+{"stage":"selected-link","mode":"builtin-quick-answer","refs":1,"direct":0,"browseOnly":1,"verbatim":true,"ok":true}
+{"stage":"selected-link","mode":"builtin-smart-reasoning","refs":1,"direct":0,"browseOnly":1,"verbatim":true,"ok":true}
+{"stage":"selected-restored","mode":"builtin-quick-answer","refs":1,"direct":0,"browseOnly":1,"verbatim":true,"ok":true}
+{"stage":"selected-restored","mode":"builtin-smart-reasoning","refs":1,"direct":0,"browseOnly":1,"verbatim":true,"ok":true}

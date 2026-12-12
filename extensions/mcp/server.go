@@ -12,8 +12,10 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/ybochuan/LanRAG-Next/extensions/contract"
+	"github.com/ybochuan/LanRAG-Next/extensions/provenance"
 	"github.com/ybochuan/LanRAG-Next/extensions/retrieval"
 	"github.com/ybochuan/LanRAG-Next/extensions/store"
 	"github.com/ybochuan/LanRAG-Next/extensions/weknora"
@@ -42,6 +44,7 @@ type relatedDocument struct {
 	EdgeType        string  `json:"edge_type"`
 	Confidence      float64 `json:"confidence"`
 	Direction       string  `json:"direction"`
+	ReviewStatus    string  `json:"review_status,omitempty"`
 }
 
 func relatedDocumentKey(kb, id string) string { return kb + "\x00" + id }
@@ -76,23 +79,25 @@ func (s *Server) query(ctx context.Context, id string, scope nativeScope) (map[s
 	if e != nil || len(excluded) > 0 {
 		return nil, errors.New("document inactive")
 	}
+	var sourceRoles []provenance.AnswerSourceRole
 	idsByKB := map[string][]string{}
 	e = s.DB.View(ctx, func(tx *sql.Tx) error {
+		if slices.Contains(scope.WholeKBs, kb) {
+			var err error
+			sourceRoles, err = provenance.AnswerSourceRolesTx(ctx, tx, provenance.Scope{TenantID: s.Tenant, KnowledgeBaseID: kb}, id, "")
+			if err != nil {
+				return err
+			}
+		}
 		// supplements edges point from the notice version to the parent version.
-		rows, e := tx.QueryContext(ctx, `SELECT child.knowledge_base_id,child.document_id FROM ext_lineage_edge edge
-   JOIN ext_document_version_family parent ON parent.tenant_id=edge.tenant_id AND parent.knowledge_base_id=edge.knowledge_base_id AND parent.current_version_node_id=edge.to_node_id
-   JOIN ext_document_version_family child ON child.tenant_id=edge.tenant_id AND child.knowledge_base_id=edge.knowledge_base_id AND child.current_version_node_id=edge.from_node_id
-   JOIN ext_supplement_edge_facts facts ON facts.tenant_id=edge.tenant_id AND facts.knowledge_base_id=edge.knowledge_base_id AND facts.edge_id=edge.edge_id
-   JOIN ext_supplement_current current ON current.tenant_id=facts.tenant_id AND current.knowledge_base_id=facts.knowledge_base_id AND current.document_id=facts.document_id AND current.declaration_id=facts.declaration_id
-   WHERE edge.tenant_id=? AND edge.knowledge_base_id=? AND parent.document_id=? AND edge.edge_type='supplements'
-   UNION ALL
-   SELECT cp.knowledge_base_id,cp.document_id FROM ext_supplement_cross_parents cp
-   JOIN ext_supplement_current current ON current.tenant_id=cp.tenant_id AND current.knowledge_base_id=cp.knowledge_base_id AND current.document_id=cp.document_id AND current.declaration_id=cp.declaration_id
-   JOIN ext_supplement_declarations declaration ON declaration.tenant_id=current.tenant_id AND declaration.knowledge_base_id=current.knowledge_base_id AND declaration.document_id=current.document_id AND declaration.declaration_id=current.declaration_id AND declaration.revision=current.revision AND declaration.status='active'
-   JOIN ext_document_version_family child ON child.tenant_id=cp.tenant_id AND child.knowledge_base_id=cp.knowledge_base_id AND child.document_id=cp.document_id AND child.current_version_node_id=declaration.child_version_node_id
-   JOIN ext_document_version_family parent ON parent.tenant_id=cp.tenant_id AND parent.knowledge_base_id=cp.parent_knowledge_base_id AND parent.document_id=cp.parent_document_id AND parent.current_version_node_id=cp.parent_version_node_id
-   WHERE cp.tenant_id=? AND cp.parent_knowledge_base_id=? AND cp.parent_document_id=?`,
-			fmt.Sprint(s.Tenant), kb, id,
+		rows, e := tx.QueryContext(ctx, `WITH
+   anchor(tn,kb,doc,v) AS (
+     SELECT tenant_id,knowledge_base_id,document_id,current_version_node_id
+     FROM ext_document_version_family
+     WHERE tenant_id=? AND knowledge_base_id=? AND document_id=?),
+   `+store.AnswerSupplementsCTE+`
+   SELECT d.kb,d.doc FROM declared_supplements d
+   JOIN ext_document_version_family f ON (f.tenant_id,f.knowledge_base_id,f.document_id,f.current_version_node_id)=(d.tn,d.kb,d.doc,d.v)`,
 			fmt.Sprint(s.Tenant), kb, id)
 		if e != nil {
 			return e
@@ -174,6 +179,16 @@ func (s *Server) query(ctx context.Context, id string, scope nativeScope) (map[s
 		return nil, e
 	}
 	result := map[string]any{"document_id": id, "supplements": notices, "relations": relations, "attachments": attachments, "related_attachments": all}
+	if len(sourceRoles) != 0 {
+		result["source_roles"] = sourceRoles
+		result["source_notice"] = "仅描述这份文件的发布或溯源记录，不含另一端正文。不得推断整篇承继、额外效力或把派生件、识读件重复计为依据。"
+	}
+	for _, row := range relations {
+		if row.ReviewStatus != "" {
+			result["relation_notice"] = "仅为关联线索，并非条款正文。须核对双方原文、适用条件及已生效裁决；待裁决不能判定优先，存在模板不代表必填。预定废止并不表示已经废止，修订登记不代表已换版。解释、引用、提示和相似资料不能单凭关联改写现行规定。"
+			break
+		}
+	}
 	if truncated {
 		result["relations_truncated"] = true
 	}
@@ -185,10 +200,10 @@ func (s *Server) query(ctx context.Context, id string, scope nativeScope) (map[s
 func (s *Server) relatedDocuments(ctx context.Context, kb, id string, scope nativeScope) ([]relatedDocument, bool, error) {
 	candidates := []relatedDocument{}
 	err := s.DB.View(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT r.target_knowledge_base_id,r.target_document_id,r.edge_type,r.confidence,'outgoing',r.knowledge_base_id,r.relation_id
+		rows, err := tx.QueryContext(ctx, `SELECT r.target_knowledge_base_id,r.target_document_id,r.edge_type,r.confidence,'outgoing',r.knowledge_base_id,r.relation_id,'discovery_only'
 			FROM ext_document_relations r
-			WHERE r.tenant_id=? AND r.knowledge_base_id=? AND r.document_id=? AND r.status='active'
-			  AND (r.edge_type<>'related_to' OR r.confidence>=0.7 OR EXISTS(
+			WHERE r.tenant_id=?1 AND r.knowledge_base_id=?2 AND r.document_id=?3 AND r.status='active' AND r.edge_type='related_to'
+			  AND (r.confidence>=0.7 OR EXISTS(
 			    SELECT 1 FROM ext_family_suggestions s
 			    WHERE s.tenant_id=r.tenant_id AND s.knowledge_base_id=r.knowledge_base_id
 			      AND s.applied_id=r.relation_id AND s.edge_type='related_to' AND s.status='confirmed'
@@ -198,10 +213,10 @@ func (s *Server) relatedDocuments(ctx context.Context, kb, id string, scope nati
 			  AND EXISTS (SELECT 1 FROM ext_document_version_family t
 			    WHERE t.tenant_id=r.tenant_id AND t.knowledge_base_id=r.target_knowledge_base_id AND t.document_id=r.target_document_id AND t.current_version_node_id=r.target_version_id)
 			UNION ALL
-			SELECT r.knowledge_base_id,r.document_id,r.edge_type,r.confidence,'incoming',r.knowledge_base_id,r.relation_id
+			SELECT r.knowledge_base_id,r.document_id,r.edge_type,r.confidence,'incoming',r.knowledge_base_id,r.relation_id,'discovery_only'
 			FROM ext_document_relations r
-			WHERE r.tenant_id=? AND r.target_knowledge_base_id=? AND r.target_document_id=? AND r.status='active'
-			  AND (r.edge_type<>'related_to' OR r.confidence>=0.7 OR EXISTS(
+			WHERE r.tenant_id=?1 AND r.target_knowledge_base_id=?2 AND r.target_document_id=?3 AND r.status='active' AND r.edge_type='related_to'
+			  AND (r.confidence>=0.7 OR EXISTS(
 			    SELECT 1 FROM ext_family_suggestions s
 			    WHERE s.tenant_id=r.tenant_id AND s.knowledge_base_id=r.knowledge_base_id
 			      AND s.applied_id=r.relation_id AND s.edge_type='related_to' AND s.status='confirmed'
@@ -210,7 +225,14 @@ func (s *Server) relatedDocuments(ctx context.Context, kb, id string, scope nati
 			    WHERE f.tenant_id=r.tenant_id AND f.knowledge_base_id=r.knowledge_base_id AND f.document_id=r.document_id AND f.current_version_node_id=r.source_version_id)
 			  AND EXISTS (SELECT 1 FROM ext_document_version_family t
 			    WHERE t.tenant_id=r.tenant_id AND t.knowledge_base_id=r.target_knowledge_base_id AND t.document_id=r.target_document_id AND t.current_version_node_id=r.target_version_id)
-			ORDER BY 5, 1, 2, 3, 4 DESC, 6, 7`, fmt.Sprint(s.Tenant), kb, id, fmt.Sprint(s.Tenant), kb, id)
+			UNION ALL
+			SELECT ?2,peer,edge_type,1,direction,?2,relation_id,status
+			FROM (`+store.AnswerRelationsSQL+`)
+      UNION ALL
+      SELECT peer_kb,peer,edge_type,confidence,direction,source_kb,relation_id,
+             CASE edge_type WHEN 'repeals' THEN 'scheduled' ELSE 'active' END
+      FROM (`+store.AnswerDocumentRolesSQL+`)
+			ORDER BY 5, 1, 2, 3, 4 DESC, 6, 7`, fmt.Sprint(s.Tenant), kb, id, time.Now().UnixMilli())
 		if err != nil {
 			return err
 		}
@@ -218,7 +240,7 @@ func (s *Server) relatedDocuments(ctx context.Context, kb, id string, scope nati
 		for rows.Next() {
 			var row relatedDocument
 			var sourceKB, relationID string
-			if err = rows.Scan(&row.KnowledgeBaseID, &row.DocumentID, &row.EdgeType, &row.Confidence, &row.Direction, &sourceKB, &relationID); err != nil {
+			if err = rows.Scan(&row.KnowledgeBaseID, &row.DocumentID, &row.EdgeType, &row.Confidence, &row.Direction, &sourceKB, &relationID, &row.ReviewStatus); err != nil {
 				return err
 			}
 			if scope.allows(row.KnowledgeBaseID, row.DocumentID) {
@@ -307,23 +329,31 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "tools/list":
 		tools := []any{readTool("query_related_docs", "查询制度的有效补充通知、确认关联和附件下载链接。先从已授权检索结果获取document_id。", "document_id")}
 		if s.NativeDBPath != "" {
-			tools = append(tools, readTool("search_archived_documents", "仅当用户明确要求查阅过期或归档文档时，用短关键词 query 查询授权范围内的历史条款；必须提醒用户结果已失效。", "query"))
+			tools = append(tools, archiveTool())
 		}
 		result = map[string]any{"tools": tools}
 	case "tools/call":
 		var p struct {
 			Name string `json:"name"`
 			Args struct {
-				ID    string      `json:"document_id"`
-				Query string      `json:"query"`
-				Scope nativeScope `json:"_native_scope"`
+				ID    string          `json:"document_id"`
+				Query string          `json:"query"`
+				Pin   json.RawMessage `json:"version_id"`
+				Scope nativeScope     `json:"_native_scope"`
 			} `json:"arguments"`
 		}
-		json.Unmarshal(in.Params, &p)
+		if json.Unmarshal(in.Params, &p) != nil {
+			rpcError = map[string]any{"code": -32602, "message": "invalid arguments"}
+			break
+		}
 		if p.Name == "search_archived_documents" {
-			hits, err := s.searchArchive(r.Context(), p.Args.Query, p.Args.Scope)
+			hits, err := s.searchArchive(r.Context(), p.Args.Query, p.Args.Scope, p.Args.Pin)
 			if err != nil {
-				result = map[string]any{"isError": true, "content": []any{map[string]string{"type": "text", "text": "历史文档不可用：请检查查询词、授权范围及 Lite 数据库"}}}
+				message := "历史文档不可用：请检查查询词、授权范围及 Lite 数据库"
+				if p.Args.Pin != nil {
+					message = "无法核对指定历史版本的原文，请检查版本编号、关键词和访问范围。不得改用其他版本。"
+				}
+				result = map[string]any{"isError": true, "content": []any{map[string]string{"type": "text", "text": message}}}
 				break
 			}
 			raw, _ := json.Marshal(hits)

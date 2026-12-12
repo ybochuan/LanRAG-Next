@@ -1,0 +1,22 @@
+{"step": "begin", "revision": "11f0a308cb6aa40e4dc4d6e15c96c59518ebffb4-dirty.qa18-port28090", "core": "96EAD7076B1993A5456B9C82ABE9ADDD453FE48C3CFA4781C2A59CB027FE9706", "host": "4AF20734AF15297495D61D1232B5FFB5456A4D8609E57FA243494D5B4B97892C", "synthetic_only": true}
+{"step": "preflight", "daily_host_pid": null, "isolated_port": 28090, "free": true, "profile": "test-c7649506fe\\localappdata\\LanRAG Lite", "candidate": "[isolated-candidate-root]\\portable", "tray_disabled": true}
+{"step": "isolated-core", "core": "http://127.0.0.1:50497", "model_port": 50484, "pid": 28464, "launcher": 17312, "exe_path_match": true}
+{"step": "host-ready", "pid": 20136, "address": "127.0.0.1:28090", "exe_path_match": true, "ready": true, "bridge": "ok"}
+{"step": "synthetic-corpus", "libraries": 2, "manual_documents": 2, "txt_files": 1, "fixed_versions": true}
+{"stage": "unbound", "step": "prepare", "expected": {}, "mcp_expected": {}, "roles": [], "fenced": false}
+{"step": "mcp-observation", "stage": "unbound", "edges": [], "roles": [], "notice": false, "attachments": 0, "supplements": 0}
+{"step": "cards", "stage": "unbound", "mode": "mcp-direct", "count": 0, "mapping": []}
+{"stage": "unbound", "mode": "mcp-direct", "result": "pass"}
+{"step": "rerank", "stage": "unbound", "mode": "builtin-quick-answer", "promoted": [["anchor"]]}
+{"step": "model-input", "stage": "unbound", "mode": "builtin-quick-answer", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": false}
+{"step": "cards", "stage": "unbound", "mode": "builtin-quick-answer", "count": 0, "mapping": []}
+{"step": "sealed", "stage": "unbound", "mode": "builtin-quick-answer", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "unbound", "mode": "builtin-quick-answer", "result": "pass"}
+{"step": "rerank", "stage": "unbound", "mode": "builtin-smart-reasoning", "promoted": [["anchor"]]}
+{"step": "model-input", "stage": "unbound", "mode": "builtin-smart-reasoning", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": true}
+{"step": "cards", "stage": "unbound", "mode": "builtin-smart-reasoning", "count": 0, "mapping": []}
+{"step": "sealed", "stage": "unbound", "mode": "builtin-smart-reasoning", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "unbound", "mode": "builtin-smart-reasoning", "result": "pass"}
+{"step": "attachment-state", "state": "current", "parse_status": "processing", "mapping": "unmatched", "revision": 0, "managed": true}
+{"step": "attachment-state", "state": "current", "parse_status": "processing", "mapping": "manual", "revision": 1, "managed": true}
+{"step": "finished", "isolated_host_stopped": true, "daily_host_pid_unchanged": true, "cloud_calls": 0}

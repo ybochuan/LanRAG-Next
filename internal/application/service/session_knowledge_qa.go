@@ -732,6 +732,20 @@ func (s *sessionService) KnowledgeQAByEvent(ctx context.Context,
 	chatManage *types.ChatManage, eventList []types.EventType,
 ) error {
 	ctx = types.WithSessionID(ctx, chatManage.SessionID)
+	// Quick Answer has only the current index. Never answer an explicit
+	// historical pin with a current chunk or a free-form fallback model.
+	if _, pin := tools.ParseArchiveCommand(chatManage.Query); pin {
+		content := "Quick Answer does not read pinned historical excerpts. Switch to Smart Reasoning and send the same request. No current version was substituted."
+		if strings.HasPrefix(types.LanguageFromContextOrDefault(ctx), "zh") {
+			content = "快速问答只查现行资料。请切换到智能推理，再发送同一请求查阅指定历史原文。本次未用当前版本代替。"
+		}
+		if _, tracked := extensionbridge.SourceRunFromContext(ctx); tracked {
+			_ = extensionbridge.FinishSourceRun(context.WithoutCancel(ctx), true)
+		}
+		chatManage.ChatResponse = &types.ChatResponse{Content: content}
+		s.emitFallbackAnswer(ctx, chatManage, content)
+		return nil
+	}
 	logger.Info(ctx, "Start processing knowledge base question answering through events")
 	logger.Infof(ctx, "Knowledge base question answering parameters, session ID: %s, query: %s",
 		chatManage.SessionID, chatManage.Query)

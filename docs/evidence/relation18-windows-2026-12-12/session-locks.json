@@ -1,0 +1,176 @@
+{
+  "B": {
+    "endpoint": "POST /api/v1/sessions",
+    "attempts": 12,
+    "retried": 0,
+    "planned_pre_request_delay_ms": 0,
+    "logged_completion_interval_ms": {
+      "min": 137,
+      "median": 253,
+      "max": 672
+    },
+    "lock_failures": []
+  },
+  "S1": {
+    "endpoint": "POST /api/v1/sessions",
+    "attempts": 48,
+    "retried": 0,
+    "planned_pre_request_delay_ms": 0,
+    "logged_completion_interval_ms": {
+      "min": 123,
+      "median": 244,
+      "max": 673
+    },
+    "lock_failures": []
+  },
+  "S2": {
+    "endpoint": "POST /api/v1/sessions",
+    "attempts": 56,
+    "retried": 0,
+    "planned_pre_request_delay_ms": 0,
+    "logged_completion_interval_ms": {
+      "min": 4,
+      "median": 249,
+      "max": 726
+    },
+    "lock_failures": [
+      {
+        "ordinal": 27,
+        "time": "2026-12-12T18:04:05.033",
+        "latency": "1.6775ms",
+        "stage": "explains_more-revoked",
+        "mode": "builtin-quick-answer",
+        "status": 500,
+        "code": 1007,
+        "reason": "database is locked"
+      },
+      {
+        "ordinal": 28,
+        "time": "2026-12-12T18:04:05.037",
+        "latency": "1.0538ms",
+        "stage": "explains_more-revoked",
+        "mode": "builtin-smart-reasoning",
+        "status": 500,
+        "code": 1007,
+        "reason": "database is locked"
+      },
+      {
+        "ordinal": 47,
+        "time": "2026-12-12T18:04:10.045",
+        "latency": "602.5µs",
+        "stage": "repeals-scheduled",
+        "mode": "builtin-quick-answer",
+        "status": 500,
+        "code": 1007,
+        "reason": "database is locked"
+      }
+    ]
+  },
+  "S3": {
+    "endpoint": "POST /api/v1/sessions",
+    "attempts": 56,
+    "retried": 0,
+    "planned_pre_request_delay_ms": 350,
+    "logged_completion_interval_ms": {
+      "min": 418,
+      "median": 600,
+      "max": 792
+    },
+    "lock_failures": [
+      {
+        "ordinal": 26,
+        "time": "2026-12-12T18:05:01.960",
+        "latency": "82.3913ms",
+        "stage": "explains_more-file-fence",
+        "mode": "builtin-smart-reasoning",
+        "status": 500,
+        "code": 1007,
+        "reason": "database is locked"
+      }
+    ]
+  },
+  "C": {
+    "endpoint": "POST /api/v1/sessions",
+    "attempts": 28,
+    "retried": 0,
+    "planned_pre_request_delay_ms": 350,
+    "logged_completion_interval_ms": {
+      "min": 469,
+      "median": 613,
+      "max": 817
+    },
+    "lock_failures": []
+  },
+  "P": {
+    "endpoint": "POST /api/v1/sessions",
+    "attempts": 18,
+    "retried": 0,
+    "planned_pre_request_delay_ms": 350,
+    "logged_completion_interval_ms": {
+      "min": 471,
+      "median": 636,
+      "max": 3074
+    },
+    "lock_failures": []
+  },
+  "R": {
+    "endpoint": "POST /api/v1/sessions",
+    "attempts": 14,
+    "retried": 0,
+    "planned_pre_request_delay_ms": 350,
+    "logged_completion_interval_ms": {
+      "min": 483,
+      "median": 637,
+      "max": 1151
+    },
+    "lock_failures": []
+  },
+  "A1": {
+    "endpoint": "POST /api/v1/sessions",
+    "attempts": 2,
+    "retried": 0,
+    "planned_pre_request_delay_ms": 350,
+    "logged_completion_interval_ms": {
+      "min": 493,
+      "median": 493,
+      "max": 493
+    },
+    "lock_failures": []
+  },
+  "A2": {
+    "endpoint": "POST /api/v1/sessions",
+    "attempts": 2,
+    "retried": 0,
+    "planned_pre_request_delay_ms": 350,
+    "logged_completion_interval_ms": {
+      "min": 571,
+      "median": 571,
+      "max": 571
+    },
+    "lock_failures": []
+  },
+  "A3": {
+    "endpoint": "POST /api/v1/sessions",
+    "attempts": 10,
+    "retried": 0,
+    "planned_pre_request_delay_ms": 350,
+    "logged_completion_interval_ms": {
+      "min": 574,
+      "median": 595,
+      "max": 7581
+    },
+    "lock_failures": []
+  },
+  "A4": {
+    "endpoint": "POST /api/v1/sessions",
+    "attempts": 20,
+    "retried": 0,
+    "planned_pre_request_delay_ms": 350,
+    "logged_completion_interval_ms": {
+      "min": 497,
+      "median": 697,
+      "max": 7306
+    },
+    "lock_failures": []
+  }
+}

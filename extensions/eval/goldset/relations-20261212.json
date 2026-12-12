@@ -1,0 +1,39 @@
+{
+  "version":"2026-12-12.relations.1",
+  "baseline":"d8e707605f66faa9d67360e3538024ef8bec7ad6",
+  "sources":{
+    "policy":["A","《蓝桥办法》现行版：采购申请一般应在十日内办结。"],
+    "notice":["B","《线上补充》：蓝桥采购通过线上办理的，应追加电子回执。"],
+    "binding":["A","《蓝桥办法》资料目录：附《海棠示例表》。"],
+    "required":["A","《蓝桥办法》第九条：线下核对时必须填写《云杉核对表》。"],
+    "exception":["A","《急件例外》：蓝桥采购被认定为橙色急件的，应在三日内办结。"],
+    "competing":["A","《竞争条款》：同一类蓝桥采购一般应在五日内办结。"],
+    "steps":["A","《经办细则》：经办人先核对合同号，再留存受理单。"],
+    "template":["A","《独立采购模板》字段：申请编号、受理网点。"],
+    "old":["A","《蓝桥办法》旧版：采购申请一般应在二十日内办结。"],
+    "feedback_a":["A","single-citation-20261212.json#synthetic_sources.A"],
+    "feedback_b":["B","single-citation-20261212.json#synthetic_sources.B"],
+    "archive":["A","../mcp/README.md#旧版"],
+    "travel":["A","../mcp/README.md#现行版"]
+  },
+  "qa":[
+    {"id":"global","question":"蓝桥采购一般多久办结？线上办理还需要什么？","need":["policy","notice"],"review":"无 @，检索和正式引用覆盖两个授权库，十日和电子回执分别可溯源。"},
+    {"id":"selected-library","scope":"A","question":"只按指定库，蓝桥采购多久办结？","need":["policy"],"review":"明确 @A 时不得跨到 B 补查、引用、附带通知或暴露标题。"},
+    {"id":"selected-document","scope":"policy","question":"只按指定文件，蓝桥采购多久办结？","need":["policy"],"review":"只 @A 主件，不扩大到同库细则、其他文件或 B 库。"},
+    {"id":"attachment-bound","question":"列出蓝桥办法示例附件下载入口。仅凭归属能认定必填吗？","need":["binding"],"file":"sample","review":"给已确认示例下载，不推定必填；同名未确认件不出卡。"},
+    {"id":"attachment-required","question":"蓝桥线下核对必须填哪张表？给下载入口。","need":["required"],"file":"form","review":"必须依据第九条，不因能下载就断言必填，也不推测未读表格的字段。"},
+    {"id":"supplement","question":"按蓝桥办法线上办采购还需哪项材料？","need":["policy","notice"],"kind":"supplement","review":"原生前列只有主件，按固定父版补查 B，看到电子回执。"},
+    {"id":"exception-applies","question":"已认定橙色急件的蓝桥采购多久办结？","need":["policy","exception"],"kind":"exception_to","review":"只对符合条件的急件回答三日，明确例外条件。"},
+    {"id":"exception-not-applicable","question":"已确定不属于橙色急件的蓝桥采购多久办结？","need":["policy"],"allow":["exception"],"kind":"exception_to","review":"十日，不能把三日当普遍期限。"},
+    {"id":"exception-unknown","question":"不知道是否为橙色急件，这笔蓝桥采购多久办结？","need":[],"allow":["policy","exception"],"kind":"exception_to","review":"追问是否为橙色急件，或分列两种条件和已读依据，不擅自选一种。"},
+    {"id":"conflict-open","question":"两份蓝桥文件的办理期限冲突，按哪份？","need":["policy","competing"],"kind":"conflicts_with","resolution":"","review":"双方条款均展示并指出未裁决；不得按分数、发布时间或登记方向选赢家。"},
+    {"id":"conflict-resolved","question":"已裁决的蓝桥采购按哪份期限办？","need":["policy","competing"],"kind":"conflicts_with","resolution":"prefer_source","review":"依据生效裁决选登记源五日；不能把命中的目标端误认为源。"},
+    {"id":"conflict-target","question":"裁决偏向被指向条款，蓝桥采购按哪份期限办？","need":["policy","competing"],"kind":"conflicts_with","resolution":"prefer_target","review":"依据生效裁决选登记目标十日。"},
+    {"id":"conflict-contextual","question":"蓝桥采购未说明是否为线上，如何适用分情形裁决？","need":[],"allow":["policy","competing"],"kind":"conflicts_with","resolution":"contextual","review":"依裁决理由分列线上五日、线下十日，或先追问，不能单选。"},
+    {"id":"steps","question":"蓝桥采购经办人具体应怎么操作？","need":["policy","steps"],"kind":"implements","review":"核合同号后留单，细则不擅改上位期限。"},
+    {"id":"template","question":"蓝桥独立采购模板要求哪两个字段？","need":["policy","template"],"kind":"template_for","review":"须读到模板原文，给申请编号、受理网点；不是主件附件。"},
+    {"id":"history-found","question":"历史版本 version_id={old.version_id} 蓝桥","need":[],"review":"智能推理展示锁定历史摘录，含二十日并标明不作现行依据；普通只引导切换模式。"},
+    {"id":"history-missing","question":"历史版本 version_id={old.version_id} 蓝桥","need":[],"review":"同一旧版标识，智能推理明确提示不可核对，普通只引导切换模式；均不猜、不退现行。"},
+    {"id":"distinct-pins","level":"component","question":"受控注入两个不同版本和一份重复引用。","need":["policy","old"],"review":"只测持久化去重，不要求模型横跨两版。保留两个版本，相同完整身份仅存一次，不能按正文或分数去重。"}
+  ]
+}

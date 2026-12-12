@@ -75,7 +75,7 @@ def run(candidate, fixture_core, scratch, legacy_core=None):
         nonlocal desktop
         address = profile / "core.url"
         address.unlink(missing_ok=True)
-        desktop = start(app / "LanRAG Desktop.exe", app, {}, name)
+        desktop = start(app / "LanRAG Desktop.exe", app, {"LANRAG_DISABLE_TRAY": "1"}, name)
 
         def connected():
             if desktop.poll() is not None:

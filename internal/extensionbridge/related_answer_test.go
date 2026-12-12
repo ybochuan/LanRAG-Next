@@ -29,9 +29,9 @@ func TestAnswerRelatedProjectOrInterruptedTargetDoesNotSilentlySupplyBody(t *tes
 			if calls > 1 && tc.behavior == "revoked" {
 				return relatedList{}, nil
 			}
-			return relatedList{Targets: []relatedTarget{{b, tc.kind}}}, nil
+			return relatedList{Targets: []relatedTarget{{Target: b, Kind: tc.kind}}}, nil
 		}
-		read := func(context.Context, uint64, string, string) ([]*types.SearchResult, bool, error) {
+		read := func(context.Context, uint64, string, string, string) ([]*types.SearchResult, bool, error) {
 			if tc.behavior == "timeout" {
 				return nil, false, context.DeadlineExceeded
 			}
@@ -44,7 +44,7 @@ func TestAnswerRelatedProjectOrInterruptedTargetDoesNotSilentlySupplyBody(t *tes
 			}
 			return EvidenceSliceResult{Status: state, Versions: map[string]string{"b": "vb"}}, nil
 		}
-		out := exploreRelated(ctx, []RelatedAnchor{a}, "q", "q", read, list, check)
+		out := exploreRelated(ctx, []RelatedHit{{a, "native"}}, "q", "q", read, list, check)
 		if len(out.Sources) > 0 || out.ProjectRequired != tc.wantBlocking || out.Status == "checked" || out.Status == "none" {
 			t.Fatal(tc, out)
 		}
@@ -62,9 +62,9 @@ func TestAnswerRelatedDoesNotWidenDocumentGrantsOrFollowStaleVersion(t *testing.
 		calls := 0
 		list := func(_ context.Context, _ uint64, _ RelatedAnchor, _ []relatedGrant) (relatedList, error) {
 			calls++
-			return relatedList{Targets: []relatedTarget{{other, "context"}, {b, "supplement"}}}, nil
+			return relatedList{Targets: []relatedTarget{{Target: other, Kind: "context"}, {Target: b, Kind: "supplement"}}}, nil
 		}
-		read := func(ctx context.Context, tnt uint64, kb, doc string) ([]*types.SearchResult, bool, error) {
+		read := func(ctx context.Context, tnt uint64, kb, doc, pin string) ([]*types.SearchResult, bool, error) {
 			reads++
 			if doc != "b" || kb != "B" {
 				t.Fatal(doc, kb)
@@ -78,7 +78,7 @@ func TestAnswerRelatedDoesNotWidenDocumentGrantsOrFollowStaleVersion(t *testing.
 			}
 			return EvidenceSliceResult{Status: "checked_no_match", Versions: map[string]string{"b": v}}, nil
 		}
-		got := exploreRelated(ctx, []RelatedAnchor{a}, "q", "q", read, list, check)
+		got := exploreRelated(ctx, []RelatedHit{{a, "native"}}, "q", "q", read, list, check)
 		if reads != 1 || (len(got.Sources) == 1) != valid {
 			t.Fatalf("valid=%t reads=%d result=%+v", valid, reads, got)
 		}

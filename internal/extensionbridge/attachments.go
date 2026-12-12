@@ -109,7 +109,7 @@ func EnrichAttachmentResults(ctx context.Context, tenant uint64, kbs []string, r
 		}
 		copy := map[string]string{}
 		for k, v := range r.Metadata {
-			if k != "related_attachments" {
+			if k != "related_attachments" && k != selectedDownloadMarker {
 				copy[k] = v
 			}
 		}
@@ -121,7 +121,7 @@ func EnrichAttachmentResults(ctx context.Context, tenant uint64, kbs []string, r
 	}
 	// A checklist must only consume the version-bound cards path. The
 	// single-file source ledger has no authority to expand to sibling files.
-	if ctx.Value(checklistCardsKey{}) == true {
+	if ctx.Value(checklistCardsKey{}) == true || ctx.Value(selectedAttachmentFence{}) == true {
 		return
 	}
 	key := os.Getenv("AGENTRAG_MANAGEMENT_KEY")

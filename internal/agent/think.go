@@ -88,6 +88,12 @@ func (e *AgentEngine) streamLLMToEventBus(
 	if sourceErr != nil {
 		return nil, sourceErr
 	}
+	var selectedRefs []*types.SearchResult
+	var selectedFeedback []types.FeedbackCitationAnchor
+	if checkedTurn == nil && complete && len(outputs) > 0 && extensionbridge.SelectedDocumentFeedbackEnabled(llmCtx) {
+		selectedRefs = e.searchOutputs.references(outputs, sourceCall.CorrectionItems())
+		selectedFeedback = extensionbridge.BindSelectedDocumentFeedback(llmCtx, e.modelContext, messages, selectedRefs, true, sourceCall)
+	}
 	sourceSucceeded := false
 	defer func() {
 		outcome := "error"
@@ -294,7 +300,14 @@ func (e *AgentEngine) streamLLMToEventBus(
 	}
 	result.CorrectionCheck = sourceCall.CorrectionCheck()
 	if complete && ctx.Err() == nil {
-		result.SearchReferences = e.searchOutputs.references(outputs, sourceCall.CorrectionItems())
+		if selectedRefs != nil {
+			result.SearchReferences = selectedRefs
+			if result.FinishReason == "stop" && len(result.ToolCalls) == 0 {
+				result.FeedbackCitationSources = selectedFeedback
+			}
+		} else {
+			result.SearchReferences = e.searchOutputs.references(outputs, sourceCall.CorrectionItems())
+		}
 	}
 	return result, nil
 }
@@ -587,6 +600,7 @@ func (e *AgentEngine) streamThinkingToEventBus(
 		iteration+1, len(llmResult.Content), len(llmResult.ToolCalls), emittedEventTypes)
 
 	e.lastSearchRefs = llmResult.SearchReferences
+	e.lastFeedbackSources = llmResult.FeedbackCitationSources
 	e.lastCorrectionCheck = llmResult.CorrectionCheck
 	inlineReasoning, cleanContent := agenttools.SplitThinkContent(llmResult.Content)
 	fullContent := strings.TrimSpace(cleanContent)

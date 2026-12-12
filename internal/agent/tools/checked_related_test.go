@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"encoding/json"
 	"github.com/Tencent/WeKnora/internal/extensionbridge"
 	"github.com/Tencent/WeKnora/internal/types"
 	"strings"
@@ -27,5 +28,27 @@ func TestAgentRelatedCannotOverrideOrEscalateFromPrimary(t *testing.T) {
 	applyCheckedRelated(r, extensionbridge.RelatedExpansion{Status: "unavailable"})
 	if r.Status != "partial_sources" || len(r.Refs) != 1 || r.Result.Output != "main" {
 		t.Fatal("unavailable erased native result", r)
+	}
+}
+
+func TestAgentRelatedConditionalMetadataIsNotAToolResult(t *testing.T) {
+	a := extensionbridge.RelatedHit{RelatedAnchor: extensionbridge.RelatedAnchor{KnowledgeBaseID: "kb-a", DocumentID: "rule", VersionID: "v-rule"}, ChunkID: "c-rule"}
+	b := extensionbridge.RelatedHit{RelatedAnchor: extensionbridge.RelatedAnchor{KnowledgeBaseID: "kb-a", DocumentID: "notice", VersionID: "v-notice"}, ChunkID: "c-notice"}
+	native := &types.SearchResult{ID: a.ChunkID, KnowledgeID: a.DocumentID, KnowledgeBaseID: a.KnowledgeBaseID}
+	body := &types.SearchResult{ID: b.ChunkID, KnowledgeID: b.DocumentID, KnowledgeBaseID: b.KnowledgeBaseID, ChunkType: "text", Content: "checked excerpt"}
+	c := &CheckedKnowledge{Status: "checked_no_match", Refs: []*types.SearchResult{native}, Result: &types.ToolResult{Success: true, Data: map[string]any{"results": []map[string]any{{"chunk_id": native.ID}}}}}
+	h := extensionbridge.RelatedHint{Source: b, Target: a, Kind: "conflicts_with", AppliesWhen: "restricted condition", Resolution: "prefer_source", DecisionNote: "private reasoning"}
+	applyCheckedRelated(c, extensionbridge.RelatedExpansion{Status: "checked", Hints: []extensionbridge.RelatedHint{h}, Sources: []extensionbridge.RelatedSource{{Anchor: a.RelatedAnchor, Target: b.RelatedAnchor, Kind: h.Kind, Rows: []*types.SearchResult{body}, Check: extensionbridge.EvidenceSliceResult{Status: "checked_no_match"}}}})
+	if len(c.RelationHints) != 1 || len(c.Refs) != 2 || c.Refs[0] != native || !strings.Contains(c.Result.Output, "checked excerpt") {
+		t.Fatal("missing verified excerpt or hint")
+	}
+	public, err := json.Marshal(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, secret := range []string{h.Kind, h.AppliesWhen, h.Resolution, h.DecisionNote} {
+		if strings.Contains(string(public), secret) {
+			t.Fatalf("relation detail leaked to tool result: %s", secret)
+		}
 	}
 }

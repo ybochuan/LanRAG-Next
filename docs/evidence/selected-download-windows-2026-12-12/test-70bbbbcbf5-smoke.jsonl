@@ -1,0 +1,409 @@
+{"step": "begin", "revision": "11f0a308cb6aa40e4dc4d6e15c96c59518ebffb4-dirty.qa18-selected-port28090", "core": "F38A54C443D21F1A239D6605F9A9A2ECB488CA2FC061D64C0BF4E6C636BCED3D", "host": "4AF20734AF15297495D61D1232B5FFB5456A4D8609E57FA243494D5B4B97892C", "synthetic_only": true}
+{"step": "preflight", "daily_host_pid": null, "isolated_port": 28090, "free": true, "profile": "test-70bbbbcbf5\\localappdata\\LanRAG Lite", "candidate": "D:\\LanRAG-qa18-selected-1212\\portable", "tray_disabled": true}
+{"step": "fixture-reader", "note": "Test-only HTTP adapter around local pypdf. Exact allow-listed synthetic PDF SHA-256 only; no OCR and not the packaged DocReader.", "port": 52482}
+{"step": "isolated-core", "core": "http://127.0.0.1:52489", "model_port": 52482, "pid": 23400, "launcher": 18992, "exe_path_match": true}
+{"step": "host-ready", "pid": 14836, "address": "127.0.0.1:28090", "exe_path_match": true, "ready": true, "bridge": "ok"}
+{"step": "synthetic-corpus", "libraries": 2, "manual_documents": 2, "txt_files": 1, "fixed_versions": true}
+{"stage": "unbound", "step": "prepare", "expected": {}, "mcp_expected": {}, "roles": [], "fenced": false}
+{"step": "mcp-observation", "stage": "unbound", "edges": [], "roles": [], "notice": false, "attachments": 0, "supplements": 0}
+{"step": "cards", "stage": "unbound", "mode": "mcp-direct", "count": 0, "mapping": []}
+{"stage": "unbound", "mode": "mcp-direct", "result": "pass"}
+{"step": "session-attempt", "stage": "unbound", "mode": "builtin-quick-answer", "monotonic_ms": 28598859, "retry": 0}
+{"step": "rerank", "stage": "unbound", "mode": "builtin-quick-answer", "promoted": [["anchor"]], "child_in_input": false}
+{"step": "model-input", "stage": "unbound", "mode": "builtin-quick-answer", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": false}
+{"step": "scope-observation", "stage": "unbound", "mode": "builtin-quick-answer", "selection": "builtin-default-all", "query": "RQSBASE411 Atlas dispatch policy. Does this policy have forms to download?", "cards": 0, "child_context_seen": false, "stored_reference_types": ["text"], "source_keys": ["feedback_citation_anchors", "agent_config_hash", "question_suggestions", "web_search_enabled", "locale"], "saved_has_attachment_name": false}
+{"step": "requested", "stage": "unbound", "mode": "builtin-quick-answer", "marker": false, "stream_marker": false, "stream_card": false, "marker_expected": false, "verifier": "exact selected parent + version + content + seal"}
+{"step": "cards", "stage": "unbound", "mode": "builtin-quick-answer", "count": 0, "mapping": []}
+{"step": "sealed", "stage": "unbound", "mode": "builtin-quick-answer", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "unbound", "mode": "builtin-quick-answer", "result": "pass"}
+{"step": "session-attempt", "stage": "unbound", "mode": "builtin-smart-reasoning", "monotonic_ms": 28599343, "retry": 0}
+{"step": "rerank", "stage": "unbound", "mode": "builtin-smart-reasoning", "promoted": [["anchor"]], "child_in_input": false}
+{"step": "model-input", "stage": "unbound", "mode": "builtin-smart-reasoning", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": true}
+{"step": "scope-observation", "stage": "unbound", "mode": "builtin-smart-reasoning", "selection": "builtin-default-all", "query": "RQSBASE411 Atlas dispatch policy. Does this policy have forms to download?", "cards": 0, "child_context_seen": false, "stored_reference_types": ["text"], "source_keys": ["feedback_citation_anchors", "agent_config_hash", "question_suggestions", "web_search_enabled", "locale"], "saved_has_attachment_name": false}
+{"step": "requested", "stage": "unbound", "mode": "builtin-smart-reasoning", "marker": false, "stream_marker": false, "stream_card": false, "marker_expected": false, "verifier": "exact selected parent + version + content + seal"}
+{"step": "cards", "stage": "unbound", "mode": "builtin-smart-reasoning", "count": 0, "mapping": []}
+{"step": "sealed", "stage": "unbound", "mode": "builtin-smart-reasoning", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "unbound", "mode": "builtin-smart-reasoning", "result": "pass"}
+{"stage": "selected-unbound", "step": "prepare", "expected": {}, "mcp_expected": {}, "roles": [], "fenced": true}
+{"step": "mcp-observation", "stage": "selected-unbound", "edges": [], "roles": [], "notice": false, "attachments": 0, "supplements": 0}
+{"step": "cards", "stage": "selected-unbound", "mode": "mcp-direct", "count": 0, "mapping": []}
+{"stage": "selected-unbound", "mode": "mcp-direct", "result": "pass"}
+{"step": "session-attempt", "stage": "selected-unbound", "mode": "builtin-quick-answer", "monotonic_ms": 28599875, "retry": 0}
+{"step": "rerank", "stage": "selected-unbound", "mode": "builtin-quick-answer", "promoted": [["anchor"]], "child_in_input": false}
+{"step": "model-input", "stage": "selected-unbound", "mode": "builtin-quick-answer", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": false}
+{"step": "scope-observation", "stage": "selected-unbound", "mode": "builtin-quick-answer", "selection": "knowledge_ids:parent", "query": "RQSBASE411 Atlas dispatch policy. \u8bf7\u7ed9\u6211\u8fd9\u4efd\u5236\u5ea6\u7684\u9644\u4ef6\u4e0b\u8f7d\u94fe\u63a5\u3002", "cards": 0, "child_context_seen": false, "stored_reference_types": ["text"], "source_keys": ["feedback_citation_anchors", "agent_config_hash", "question_suggestions", "knowledge_ids", "web_search_enabled", "locale"], "saved_has_attachment_name": false}
+{"step": "requested", "stage": "selected-unbound", "mode": "builtin-quick-answer", "marker": false, "stream_marker": false, "stream_card": false, "marker_expected": false, "verifier": "exact selected parent + version + content + seal"}
+{"step": "cards", "stage": "selected-unbound", "mode": "builtin-quick-answer", "count": 0, "mapping": []}
+{"step": "sealed", "stage": "selected-unbound", "mode": "builtin-quick-answer", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "selected-unbound", "mode": "builtin-quick-answer", "result": "pass"}
+{"step": "session-attempt", "stage": "selected-unbound", "mode": "builtin-smart-reasoning", "monotonic_ms": 28600375, "retry": 0}
+{"step": "rerank", "stage": "selected-unbound", "mode": "builtin-smart-reasoning", "promoted": [["anchor"]], "child_in_input": false}
+{"step": "model-input", "stage": "selected-unbound", "mode": "builtin-smart-reasoning", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": true}
+{"step": "scope-observation", "stage": "selected-unbound", "mode": "builtin-smart-reasoning", "selection": "knowledge_ids:parent", "query": "RQSBASE411 Atlas dispatch policy. \u8bf7\u7ed9\u6211\u8fd9\u4efd\u5236\u5ea6\u7684\u9644\u4ef6\u4e0b\u8f7d\u94fe\u63a5\u3002", "cards": 0, "child_context_seen": false, "stored_reference_types": ["text"], "source_keys": ["feedback_citation_anchors", "agent_config_hash", "question_suggestions", "knowledge_ids", "web_search_enabled", "locale"], "saved_has_attachment_name": false}
+{"step": "requested", "stage": "selected-unbound", "mode": "builtin-smart-reasoning", "marker": false, "stream_marker": false, "stream_card": false, "marker_expected": false, "verifier": "exact selected parent + version + content + seal"}
+{"step": "cards", "stage": "selected-unbound", "mode": "builtin-smart-reasoning", "count": 0, "mapping": []}
+{"step": "sealed", "stage": "selected-unbound", "mode": "builtin-smart-reasoning", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "selected-unbound", "mode": "builtin-smart-reasoning", "result": "pass"}
+{"step": "attachment-state", "state": "current", "parse_status": "processing", "mapping": "unmatched", "revision": 0, "managed": true}
+{"step": "attachment-state", "state": "current", "parse_status": "processing", "mapping": "manual", "revision": 1, "managed": true}
+{"step": "actual-indexed-child", "pdf_hash": "8e897e132171f81413f5e79a3a09c7c78b3621429e4e260cc6ea87c776dbbae0", "actual_child_text_chunks": 1, "source": "pypdf over isolated HTTP DocReader adapter"}
+{"step": "attachment-byte-download", "sha256": "8e897e132171f81413f5e79a3a09c7c78b3621429e4e260cc6ea87c776dbbae0", "bytes": 610, "authenticated": 200, "anonymous": 401}
+{"step": "attachment-state", "state": "current", "parse_status": "completed", "mapping": "manual", "revision": 1, "managed": true}
+{"step": "child-lifecycle", "values": [["active"]]}
+{"stage": "manual-bound", "step": "prepare", "expected": {}, "mcp_expected": {}, "roles": [], "fenced": false}
+{"step": "mcp-observation", "stage": "manual-bound", "edges": [], "roles": [], "notice": false, "attachments": 1, "supplements": 0}
+{"step": "cards", "stage": "manual-bound", "mode": "mcp-direct", "count": 1, "mapping": ["manual"]}
+{"step": "card-identity", "stage": "manual-bound", "mode": "mcp-direct", "exact": "kb+child+parent+file+url+mapping"}
+{"stage": "manual-bound", "mode": "mcp-direct", "result": "pass"}
+{"step": "session-attempt", "stage": "manual-bound", "mode": "builtin-quick-answer", "monotonic_ms": 28606828, "retry": 0}
+{"step": "rerank", "stage": "manual-bound", "mode": "builtin-quick-answer", "promoted": [["anchor"]], "child_in_input": true}
+{"step": "model-input", "stage": "manual-bound", "mode": "builtin-quick-answer", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": false}
+{"step": "scope-observation", "stage": "manual-bound", "mode": "builtin-quick-answer", "selection": "builtin-default-all", "query": "RQSBASE411 Atlas dispatch policy. Which conditions apply under the dispatch policy?", "cards": 1, "child_context_seen": false, "stored_reference_types": ["text"], "source_keys": ["feedback_citation_anchors", "agent_config_hash", "question_suggestions", "web_search_enabled", "locale"], "saved_has_attachment_name": true}
+{"step": "requested", "stage": "manual-bound", "mode": "builtin-quick-answer", "marker": false, "stream_marker": false, "stream_card": true, "marker_expected": false, "verifier": "exact selected parent + version + content + seal"}
+{"step": "cards", "stage": "manual-bound", "mode": "builtin-quick-answer", "count": 1, "mapping": ["manual"]}
+{"step": "card-identity", "stage": "manual-bound", "mode": "builtin-quick-answer", "exact": "kb+child+parent+file+url+mapping"}
+{"step": "sealed", "stage": "manual-bound", "mode": "builtin-quick-answer", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "manual-bound", "mode": "builtin-quick-answer", "result": "pass"}
+{"step": "session-attempt", "stage": "manual-bound", "mode": "builtin-smart-reasoning", "monotonic_ms": 28607312, "retry": 0}
+{"step": "rerank", "stage": "manual-bound", "mode": "builtin-smart-reasoning", "promoted": [["anchor"]], "child_in_input": true}
+{"step": "model-input", "stage": "manual-bound", "mode": "builtin-smart-reasoning", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": true}
+{"step": "scope-observation", "stage": "manual-bound", "mode": "builtin-smart-reasoning", "selection": "builtin-default-all", "query": "RQSBASE411 Atlas dispatch policy. Which conditions apply under the dispatch policy?", "cards": 1, "child_context_seen": false, "stored_reference_types": ["text"], "source_keys": ["feedback_citation_anchors", "agent_config_hash", "question_suggestions", "web_search_enabled", "locale"], "saved_has_attachment_name": true}
+{"step": "requested", "stage": "manual-bound", "mode": "builtin-smart-reasoning", "marker": false, "stream_marker": false, "stream_card": true, "marker_expected": false, "verifier": "exact selected parent + version + content + seal"}
+{"step": "cards", "stage": "manual-bound", "mode": "builtin-smart-reasoning", "count": 1, "mapping": ["manual"]}
+{"step": "card-identity", "stage": "manual-bound", "mode": "builtin-smart-reasoning", "exact": "kb+child+parent+file+url+mapping"}
+{"step": "sealed", "stage": "manual-bound", "mode": "builtin-smart-reasoning", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "manual-bound", "mode": "builtin-smart-reasoning", "result": "pass"}
+{"stage": "global-give", "step": "prepare", "expected": {}, "mcp_expected": {}, "roles": [], "fenced": false}
+{"step": "mcp-observation", "stage": "global-give", "edges": [], "roles": [], "notice": false, "attachments": 1, "supplements": 0}
+{"step": "cards", "stage": "global-give", "mode": "mcp-direct", "count": 1, "mapping": ["manual"]}
+{"step": "card-identity", "stage": "global-give", "mode": "mcp-direct", "exact": "kb+child+parent+file+url+mapping"}
+{"stage": "global-give", "mode": "mcp-direct", "result": "pass"}
+{"step": "session-attempt", "stage": "global-give", "mode": "builtin-quick-answer", "monotonic_ms": 28607843, "retry": 0}
+{"step": "rerank", "stage": "global-give", "mode": "builtin-quick-answer", "promoted": [["anchor"]], "child_in_input": true}
+{"step": "model-input", "stage": "global-give", "mode": "builtin-quick-answer", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": false}
+{"step": "scope-observation", "stage": "global-give", "mode": "builtin-quick-answer", "selection": "builtin-default-all", "query": "RQSBASE411 Atlas dispatch policy. \u8bf7\u7ed9\u6211\u8fd9\u4efd\u5236\u5ea6\u7684\u9644\u4ef6\u4e0b\u8f7d\u94fe\u63a5\u3002", "cards": 1, "child_context_seen": false, "stored_reference_types": ["text"], "source_keys": ["feedback_citation_anchors", "agent_config_hash", "question_suggestions", "web_search_enabled", "locale"], "saved_has_attachment_name": true}
+{"step": "requested", "stage": "global-give", "mode": "builtin-quick-answer", "marker": false, "stream_marker": false, "stream_card": true, "marker_expected": false, "verifier": "exact selected parent + version + content + seal"}
+{"step": "cards", "stage": "global-give", "mode": "builtin-quick-answer", "count": 1, "mapping": ["manual"]}
+{"step": "card-identity", "stage": "global-give", "mode": "builtin-quick-answer", "exact": "kb+child+parent+file+url+mapping"}
+{"step": "sealed", "stage": "global-give", "mode": "builtin-quick-answer", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "global-give", "mode": "builtin-quick-answer", "result": "pass"}
+{"step": "session-attempt", "stage": "global-give", "mode": "builtin-smart-reasoning", "monotonic_ms": 28608328, "retry": 0}
+{"step": "rerank", "stage": "global-give", "mode": "builtin-smart-reasoning", "promoted": [["anchor"]], "child_in_input": true}
+{"step": "model-input", "stage": "global-give", "mode": "builtin-smart-reasoning", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": true}
+{"step": "scope-observation", "stage": "global-give", "mode": "builtin-smart-reasoning", "selection": "builtin-default-all", "query": "RQSBASE411 Atlas dispatch policy. \u8bf7\u7ed9\u6211\u8fd9\u4efd\u5236\u5ea6\u7684\u9644\u4ef6\u4e0b\u8f7d\u94fe\u63a5\u3002", "cards": 1, "child_context_seen": false, "stored_reference_types": ["text"], "source_keys": ["feedback_citation_anchors", "agent_config_hash", "question_suggestions", "web_search_enabled", "locale"], "saved_has_attachment_name": true}
+{"step": "requested", "stage": "global-give", "mode": "builtin-smart-reasoning", "marker": false, "stream_marker": false, "stream_card": true, "marker_expected": false, "verifier": "exact selected parent + version + content + seal"}
+{"step": "cards", "stage": "global-give", "mode": "builtin-smart-reasoning", "count": 1, "mapping": ["manual"]}
+{"step": "card-identity", "stage": "global-give", "mode": "builtin-smart-reasoning", "exact": "kb+child+parent+file+url+mapping"}
+{"step": "sealed", "stage": "global-give", "mode": "builtin-smart-reasoning", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "global-give", "mode": "builtin-smart-reasoning", "result": "pass"}
+{"stage": "global-list", "step": "prepare", "expected": {}, "mcp_expected": {}, "roles": [], "fenced": false}
+{"step": "mcp-observation", "stage": "global-list", "edges": [], "roles": [], "notice": false, "attachments": 1, "supplements": 0}
+{"step": "cards", "stage": "global-list", "mode": "mcp-direct", "count": 1, "mapping": ["manual"]}
+{"step": "card-identity", "stage": "global-list", "mode": "mcp-direct", "exact": "kb+child+parent+file+url+mapping"}
+{"stage": "global-list", "mode": "mcp-direct", "result": "pass"}
+{"step": "session-attempt", "stage": "global-list", "mode": "builtin-quick-answer", "monotonic_ms": 28608984, "retry": 0}
+{"step": "rerank", "stage": "global-list", "mode": "builtin-quick-answer", "promoted": [["anchor"]], "child_in_input": true}
+{"step": "model-input", "stage": "global-list", "mode": "builtin-quick-answer", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": false}
+{"step": "scope-observation", "stage": "global-list", "mode": "builtin-quick-answer", "selection": "builtin-default-all", "query": "RQSBASE411 Atlas dispatch policy. \u8bf7\u5217\u51fa\u8fd9\u4efd\u5236\u5ea6\u6709\u54ea\u4e9b\u9644\u4ef6\u5e76\u7ed9\u51fa\u4e0b\u8f7d\u5165\u53e3\u3002", "cards": 1, "child_context_seen": false, "stored_reference_types": ["text"], "source_keys": ["feedback_citation_anchors", "agent_config_hash", "question_suggestions", "web_search_enabled", "locale"], "saved_has_attachment_name": true}
+{"step": "requested", "stage": "global-list", "mode": "builtin-quick-answer", "marker": false, "stream_marker": false, "stream_card": true, "marker_expected": false, "verifier": "exact selected parent + version + content + seal"}
+{"step": "cards", "stage": "global-list", "mode": "builtin-quick-answer", "count": 1, "mapping": ["manual"]}
+{"step": "card-identity", "stage": "global-list", "mode": "builtin-quick-answer", "exact": "kb+child+parent+file+url+mapping"}
+{"step": "sealed", "stage": "global-list", "mode": "builtin-quick-answer", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "global-list", "mode": "builtin-quick-answer", "result": "pass"}
+{"step": "session-attempt", "stage": "global-list", "mode": "builtin-smart-reasoning", "monotonic_ms": 28609453, "retry": 0}
+{"step": "rerank", "stage": "global-list", "mode": "builtin-smart-reasoning", "promoted": [["anchor"]], "child_in_input": true}
+{"step": "model-input", "stage": "global-list", "mode": "builtin-smart-reasoning", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": true}
+{"step": "scope-observation", "stage": "global-list", "mode": "builtin-smart-reasoning", "selection": "builtin-default-all", "query": "RQSBASE411 Atlas dispatch policy. \u8bf7\u5217\u51fa\u8fd9\u4efd\u5236\u5ea6\u6709\u54ea\u4e9b\u9644\u4ef6\u5e76\u7ed9\u51fa\u4e0b\u8f7d\u5165\u53e3\u3002", "cards": 1, "child_context_seen": false, "stored_reference_types": ["text"], "source_keys": ["feedback_citation_anchors", "agent_config_hash", "question_suggestions", "web_search_enabled", "locale"], "saved_has_attachment_name": true}
+{"step": "requested", "stage": "global-list", "mode": "builtin-smart-reasoning", "marker": false, "stream_marker": false, "stream_card": true, "marker_expected": false, "verifier": "exact selected parent + version + content + seal"}
+{"step": "cards", "stage": "global-list", "mode": "builtin-smart-reasoning", "count": 1, "mapping": ["manual"]}
+{"step": "card-identity", "stage": "global-list", "mode": "builtin-smart-reasoning", "exact": "kb+child+parent+file+url+mapping"}
+{"step": "sealed", "stage": "global-list", "mode": "builtin-smart-reasoning", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "global-list", "mode": "builtin-smart-reasoning", "result": "pass"}
+{"stage": "selected-parent", "step": "prepare", "expected": {}, "mcp_expected": {}, "roles": [], "fenced": true}
+{"step": "mcp-observation", "stage": "selected-parent", "edges": [], "roles": [], "notice": false, "attachments": 1, "supplements": 0}
+{"step": "cards", "stage": "selected-parent", "mode": "mcp-direct", "count": 1, "mapping": ["manual"]}
+{"step": "card-identity", "stage": "selected-parent", "mode": "mcp-direct", "exact": "kb+child+parent+file+url+mapping"}
+{"stage": "selected-parent", "mode": "mcp-direct", "result": "pass"}
+{"step": "session-attempt", "stage": "selected-parent", "mode": "builtin-quick-answer", "monotonic_ms": 28610109, "retry": 0}
+{"step": "rerank", "stage": "selected-parent", "mode": "builtin-quick-answer", "promoted": [["anchor"]], "child_in_input": false}
+{"step": "model-input", "stage": "selected-parent", "mode": "builtin-quick-answer", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": false}
+{"step": "scope-observation", "stage": "selected-parent", "mode": "builtin-quick-answer", "selection": "knowledge_ids:parent", "query": "RQSBASE411 Atlas dispatch policy. What does this dispatch policy say?", "cards": 0, "child_context_seen": false, "stored_reference_types": ["text"], "source_keys": ["feedback_citation_anchors", "agent_config_hash", "question_suggestions", "knowledge_ids", "web_search_enabled", "locale"], "saved_has_attachment_name": false}
+{"step": "requested", "stage": "selected-parent", "mode": "builtin-quick-answer", "marker": false, "stream_marker": false, "stream_card": false, "marker_expected": false, "verifier": "exact selected parent + version + content + seal"}
+{"step": "cards", "stage": "selected-parent", "mode": "builtin-quick-answer", "count": 0, "mapping": []}
+{"step": "sealed", "stage": "selected-parent", "mode": "builtin-quick-answer", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "selected-parent", "mode": "builtin-quick-answer", "result": "pass"}
+{"step": "session-attempt", "stage": "selected-parent", "mode": "builtin-smart-reasoning", "monotonic_ms": 28610609, "retry": 0}
+{"step": "rerank", "stage": "selected-parent", "mode": "builtin-smart-reasoning", "promoted": [["anchor"]], "child_in_input": false}
+{"step": "model-input", "stage": "selected-parent", "mode": "builtin-smart-reasoning", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": true}
+{"step": "scope-observation", "stage": "selected-parent", "mode": "builtin-smart-reasoning", "selection": "knowledge_ids:parent", "query": "RQSBASE411 Atlas dispatch policy. What does this dispatch policy say?", "cards": 0, "child_context_seen": false, "stored_reference_types": ["text"], "source_keys": ["feedback_citation_anchors", "agent_config_hash", "question_suggestions", "knowledge_ids", "web_search_enabled", "locale"], "saved_has_attachment_name": false}
+{"step": "requested", "stage": "selected-parent", "mode": "builtin-smart-reasoning", "marker": false, "stream_marker": false, "stream_card": false, "marker_expected": false, "verifier": "exact selected parent + version + content + seal"}
+{"step": "cards", "stage": "selected-parent", "mode": "builtin-smart-reasoning", "count": 0, "mapping": []}
+{"step": "sealed", "stage": "selected-parent", "mode": "builtin-smart-reasoning", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "selected-parent", "mode": "builtin-smart-reasoning", "result": "pass"}
+{"stage": "selected-give", "step": "prepare", "expected": {}, "mcp_expected": {}, "roles": [], "fenced": true}
+{"step": "mcp-observation", "stage": "selected-give", "edges": [], "roles": [], "notice": false, "attachments": 1, "supplements": 0}
+{"step": "cards", "stage": "selected-give", "mode": "mcp-direct", "count": 1, "mapping": ["manual"]}
+{"step": "card-identity", "stage": "selected-give", "mode": "mcp-direct", "exact": "kb+child+parent+file+url+mapping"}
+{"stage": "selected-give", "mode": "mcp-direct", "result": "pass"}
+{"step": "session-attempt", "stage": "selected-give", "mode": "builtin-quick-answer", "monotonic_ms": 28611375, "retry": 0}
+{"step": "rerank", "stage": "selected-give", "mode": "builtin-quick-answer", "promoted": [["anchor"]], "child_in_input": false}
+{"step": "model-input", "stage": "selected-give", "mode": "builtin-quick-answer", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": false}
+{"step": "scope-observation", "stage": "selected-give", "mode": "builtin-quick-answer", "selection": "knowledge_ids:parent", "query": "RQSBASE411 Atlas dispatch policy. \u8bf7\u7ed9\u6211\u8fd9\u4efd\u5236\u5ea6\u7684\u9644\u4ef6\u4e0b\u8f7d\u94fe\u63a5\u3002", "cards": 1, "child_context_seen": false, "stored_reference_types": ["text"], "source_keys": ["feedback_citation_anchors", "agent_config_hash", "question_suggestions", "knowledge_ids", "web_search_enabled", "locale"], "saved_has_attachment_name": true}
+{"step": "requested", "stage": "selected-give", "mode": "builtin-quick-answer", "marker": true, "stream_marker": true, "stream_card": true, "marker_expected": true, "verifier": "exact selected parent + version + content + seal"}
+{"step": "cards", "stage": "selected-give", "mode": "builtin-quick-answer", "count": 1, "mapping": ["manual"]}
+{"step": "card-identity", "stage": "selected-give", "mode": "builtin-quick-answer", "exact": "kb+child+parent+file+url+mapping"}
+{"step": "sealed", "stage": "selected-give", "mode": "builtin-quick-answer", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "selected-give", "mode": "builtin-quick-answer", "result": "pass"}
+{"step": "session-attempt", "stage": "selected-give", "mode": "builtin-smart-reasoning", "monotonic_ms": 28611875, "retry": 0}
+{"step": "rerank", "stage": "selected-give", "mode": "builtin-smart-reasoning", "promoted": [["anchor"]], "child_in_input": false}
+{"step": "model-input", "stage": "selected-give", "mode": "builtin-smart-reasoning", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": true}
+{"step": "scope-observation", "stage": "selected-give", "mode": "builtin-smart-reasoning", "selection": "knowledge_ids:parent", "query": "RQSBASE411 Atlas dispatch policy. \u8bf7\u7ed9\u6211\u8fd9\u4efd\u5236\u5ea6\u7684\u9644\u4ef6\u4e0b\u8f7d\u94fe\u63a5\u3002", "cards": 1, "child_context_seen": false, "stored_reference_types": ["text"], "source_keys": ["feedback_citation_anchors", "agent_config_hash", "question_suggestions", "knowledge_ids", "web_search_enabled", "locale"], "saved_has_attachment_name": true}
+{"step": "requested", "stage": "selected-give", "mode": "builtin-smart-reasoning", "marker": true, "stream_marker": true, "stream_card": true, "marker_expected": true, "verifier": "exact selected parent + version + content + seal"}
+{"step": "cards", "stage": "selected-give", "mode": "builtin-smart-reasoning", "count": 1, "mapping": ["manual"]}
+{"step": "card-identity", "stage": "selected-give", "mode": "builtin-smart-reasoning", "exact": "kb+child+parent+file+url+mapping"}
+{"step": "sealed", "stage": "selected-give", "mode": "builtin-smart-reasoning", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "selected-give", "mode": "builtin-smart-reasoning", "result": "pass"}
+{"stage": "selected-list", "step": "prepare", "expected": {}, "mcp_expected": {}, "roles": [], "fenced": true}
+{"step": "mcp-observation", "stage": "selected-list", "edges": [], "roles": [], "notice": false, "attachments": 1, "supplements": 0}
+{"step": "cards", "stage": "selected-list", "mode": "mcp-direct", "count": 1, "mapping": ["manual"]}
+{"step": "card-identity", "stage": "selected-list", "mode": "mcp-direct", "exact": "kb+child+parent+file+url+mapping"}
+{"stage": "selected-list", "mode": "mcp-direct", "result": "pass"}
+{"step": "session-attempt", "stage": "selected-list", "mode": "builtin-quick-answer", "monotonic_ms": 28612656, "retry": 0}
+{"step": "rerank", "stage": "selected-list", "mode": "builtin-quick-answer", "promoted": [["anchor"]], "child_in_input": false}
+{"step": "model-input", "stage": "selected-list", "mode": "builtin-quick-answer", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": false}
+{"step": "scope-observation", "stage": "selected-list", "mode": "builtin-quick-answer", "selection": "knowledge_ids:parent", "query": "RQSBASE411 Atlas dispatch policy. \u8bf7\u5217\u51fa\u8fd9\u4efd\u5236\u5ea6\u6709\u54ea\u4e9b\u9644\u4ef6\u5e76\u7ed9\u51fa\u4e0b\u8f7d\u5165\u53e3\u3002", "cards": 1, "child_context_seen": false, "stored_reference_types": ["text"], "source_keys": ["feedback_citation_anchors", "agent_config_hash", "question_suggestions", "knowledge_ids", "web_search_enabled", "locale"], "saved_has_attachment_name": true}
+{"step": "requested", "stage": "selected-list", "mode": "builtin-quick-answer", "marker": true, "stream_marker": true, "stream_card": true, "marker_expected": true, "verifier": "exact selected parent + version + content + seal"}
+{"step": "cards", "stage": "selected-list", "mode": "builtin-quick-answer", "count": 1, "mapping": ["manual"]}
+{"step": "card-identity", "stage": "selected-list", "mode": "builtin-quick-answer", "exact": "kb+child+parent+file+url+mapping"}
+{"step": "sealed", "stage": "selected-list", "mode": "builtin-quick-answer", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "selected-list", "mode": "builtin-quick-answer", "result": "pass"}
+{"step": "session-attempt", "stage": "selected-list", "mode": "builtin-smart-reasoning", "monotonic_ms": 28613156, "retry": 0}
+{"step": "rerank", "stage": "selected-list", "mode": "builtin-smart-reasoning", "promoted": [["anchor"]], "child_in_input": false}
+{"step": "model-input", "stage": "selected-list", "mode": "builtin-smart-reasoning", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": true}
+{"step": "scope-observation", "stage": "selected-list", "mode": "builtin-smart-reasoning", "selection": "knowledge_ids:parent", "query": "RQSBASE411 Atlas dispatch policy. \u8bf7\u5217\u51fa\u8fd9\u4efd\u5236\u5ea6\u6709\u54ea\u4e9b\u9644\u4ef6\u5e76\u7ed9\u51fa\u4e0b\u8f7d\u5165\u53e3\u3002", "cards": 1, "child_context_seen": false, "stored_reference_types": ["text"], "source_keys": ["feedback_citation_anchors", "agent_config_hash", "question_suggestions", "knowledge_ids", "web_search_enabled", "locale"], "saved_has_attachment_name": true}
+{"step": "requested", "stage": "selected-list", "mode": "builtin-smart-reasoning", "marker": true, "stream_marker": true, "stream_card": true, "marker_expected": true, "verifier": "exact selected parent + version + content + seal"}
+{"step": "cards", "stage": "selected-list", "mode": "builtin-smart-reasoning", "count": 1, "mapping": ["manual"]}
+{"step": "card-identity", "stage": "selected-list", "mode": "builtin-smart-reasoning", "exact": "kb+child+parent+file+url+mapping"}
+{"step": "sealed", "stage": "selected-list", "mode": "builtin-smart-reasoning", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "selected-list", "mode": "builtin-smart-reasoning", "result": "pass"}
+{"stage": "selected-body", "step": "prepare", "expected": {}, "mcp_expected": {}, "roles": [], "fenced": true}
+{"step": "mcp-observation", "stage": "selected-body", "edges": [], "roles": [], "notice": false, "attachments": 1, "supplements": 0}
+{"step": "cards", "stage": "selected-body", "mode": "mcp-direct", "count": 1, "mapping": ["manual"]}
+{"step": "card-identity", "stage": "selected-body", "mode": "mcp-direct", "exact": "kb+child+parent+file+url+mapping"}
+{"stage": "selected-body", "mode": "mcp-direct", "result": "pass"}
+{"step": "session-attempt", "stage": "selected-body", "mode": "builtin-quick-answer", "monotonic_ms": 28613953, "retry": 0}
+{"step": "rerank", "stage": "selected-body", "mode": "builtin-quick-answer", "promoted": [["anchor"]], "child_in_input": false}
+{"step": "model-input", "stage": "selected-body", "mode": "builtin-quick-answer", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": false}
+{"step": "scope-observation", "stage": "selected-body", "mode": "builtin-quick-answer", "selection": "knowledge_ids:parent", "query": "RQSBASE411 Atlas dispatch policy. \u9644\u4ef6 A \u7684\u8868\u683c\u6709\u54ea\u4e9b\u5b57\u6bb5\uff1f", "cards": 0, "child_context_seen": false, "stored_reference_types": ["text"], "source_keys": ["feedback_citation_anchors", "agent_config_hash", "question_suggestions", "knowledge_ids", "web_search_enabled", "locale"], "saved_has_attachment_name": false}
+{"step": "requested", "stage": "selected-body", "mode": "builtin-quick-answer", "marker": false, "stream_marker": false, "stream_card": false, "marker_expected": false, "verifier": "exact selected parent + version + content + seal"}
+{"step": "cards", "stage": "selected-body", "mode": "builtin-quick-answer", "count": 0, "mapping": []}
+{"step": "sealed", "stage": "selected-body", "mode": "builtin-quick-answer", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "selected-body", "mode": "builtin-quick-answer", "result": "pass"}
+{"step": "session-attempt", "stage": "selected-body", "mode": "builtin-smart-reasoning", "monotonic_ms": 28614453, "retry": 0}
+{"step": "rerank", "stage": "selected-body", "mode": "builtin-smart-reasoning", "promoted": [["anchor"]], "child_in_input": false}
+{"step": "model-input", "stage": "selected-body", "mode": "builtin-smart-reasoning", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": true}
+{"step": "scope-observation", "stage": "selected-body", "mode": "builtin-smart-reasoning", "selection": "knowledge_ids:parent", "query": "RQSBASE411 Atlas dispatch policy. \u9644\u4ef6 A \u7684\u8868\u683c\u6709\u54ea\u4e9b\u5b57\u6bb5\uff1f", "cards": 0, "child_context_seen": false, "stored_reference_types": ["text"], "source_keys": ["feedback_citation_anchors", "agent_config_hash", "question_suggestions", "knowledge_ids", "web_search_enabled", "locale"], "saved_has_attachment_name": false}
+{"step": "requested", "stage": "selected-body", "mode": "builtin-smart-reasoning", "marker": false, "stream_marker": false, "stream_card": false, "marker_expected": false, "verifier": "exact selected parent + version + content + seal"}
+{"step": "cards", "stage": "selected-body", "mode": "builtin-smart-reasoning", "count": 0, "mapping": []}
+{"step": "sealed", "stage": "selected-body", "mode": "builtin-smart-reasoning", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "selected-body", "mode": "builtin-smart-reasoning", "result": "pass"}
+{"stage": "selected-checklist", "step": "prepare", "expected": {}, "mcp_expected": {}, "roles": [], "fenced": true}
+{"step": "mcp-observation", "stage": "selected-checklist", "edges": [], "roles": [], "notice": false, "attachments": 1, "supplements": 0}
+{"step": "cards", "stage": "selected-checklist", "mode": "mcp-direct", "count": 1, "mapping": ["manual"]}
+{"step": "card-identity", "stage": "selected-checklist", "mode": "mcp-direct", "exact": "kb+child+parent+file+url+mapping"}
+{"stage": "selected-checklist", "mode": "mcp-direct", "result": "pass"}
+{"step": "session-attempt", "stage": "selected-checklist", "mode": "builtin-quick-answer", "monotonic_ms": 28615250, "retry": 0}
+{"step": "rerank", "stage": "selected-checklist", "mode": "builtin-quick-answer", "promoted": [["anchor"]], "child_in_input": false}
+{"step": "model-input", "stage": "selected-checklist", "mode": "builtin-quick-answer", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": false}
+{"step": "scope-observation", "stage": "selected-checklist", "mode": "builtin-quick-answer", "selection": "knowledge_ids:parent", "query": "RQSBASE411 Atlas dispatch policy. \u54ea\u4e9b\u9644\u4ef6\u5fc5\u987b\u586b\u5199\uff1f", "cards": 0, "child_context_seen": false, "stored_reference_types": ["text"], "source_keys": ["feedback_citation_anchors", "agent_config_hash", "question_suggestions", "knowledge_ids", "web_search_enabled", "locale"], "saved_has_attachment_name": false}
+{"step": "requested", "stage": "selected-checklist", "mode": "builtin-quick-answer", "marker": false, "stream_marker": false, "stream_card": false, "marker_expected": false, "verifier": "exact selected parent + version + content + seal"}
+{"step": "cards", "stage": "selected-checklist", "mode": "builtin-quick-answer", "count": 0, "mapping": []}
+{"step": "sealed", "stage": "selected-checklist", "mode": "builtin-quick-answer", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "selected-checklist", "mode": "builtin-quick-answer", "result": "pass"}
+{"step": "session-attempt", "stage": "selected-checklist", "mode": "builtin-smart-reasoning", "monotonic_ms": 28615765, "retry": 0}
+{"step": "rerank", "stage": "selected-checklist", "mode": "builtin-smart-reasoning", "promoted": [["anchor"]], "child_in_input": false}
+{"step": "model-input", "stage": "selected-checklist", "mode": "builtin-smart-reasoning", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": true}
+{"step": "scope-observation", "stage": "selected-checklist", "mode": "builtin-smart-reasoning", "selection": "knowledge_ids:parent", "query": "RQSBASE411 Atlas dispatch policy. \u54ea\u4e9b\u9644\u4ef6\u5fc5\u987b\u586b\u5199\uff1f", "cards": 0, "child_context_seen": false, "stored_reference_types": ["text"], "source_keys": ["feedback_citation_anchors", "agent_config_hash", "question_suggestions", "knowledge_ids", "web_search_enabled", "locale"], "saved_has_attachment_name": false}
+{"step": "requested", "stage": "selected-checklist", "mode": "builtin-smart-reasoning", "marker": false, "stream_marker": false, "stream_card": false, "marker_expected": false, "verifier": "exact selected parent + version + content + seal"}
+{"step": "cards", "stage": "selected-checklist", "mode": "builtin-smart-reasoning", "count": 0, "mapping": []}
+{"step": "sealed", "stage": "selected-checklist", "mode": "builtin-smart-reasoning", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "selected-checklist", "mode": "builtin-smart-reasoning", "result": "pass"}
+{"stage": "selected-negate", "step": "prepare", "expected": {}, "mcp_expected": {}, "roles": [], "fenced": true}
+{"step": "mcp-observation", "stage": "selected-negate", "edges": [], "roles": [], "notice": false, "attachments": 1, "supplements": 0}
+{"step": "cards", "stage": "selected-negate", "mode": "mcp-direct", "count": 1, "mapping": ["manual"]}
+{"step": "card-identity", "stage": "selected-negate", "mode": "mcp-direct", "exact": "kb+child+parent+file+url+mapping"}
+{"stage": "selected-negate", "mode": "mcp-direct", "result": "pass"}
+{"step": "session-attempt", "stage": "selected-negate", "mode": "builtin-quick-answer", "monotonic_ms": 28616656, "retry": 0}
+{"step": "rerank", "stage": "selected-negate", "mode": "builtin-quick-answer", "promoted": [["anchor"]], "child_in_input": false}
+{"step": "model-input", "stage": "selected-negate", "mode": "builtin-quick-answer", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": false}
+{"step": "scope-observation", "stage": "selected-negate", "mode": "builtin-quick-answer", "selection": "knowledge_ids:parent", "query": "RQSBASE411 Atlas dispatch policy. \u4e0d\u8981\u7ed9\u6211\u9644\u4ef6\u4e0b\u8f7d\u94fe\u63a5\u3002", "cards": 0, "child_context_seen": false, "stored_reference_types": ["text"], "source_keys": ["feedback_citation_anchors", "agent_config_hash", "question_suggestions", "knowledge_ids", "web_search_enabled", "locale"], "saved_has_attachment_name": false}
+{"step": "requested", "stage": "selected-negate", "mode": "builtin-quick-answer", "marker": false, "stream_marker": false, "stream_card": false, "marker_expected": false, "verifier": "exact selected parent + version + content + seal"}
+{"step": "cards", "stage": "selected-negate", "mode": "builtin-quick-answer", "count": 0, "mapping": []}
+{"step": "sealed", "stage": "selected-negate", "mode": "builtin-quick-answer", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "selected-negate", "mode": "builtin-quick-answer", "result": "pass"}
+{"step": "session-attempt", "stage": "selected-negate", "mode": "builtin-smart-reasoning", "monotonic_ms": 28617156, "retry": 0}
+{"step": "rerank", "stage": "selected-negate", "mode": "builtin-smart-reasoning", "promoted": [["anchor"]], "child_in_input": false}
+{"step": "model-input", "stage": "selected-negate", "mode": "builtin-smart-reasoning", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": true}
+{"step": "scope-observation", "stage": "selected-negate", "mode": "builtin-smart-reasoning", "selection": "knowledge_ids:parent", "query": "RQSBASE411 Atlas dispatch policy. \u4e0d\u8981\u7ed9\u6211\u9644\u4ef6\u4e0b\u8f7d\u94fe\u63a5\u3002", "cards": 0, "child_context_seen": false, "stored_reference_types": ["text"], "source_keys": ["feedback_citation_anchors", "agent_config_hash", "question_suggestions", "knowledge_ids", "web_search_enabled", "locale"], "saved_has_attachment_name": false}
+{"step": "requested", "stage": "selected-negate", "mode": "builtin-smart-reasoning", "marker": false, "stream_marker": false, "stream_card": false, "marker_expected": false, "verifier": "exact selected parent + version + content + seal"}
+{"step": "cards", "stage": "selected-negate", "mode": "builtin-smart-reasoning", "count": 0, "mapping": []}
+{"step": "sealed", "stage": "selected-negate", "mode": "builtin-smart-reasoning", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "selected-negate", "mode": "builtin-smart-reasoning", "result": "pass"}
+{"stage": "selected-en", "step": "prepare", "expected": {}, "mcp_expected": {}, "roles": [], "fenced": true}
+{"step": "mcp-observation", "stage": "selected-en", "edges": [], "roles": [], "notice": false, "attachments": 1, "supplements": 0}
+{"step": "cards", "stage": "selected-en", "mode": "mcp-direct", "count": 1, "mapping": ["manual"]}
+{"step": "card-identity", "stage": "selected-en", "mode": "mcp-direct", "exact": "kb+child+parent+file+url+mapping"}
+{"stage": "selected-en", "mode": "mcp-direct", "result": "pass"}
+{"step": "session-attempt", "stage": "selected-en", "mode": "builtin-quick-answer", "monotonic_ms": 28617953, "retry": 0}
+{"step": "rerank", "stage": "selected-en", "mode": "builtin-quick-answer", "promoted": [["anchor"]], "child_in_input": false}
+{"step": "model-input", "stage": "selected-en", "mode": "builtin-quick-answer", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": false}
+{"step": "scope-observation", "stage": "selected-en", "mode": "builtin-quick-answer", "selection": "knowledge_ids:parent", "query": "RQSBASE411 Atlas dispatch policy. Please download the attachments.", "cards": 1, "child_context_seen": false, "stored_reference_types": ["text"], "source_keys": ["feedback_citation_anchors", "agent_config_hash", "question_suggestions", "knowledge_ids", "web_search_enabled", "locale"], "saved_has_attachment_name": true}
+{"step": "requested", "stage": "selected-en", "mode": "builtin-quick-answer", "marker": true, "stream_marker": true, "stream_card": true, "marker_expected": true, "verifier": "exact selected parent + version + content + seal"}
+{"step": "cards", "stage": "selected-en", "mode": "builtin-quick-answer", "count": 1, "mapping": ["manual"]}
+{"step": "card-identity", "stage": "selected-en", "mode": "builtin-quick-answer", "exact": "kb+child+parent+file+url+mapping"}
+{"step": "sealed", "stage": "selected-en", "mode": "builtin-quick-answer", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "selected-en", "mode": "builtin-quick-answer", "result": "pass"}
+{"step": "session-attempt", "stage": "selected-en", "mode": "builtin-smart-reasoning", "monotonic_ms": 28618468, "retry": 0}
+{"step": "rerank", "stage": "selected-en", "mode": "builtin-smart-reasoning", "promoted": [["anchor"]], "child_in_input": false}
+{"step": "model-input", "stage": "selected-en", "mode": "builtin-smart-reasoning", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": true}
+{"step": "scope-observation", "stage": "selected-en", "mode": "builtin-smart-reasoning", "selection": "knowledge_ids:parent", "query": "RQSBASE411 Atlas dispatch policy. Please download the attachments.", "cards": 1, "child_context_seen": false, "stored_reference_types": ["text"], "source_keys": ["feedback_citation_anchors", "agent_config_hash", "question_suggestions", "knowledge_ids", "web_search_enabled", "locale"], "saved_has_attachment_name": true}
+{"step": "requested", "stage": "selected-en", "mode": "builtin-smart-reasoning", "marker": true, "stream_marker": true, "stream_card": true, "marker_expected": true, "verifier": "exact selected parent + version + content + seal"}
+{"step": "cards", "stage": "selected-en", "mode": "builtin-smart-reasoning", "count": 1, "mapping": ["manual"]}
+{"step": "card-identity", "stage": "selected-en", "mode": "builtin-smart-reasoning", "exact": "kb+child+parent+file+url+mapping"}
+{"step": "sealed", "stage": "selected-en", "mode": "builtin-smart-reasoning", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "selected-en", "mode": "builtin-smart-reasoning", "result": "pass"}
+{"stage": "selected-link", "step": "prepare", "expected": {}, "mcp_expected": {}, "roles": [], "fenced": true}
+{"step": "mcp-observation", "stage": "selected-link", "edges": [], "roles": [], "notice": false, "attachments": 1, "supplements": 0}
+{"step": "cards", "stage": "selected-link", "mode": "mcp-direct", "count": 1, "mapping": ["manual"]}
+{"step": "card-identity", "stage": "selected-link", "mode": "mcp-direct", "exact": "kb+child+parent+file+url+mapping"}
+{"stage": "selected-link", "mode": "mcp-direct", "result": "pass"}
+{"step": "session-attempt", "stage": "selected-link", "mode": "builtin-quick-answer", "monotonic_ms": 28619218, "retry": 0}
+{"step": "rerank", "stage": "selected-link", "mode": "builtin-quick-answer", "promoted": [["anchor"]], "child_in_input": false}
+{"step": "model-input", "stage": "selected-link", "mode": "builtin-quick-answer", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": false}
+{"step": "scope-observation", "stage": "selected-link", "mode": "builtin-quick-answer", "selection": "knowledge_ids:parent", "query": "RQSBASE411 Atlas dispatch policy. \u9644\u4ef6\u94fe\u63a5\u5728\u54ea\u91cc\uff1f", "cards": 1, "child_context_seen": false, "stored_reference_types": ["text"], "source_keys": ["feedback_citation_anchors", "agent_config_hash", "question_suggestions", "knowledge_ids", "web_search_enabled", "locale"], "saved_has_attachment_name": true}
+{"step": "requested", "stage": "selected-link", "mode": "builtin-quick-answer", "marker": true, "stream_marker": true, "stream_card": true, "marker_expected": true, "verifier": "exact selected parent + version + content + seal"}
+{"step": "cards", "stage": "selected-link", "mode": "builtin-quick-answer", "count": 1, "mapping": ["manual"]}
+{"step": "card-identity", "stage": "selected-link", "mode": "builtin-quick-answer", "exact": "kb+child+parent+file+url+mapping"}
+{"step": "sealed", "stage": "selected-link", "mode": "builtin-quick-answer", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "selected-link", "mode": "builtin-quick-answer", "result": "pass"}
+{"step": "session-attempt", "stage": "selected-link", "mode": "builtin-smart-reasoning", "monotonic_ms": 28619718, "retry": 0}
+{"step": "rerank", "stage": "selected-link", "mode": "builtin-smart-reasoning", "promoted": [["anchor"]], "child_in_input": false}
+{"step": "model-input", "stage": "selected-link", "mode": "builtin-smart-reasoning", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": true}
+{"step": "scope-observation", "stage": "selected-link", "mode": "builtin-smart-reasoning", "selection": "knowledge_ids:parent", "query": "RQSBASE411 Atlas dispatch policy. \u9644\u4ef6\u94fe\u63a5\u5728\u54ea\u91cc\uff1f", "cards": 1, "child_context_seen": false, "stored_reference_types": ["text"], "source_keys": ["feedback_citation_anchors", "agent_config_hash", "question_suggestions", "knowledge_ids", "web_search_enabled", "locale"], "saved_has_attachment_name": true}
+{"step": "requested", "stage": "selected-link", "mode": "builtin-smart-reasoning", "marker": true, "stream_marker": true, "stream_card": true, "marker_expected": true, "verifier": "exact selected parent + version + content + seal"}
+{"step": "cards", "stage": "selected-link", "mode": "builtin-smart-reasoning", "count": 1, "mapping": ["manual"]}
+{"step": "card-identity", "stage": "selected-link", "mode": "builtin-smart-reasoning", "exact": "kb+child+parent+file+url+mapping"}
+{"step": "sealed", "stage": "selected-link", "mode": "builtin-smart-reasoning", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "selected-link", "mode": "builtin-smart-reasoning", "result": "pass"}
+{"stage": "selected-named", "step": "prepare", "expected": {}, "mcp_expected": {}, "roles": [], "fenced": true}
+{"step": "mcp-observation", "stage": "selected-named", "edges": [], "roles": [], "notice": false, "attachments": 1, "supplements": 0}
+{"step": "cards", "stage": "selected-named", "mode": "mcp-direct", "count": 1, "mapping": ["manual"]}
+{"step": "card-identity", "stage": "selected-named", "mode": "mcp-direct", "exact": "kb+child+parent+file+url+mapping"}
+{"stage": "selected-named", "mode": "mcp-direct", "result": "pass"}
+{"step": "session-attempt", "stage": "selected-named", "mode": "builtin-quick-answer", "monotonic_ms": 28620609, "retry": 0}
+{"step": "rerank", "stage": "selected-named", "mode": "builtin-quick-answer", "promoted": [["anchor"]], "child_in_input": false}
+{"step": "model-input", "stage": "selected-named", "mode": "builtin-quick-answer", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": false}
+{"step": "scope-observation", "stage": "selected-named", "mode": "builtin-quick-answer", "selection": "knowledge_ids:parent", "query": "RQSBASE411 Atlas dispatch policy. \u8bf7\u4e0b\u8f7d\u9644\u4ef6 A\u3002", "cards": 0, "child_context_seen": false, "stored_reference_types": ["text"], "source_keys": ["feedback_citation_anchors", "agent_config_hash", "question_suggestions", "knowledge_ids", "web_search_enabled", "locale"], "saved_has_attachment_name": false}
+{"step": "requested", "stage": "selected-named", "mode": "builtin-quick-answer", "marker": false, "stream_marker": false, "stream_card": false, "marker_expected": false, "verifier": "exact selected parent + version + content + seal"}
+{"step": "cards", "stage": "selected-named", "mode": "builtin-quick-answer", "count": 0, "mapping": []}
+{"step": "sealed", "stage": "selected-named", "mode": "builtin-quick-answer", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "selected-named", "mode": "builtin-quick-answer", "result": "pass"}
+{"step": "session-attempt", "stage": "selected-named", "mode": "builtin-smart-reasoning", "monotonic_ms": 28621109, "retry": 0}
+{"step": "rerank", "stage": "selected-named", "mode": "builtin-smart-reasoning", "promoted": [["anchor"]], "child_in_input": false}
+{"step": "model-input", "stage": "selected-named", "mode": "builtin-smart-reasoning", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": true}
+{"step": "scope-observation", "stage": "selected-named", "mode": "builtin-smart-reasoning", "selection": "knowledge_ids:parent", "query": "RQSBASE411 Atlas dispatch policy. \u8bf7\u4e0b\u8f7d\u9644\u4ef6 A\u3002", "cards": 0, "child_context_seen": false, "stored_reference_types": ["text"], "source_keys": ["feedback_citation_anchors", "agent_config_hash", "question_suggestions", "knowledge_ids", "web_search_enabled", "locale"], "saved_has_attachment_name": false}
+{"step": "requested", "stage": "selected-named", "mode": "builtin-smart-reasoning", "marker": false, "stream_marker": false, "stream_card": false, "marker_expected": false, "verifier": "exact selected parent + version + content + seal"}
+{"step": "cards", "stage": "selected-named", "mode": "builtin-smart-reasoning", "count": 0, "mapping": []}
+{"step": "sealed", "stage": "selected-named", "mode": "builtin-smart-reasoning", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "selected-named", "mode": "builtin-smart-reasoning", "result": "pass"}
+{"step": "attachment-state", "state": "detached", "parse_status": "completed", "mapping": "manual", "revision": 1, "managed": true}
+{"stage": "detached", "step": "prepare", "expected": {}, "mcp_expected": {}, "roles": [], "fenced": false}
+{"step": "mcp-observation", "stage": "detached", "edges": [], "roles": [], "notice": false, "attachments": 0, "supplements": 0}
+{"step": "cards", "stage": "detached", "mode": "mcp-direct", "count": 0, "mapping": []}
+{"stage": "detached", "mode": "mcp-direct", "result": "pass"}
+{"step": "session-attempt", "stage": "detached", "mode": "builtin-quick-answer", "monotonic_ms": 28621953, "retry": 0}
+{"step": "rerank", "stage": "detached", "mode": "builtin-quick-answer", "promoted": [["anchor"]], "child_in_input": false}
+{"step": "model-input", "stage": "detached", "mode": "builtin-quick-answer", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": false}
+{"step": "scope-observation", "stage": "detached", "mode": "builtin-quick-answer", "selection": "builtin-default-all", "query": "RQSBASE411 Atlas dispatch policy. What does the dispatch policy say?", "cards": 0, "child_context_seen": false, "stored_reference_types": ["text"], "source_keys": ["feedback_citation_anchors", "agent_config_hash", "question_suggestions", "web_search_enabled", "locale"], "saved_has_attachment_name": false}
+{"step": "requested", "stage": "detached", "mode": "builtin-quick-answer", "marker": false, "stream_marker": false, "stream_card": false, "marker_expected": false, "verifier": "exact selected parent + version + content + seal"}
+{"step": "cards", "stage": "detached", "mode": "builtin-quick-answer", "count": 0, "mapping": []}
+{"step": "sealed", "stage": "detached", "mode": "builtin-quick-answer", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "detached", "mode": "builtin-quick-answer", "result": "pass"}
+{"step": "session-attempt", "stage": "detached", "mode": "builtin-smart-reasoning", "monotonic_ms": 28622453, "retry": 0}
+{"step": "rerank", "stage": "detached", "mode": "builtin-smart-reasoning", "promoted": [["anchor"]], "child_in_input": false}
+{"step": "model-input", "stage": "detached", "mode": "builtin-smart-reasoning", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": true}
+{"step": "scope-observation", "stage": "detached", "mode": "builtin-smart-reasoning", "selection": "builtin-default-all", "query": "RQSBASE411 Atlas dispatch policy. What does the dispatch policy say?", "cards": 0, "child_context_seen": false, "stored_reference_types": ["text"], "source_keys": ["feedback_citation_anchors", "agent_config_hash", "question_suggestions", "web_search_enabled", "locale"], "saved_has_attachment_name": false}
+{"step": "requested", "stage": "detached", "mode": "builtin-smart-reasoning", "marker": false, "stream_marker": false, "stream_card": false, "marker_expected": false, "verifier": "exact selected parent + version + content + seal"}
+{"step": "cards", "stage": "detached", "mode": "builtin-smart-reasoning", "count": 0, "mapping": []}
+{"step": "sealed", "stage": "detached", "mode": "builtin-smart-reasoning", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "detached", "mode": "builtin-smart-reasoning", "result": "pass"}
+{"stage": "selected-detached", "step": "prepare", "expected": {}, "mcp_expected": {}, "roles": [], "fenced": true}
+{"step": "mcp-observation", "stage": "selected-detached", "edges": [], "roles": [], "notice": false, "attachments": 0, "supplements": 0}
+{"step": "cards", "stage": "selected-detached", "mode": "mcp-direct", "count": 0, "mapping": []}
+{"stage": "selected-detached", "mode": "mcp-direct", "result": "pass"}
+{"step": "session-attempt", "stage": "selected-detached", "mode": "builtin-quick-answer", "monotonic_ms": 28622968, "retry": 0}
+{"step": "rerank", "stage": "selected-detached", "mode": "builtin-quick-answer", "promoted": [["anchor"]], "child_in_input": false}
+{"step": "model-input", "stage": "selected-detached", "mode": "builtin-quick-answer", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": false}
+{"step": "scope-observation", "stage": "selected-detached", "mode": "builtin-quick-answer", "selection": "knowledge_ids:parent", "query": "RQSBASE411 Atlas dispatch policy. \u8bf7\u7ed9\u6211\u8fd9\u4efd\u5236\u5ea6\u7684\u9644\u4ef6\u4e0b\u8f7d\u94fe\u63a5\u3002", "cards": 0, "child_context_seen": false, "stored_reference_types": ["text"], "source_keys": ["feedback_citation_anchors", "agent_config_hash", "question_suggestions", "knowledge_ids", "web_search_enabled", "locale"], "saved_has_attachment_name": false}
+{"step": "requested", "stage": "selected-detached", "mode": "builtin-quick-answer", "marker": false, "stream_marker": false, "stream_card": false, "marker_expected": false, "verifier": "exact selected parent + version + content + seal"}
+{"step": "cards", "stage": "selected-detached", "mode": "builtin-quick-answer", "count": 0, "mapping": []}
+{"step": "sealed", "stage": "selected-detached", "mode": "builtin-quick-answer", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "selected-detached", "mode": "builtin-quick-answer", "result": "pass"}
+{"step": "session-attempt", "stage": "selected-detached", "mode": "builtin-smart-reasoning", "monotonic_ms": 28623593, "retry": 0}
+{"step": "rerank", "stage": "selected-detached", "mode": "builtin-smart-reasoning", "promoted": [["anchor"]], "child_in_input": false}
+{"step": "model-input", "stage": "selected-detached", "mode": "builtin-smart-reasoning", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": true}
+{"step": "scope-observation", "stage": "selected-detached", "mode": "builtin-smart-reasoning", "selection": "knowledge_ids:parent", "query": "RQSBASE411 Atlas dispatch policy. \u8bf7\u7ed9\u6211\u8fd9\u4efd\u5236\u5ea6\u7684\u9644\u4ef6\u4e0b\u8f7d\u94fe\u63a5\u3002", "cards": 0, "child_context_seen": false, "stored_reference_types": ["text"], "source_keys": ["feedback_citation_anchors", "agent_config_hash", "question_suggestions", "knowledge_ids", "web_search_enabled", "locale"], "saved_has_attachment_name": false}
+{"step": "requested", "stage": "selected-detached", "mode": "builtin-smart-reasoning", "marker": false, "stream_marker": false, "stream_card": false, "marker_expected": false, "verifier": "exact selected parent + version + content + seal"}
+{"step": "cards", "stage": "selected-detached", "mode": "builtin-smart-reasoning", "count": 0, "mapping": []}
+{"step": "sealed", "stage": "selected-detached", "mode": "builtin-smart-reasoning", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "selected-detached", "mode": "builtin-smart-reasoning", "result": "pass"}
+{"step": "old-download-after-detach", "status": 403, "matches": false}
+{"step": "attachment-state", "state": "current", "parse_status": "completed", "mapping": "manual", "revision": 1, "managed": true}
+{"stage": "restored", "step": "prepare", "expected": {}, "mcp_expected": {}, "roles": [], "fenced": false}
+{"step": "mcp-observation", "stage": "restored", "edges": [], "roles": [], "notice": false, "attachments": 1, "supplements": 0}
+{"step": "cards", "stage": "restored", "mode": "mcp-direct", "count": 1, "mapping": ["manual"]}
+{"step": "card-identity", "stage": "restored", "mode": "mcp-direct", "exact": "kb+child+parent+file+url+mapping"}
+{"stage": "restored", "mode": "mcp-direct", "result": "pass"}
+{"step": "session-attempt", "stage": "restored", "mode": "builtin-quick-answer", "monotonic_ms": 28624437, "retry": 0}
+{"step": "rerank", "stage": "restored", "mode": "builtin-quick-answer", "promoted": [["anchor"]], "child_in_input": true}
+{"step": "model-input", "stage": "restored", "mode": "builtin-quick-answer", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": false}
+{"step": "scope-observation", "stage": "restored", "mode": "builtin-quick-answer", "selection": "builtin-default-all", "query": "RQSBASE411 Atlas dispatch policy. What does the dispatch policy say?", "cards": 1, "child_context_seen": false, "stored_reference_types": ["text"], "source_keys": ["feedback_citation_anchors", "agent_config_hash", "question_suggestions", "web_search_enabled", "locale"], "saved_has_attachment_name": true}
+{"step": "requested", "stage": "restored", "mode": "builtin-quick-answer", "marker": false, "stream_marker": false, "stream_card": true, "marker_expected": false, "verifier": "exact selected parent + version + content + seal"}
+{"step": "cards", "stage": "restored", "mode": "builtin-quick-answer", "count": 1, "mapping": ["manual"]}
+{"step": "card-identity", "stage": "restored", "mode": "builtin-quick-answer", "exact": "kb+child+parent+file+url+mapping"}
+{"step": "sealed", "stage": "restored", "mode": "builtin-quick-answer", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "restored", "mode": "builtin-quick-answer", "result": "pass"}
+{"step": "session-attempt", "stage": "restored", "mode": "builtin-smart-reasoning", "monotonic_ms": 28625046, "retry": 0}
+{"step": "rerank", "stage": "restored", "mode": "builtin-smart-reasoning", "promoted": [["anchor"]], "child_in_input": true}
+{"step": "model-input", "stage": "restored", "mode": "builtin-smart-reasoning", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": true}
+{"step": "scope-observation", "stage": "restored", "mode": "builtin-smart-reasoning", "selection": "builtin-default-all", "query": "RQSBASE411 Atlas dispatch policy. What does the dispatch policy say?", "cards": 1, "child_context_seen": false, "stored_reference_types": ["text"], "source_keys": ["feedback_citation_anchors", "agent_config_hash", "question_suggestions", "web_search_enabled", "locale"], "saved_has_attachment_name": true}
+{"step": "requested", "stage": "restored", "mode": "builtin-smart-reasoning", "marker": false, "stream_marker": false, "stream_card": true, "marker_expected": false, "verifier": "exact selected parent + version + content + seal"}
+{"step": "cards", "stage": "restored", "mode": "builtin-smart-reasoning", "count": 1, "mapping": ["manual"]}
+{"step": "card-identity", "stage": "restored", "mode": "builtin-smart-reasoning", "exact": "kb+child+parent+file+url+mapping"}
+{"step": "sealed", "stage": "restored", "mode": "builtin-smart-reasoning", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "restored", "mode": "builtin-smart-reasoning", "result": "pass"}
+{"stage": "selected-restored", "step": "prepare", "expected": {}, "mcp_expected": {}, "roles": [], "fenced": true}
+{"step": "mcp-observation", "stage": "selected-restored", "edges": [], "roles": [], "notice": false, "attachments": 1, "supplements": 0}
+{"step": "cards", "stage": "selected-restored", "mode": "mcp-direct", "count": 1, "mapping": ["manual"]}
+{"step": "card-identity", "stage": "selected-restored", "mode": "mcp-direct", "exact": "kb+child+parent+file+url+mapping"}
+{"stage": "selected-restored", "mode": "mcp-direct", "result": "pass"}
+{"step": "session-attempt", "stage": "selected-restored", "mode": "builtin-quick-answer", "monotonic_ms": 28625687, "retry": 0}
+{"step": "rerank", "stage": "selected-restored", "mode": "builtin-quick-answer", "promoted": [["anchor"]], "child_in_input": false}
+{"step": "model-input", "stage": "selected-restored", "mode": "builtin-quick-answer", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": false}
+{"step": "scope-observation", "stage": "selected-restored", "mode": "builtin-quick-answer", "selection": "knowledge_ids:parent", "query": "RQSBASE411 Atlas dispatch policy. \u8bf7\u7ed9\u6211\u8fd9\u4efd\u5236\u5ea6\u7684\u9644\u4ef6\u4e0b\u8f7d\u94fe\u63a5\u3002", "cards": 1, "child_context_seen": false, "stored_reference_types": ["text"], "source_keys": ["feedback_citation_anchors", "agent_config_hash", "question_suggestions", "knowledge_ids", "web_search_enabled", "locale"], "saved_has_attachment_name": true}
+{"step": "requested", "stage": "selected-restored", "mode": "builtin-quick-answer", "marker": true, "stream_marker": true, "stream_card": true, "marker_expected": true, "verifier": "exact selected parent + version + content + seal"}
+{"step": "cards", "stage": "selected-restored", "mode": "builtin-quick-answer", "count": 1, "mapping": ["manual"]}
+{"step": "card-identity", "stage": "selected-restored", "mode": "builtin-quick-answer", "exact": "kb+child+parent+file+url+mapping"}
+{"step": "sealed", "stage": "selected-restored", "mode": "builtin-quick-answer", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "selected-restored", "mode": "builtin-quick-answer", "result": "pass"}
+{"step": "session-attempt", "stage": "selected-restored", "mode": "builtin-smart-reasoning", "monotonic_ms": 28626296, "retry": 0}
+{"step": "rerank", "stage": "selected-restored", "mode": "builtin-smart-reasoning", "promoted": [["anchor"]], "child_in_input": false}
+{"step": "model-input", "stage": "selected-restored", "mode": "builtin-smart-reasoning", "facts": [], "roles": [], "visible": ["anchor"], "handles": {"anchor": ["chunk://1"]}, "policy": [], "agent_search_knowledge": true}
+{"step": "scope-observation", "stage": "selected-restored", "mode": "builtin-smart-reasoning", "selection": "knowledge_ids:parent", "query": "RQSBASE411 Atlas dispatch policy. \u8bf7\u7ed9\u6211\u8fd9\u4efd\u5236\u5ea6\u7684\u9644\u4ef6\u4e0b\u8f7d\u94fe\u63a5\u3002", "cards": 1, "child_context_seen": false, "stored_reference_types": ["text"], "source_keys": ["feedback_citation_anchors", "agent_config_hash", "question_suggestions", "knowledge_ids", "web_search_enabled", "locale"], "saved_has_attachment_name": true}
+{"step": "requested", "stage": "selected-restored", "mode": "builtin-smart-reasoning", "marker": true, "stream_marker": true, "stream_card": true, "marker_expected": true, "verifier": "exact selected parent + version + content + seal"}
+{"step": "cards", "stage": "selected-restored", "mode": "builtin-smart-reasoning", "count": 1, "mapping": ["manual"]}
+{"step": "card-identity", "stage": "selected-restored", "mode": "builtin-smart-reasoning", "exact": "kb+child+parent+file+url+mapping"}
+{"step": "sealed", "stage": "selected-restored", "mode": "builtin-smart-reasoning", "count": 1, "exact_internal_summary": 0, "match": "document+kb+version+chunk+hash+reference_index", "sse_complete": true}
+{"stage": "selected-restored", "mode": "builtin-smart-reasoning", "result": "pass"}
+{"step": "summary", "failed": 0, "passed": 54, "observed": 0, "errors": [], "calls": {"embedding": 44, "rerank": 36, "chat": 40, "local_pdf_reader": 1}}
+{"step": "finished", "isolated_host_stopped": true, "daily_host_pid_unchanged": true, "cloud_calls": 0}
